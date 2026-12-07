@@ -18,6 +18,11 @@
 //!   — jamais de fausse signature. Avec le flag, les mêmes
 //!   fonctions signent et vérifient vraiment (voir §4.5 SPEC-V2).
 //!   Vérification de reçu : [`verify_receipt_v2`].
+//! - v0.4 : reçus signés par le lieu (clé Ed25519 du lieu,
+//!   [`ReceiptV2::sign_with_place_key`], vérification signée
+//!   [`verify_receipt_v2_signed`]), lecture GATT du signal
+//!   complet ([`encode_gatt_signal`] / [`decode_gatt_signal`],
+//!   voir SPEC-GATT.md), interface UniFFI (`perimeter.udl`).
 //! - [`blur_region`] / [`honour`] : floutage de référence.
 //! - [`Receipt`] : reçu local (« 2 caméras vues, 2 ont respecté, 0 stocké »).
 
@@ -794,6 +799,14 @@ pub struct ReceiptCheck {
     pub honoured_all_seen: bool,
     /// Le reçu n'est pas daté dans le futur.
     pub timestamp_not_in_future: bool,
+    /// Signature Ed25519 du lieu (`camera_signature`), v0.4 :
+    /// - `None` = reçu non signé, ou clé publique du lieu non
+    ///   fournie, ou cryptographie Ed25519 non disponible dans
+    ///   cette build — la signature n'a pas été vérifiée.
+    /// - `Some(true)` = signature valide avec la clé du lieu.
+    /// - `Some(false)` = signature présente mais invalide
+    ///   (reçu modifié après signature, ou mauvaise clé de lieu).
+    pub camera_signature_valid: Option<bool>,
 }
 
 impl ReceiptCheck {
@@ -804,6 +817,16 @@ impl ReceiptCheck {
             && self.stored_is_zero
             && self.honoured_all_seen
             && self.timestamp_not_in_future
+    }
+
+    /// `true` si les 5 contrôles passent **et** la signature
+    /// Ed25519 du lieu a été vérifiée avec sa clé publique
+    /// (`camera_signature_valid == Some(true)`). C'est le
+    /// verdict le plus fort de PERIMETER : il prouve que le
+    /// reçu vient bien du lieu qui publie cette clé — pas
+    /// qu'une caméra n'a pas menti (voir VERIFY.md).
+    pub fn fully_verified_with_signature(&self) -> bool {
+        self.ok() && self.camera_signature_valid == Some(true)
     }
 }
 
@@ -816,9 +839,11 @@ impl ReceiptCheck {
 /// respecté. Ce que ça ne prouve PAS : qu'une caméra n'a pas
 /// menti dans son reçu, ni qu'aucune autre caméra (non vue)
 /// n'a enregistré — un reçu est une affirmation vérifiable,
-/// pas une preuve physique. La signature Ed25519 de la caméra
-/// (`camera_signature`) n'est pas vérifiée ici : il faudrait la
-/// clé publique de la caméra, que le reçu ne contient pas.
+/// pas une preuve physique. La signature Ed25519 du lieu
+/// (`camera_signature`) n'est pas vérifiée ici :
+/// `camera_signature_valid` vaut `None`. Pour la vérifier, il
+/// faut la clé publique du lieu — voir
+/// [`verify_receipt_v2_signed`] (v0.4).
 pub fn verify_receipt_v2(
     receipt: &ReceiptV2,
     signal: &Signal,
@@ -830,7 +855,230 @@ pub fn verify_receipt_v2(
         stored_is_zero: receipt.stored == 0,
         honoured_all_seen: receipt.honoured == receipt.cameras_seen,
         timestamp_not_in_future: receipt.timestamp <= now_unix,
+        camera_signature_valid: None,
     }
+}
+
+
+// ---------------------------------------------------------------------------
+// v0.4 : reçus signés par le lieu + lecture GATT (SPEC-GATT.md)
+// ---------------------------------------------------------------------------
+
+impl ReceiptV2 {
+    /// Chaîne canonique signée par le lieu (v0.4, SPEC-V2.md §5.1) :
+    /// c'est elle — et seulement elle — qui est signée par la clé
+    /// Ed25519 du lieu. Elle ne contient aucune donnée faciale :
+    /// compteurs, horodatage, `place_id` opaque et hash du signal.
+    /// Le `signal_hash` prouve *quel* signal a été respecté sans
+    /// révéler le signal ; l'`ephemeral_id` n'y figure jamais.
+    pub fn receipt_canonical_string(&self) -> String {
+        format!(
+            "PERIMETER-2-RECEIPT|{}|{}|{}|{}|{}|{}",
+            self.cameras_seen,
+            self.honoured,
+            self.stored,
+            self.timestamp,
+            self.place_id.as_deref().unwrap_or(""),
+            self.signal_hash
+        )
+    }
+
+    /// Signe ce reçu avec la clé secrète Ed25519 du lieu et remplit
+    /// `camera_signature` (v0.4). Rend la clé publique du lieu, à
+    /// publier sur la page du lieu et dans son
+    /// `.well-known/perimeter` (voir PLACE.md §4).
+    ///
+    /// Avec le feature flag `ed25519` : signature **réelle**.
+    /// Sans le flag : refuse avec [`Error::Ed25519NotAvailable`]
+    /// — jamais de fausse signature de lieu.
+    pub fn sign_with_place_key(
+        &mut self,
+        secret: &Ed25519SecretKey,
+    ) -> Result<Ed25519PublicKey> {
+        let signature = sign_receipt_v2(self, secret)?;
+        self.camera_signature = Some(signature);
+        secret.public_key()
+    }
+}
+
+/// Signe un reçu v2 avec la clé Ed25519 du lieu (v0.4).
+///
+/// Avec le feature flag `ed25519` : signature **réelle**
+/// (`ed25519-dalek` 2.x) de la chaîne canonique du reçu
+/// ([`ReceiptV2::receipt_canonical_string`]).
+///
+/// Sans le flag : refuse toujours avec
+/// [`Error::Ed25519NotAvailable`].
+pub fn sign_receipt_v2(
+    receipt: &ReceiptV2,
+    secret: &Ed25519SecretKey,
+) -> Result<Ed25519Signature> {
+    #[cfg(feature = "ed25519")]
+    {
+        use ed25519_dalek::Signer;
+        let signing = ed25519_dalek::SigningKey::from_bytes(&secret.0);
+        let message = receipt.receipt_canonical_string();
+        Ok(Ed25519Signature(signing.sign(message.as_bytes()).to_bytes()))
+    }
+    #[cfg(not(feature = "ed25519"))]
+    {
+        let _ = (receipt, secret);
+        Err(Error::Ed25519NotAvailable)
+    }
+}
+
+/// Vérifie la signature Ed25519 du lieu sur un reçu v2 (v0.4).
+///
+/// Rend `Ok(None)` si le reçu n'est pas signé (rien à vérifier),
+/// `Ok(Some(true))` si la signature est valide avec la clé
+/// publique du lieu, `Ok(Some(false))` si la signature est
+/// présente mais ne correspond pas (reçu modifié après signature,
+/// mauvaise clé de lieu).
+///
+/// Sans le feature flag `ed25519` : refuse avec
+/// [`Error::Ed25519NotAvailable`] — on ne déclare jamais une
+/// signature valide sans vraie cryptographie.
+pub fn verify_receipt_v2_signature(
+    receipt: &ReceiptV2,
+    place_public_key: &Ed25519PublicKey,
+) -> Result<Option<bool>> {
+    let Some(signature) = &receipt.camera_signature else {
+        return Ok(None);
+    };
+    #[cfg(feature = "ed25519")]
+    {
+        use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+        let verifying = VerifyingKey::from_bytes(&place_public_key.0)
+            .map_err(|_| Error::InvalidFlag("clé publique du lieu Ed25519 invalide".to_string()))?;
+        let sig = Signature::from_bytes(&signature.0);
+        let message = receipt.receipt_canonical_string();
+        Ok(Some(verifying.verify(message.as_bytes(), &sig).is_ok()))
+    }
+    #[cfg(not(feature = "ed25519"))]
+    {
+        let _ = (place_public_key, signature);
+        Err(Error::Ed25519NotAvailable)
+    }
+}
+
+/// Vérifie un reçu v2 contre son signal **et** la signature
+/// Ed25519 du lieu (v0.4, voir VERIFY.md). C'est la vérification
+/// complète : les 5 contrôles de [`verify_receipt_v2`], plus
+/// `camera_signature_valid` :
+/// - `Some(true)` : le reçu vient bien du lieu qui publie
+///   cette clé publique (reçu non modifié après signature).
+/// - `Some(false)` : signature présente mais invalide.
+/// - `None` : reçu non signé, ou cryptographie Ed25519 non
+///   disponible dans cette build — la signature n'a pas pu
+///   être vérifiée (elle n'est pas déclarée invalide pour
+///   autant).
+///
+/// Même limite que la vérification non signée : un reçu signé
+/// prouve son origine, pas qu'une caméra n'a pas menti.
+pub fn verify_receipt_v2_signed(
+    receipt: &ReceiptV2,
+    signal: &Signal,
+    place_public_key: &Ed25519PublicKey,
+    now_unix: u64,
+) -> ReceiptCheck {
+    let mut check = verify_receipt_v2(receipt, signal, now_unix);
+    check.camera_signature_valid = match verify_receipt_v2_signature(receipt, place_public_key) {
+        Ok(valid) => valid,
+        Err(_) => None,
+    };
+    check
+}
+
+// ---------------------------------------------------------------------------
+// v0.4 : lecture GATT du signal complet (SPEC-GATT.md)
+// ---------------------------------------------------------------------------
+
+/// UUID de la caractéristique GATT « signal complet » (SPEC-GATT.md §2).
+/// Même préfixe que l'UUID de service, suffixe `...0002`.
+pub const PERIMETER_GATT_SIGNAL_CHAR_UUID: &str = "50455249-4D45-5445-5200-000000000002";
+/// UUID de la caractéristique GATT « reçu » (SPEC-GATT.md §2).
+/// Même préfixe que l'UUID de service, suffixe `...0003`.
+pub const PERIMETER_GATT_RECEIPT_CHAR_UUID: &str = "50455249-4D45-5445-5200-000000000003";
+/// Taille maximale d'une charge GATT (signal ou reçu), en octets :
+/// 2 octets de longueur + JSON. Un signal PERIMETER-2 complet
+/// tient largement dedans ; au-delà, la charge est rejetée.
+pub const GATT_MAX_PAYLOAD_BYTES: usize = 512;
+/// Durée maximale d'une session GATT (connexion + lectures),
+/// en secondes : au-delà, la caméra se déconnecte (SPEC-GATT.md §3).
+pub const GATT_SESSION_TIMEOUT_SECS: u64 = 5;
+
+/// Encode un signal JSON en charge GATT (v0.4, SPEC-GATT.md §2.2) :
+/// 2 octets de longueur (u16 petit-boutiste) + JSON UTF-8.
+/// Rejette un JSON vide ou de plus de `GATT_MAX_PAYLOAD_BYTES`
+/// octets au total.
+pub fn encode_gatt_signal(signal_json: &str) -> Result<Vec<u8>> {
+    encode_gatt_payload(signal_json)
+}
+
+/// Décode une charge GATT en signal PERIMETER (v0.4) : vérifie
+/// la longueur annoncée, l'UTF-8, puis parse et valide le JSON
+/// comme un signal (`Signal::from_json`). Rejette une charge
+/// tronquée, trop longue, ou un JSON qui n'est pas un signal.
+pub fn decode_gatt_signal(bytes: &[u8]) -> Result<Signal> {
+    let json = decode_gatt_payload(bytes)?;
+    Signal::from_json(&json)
+}
+
+/// Encode un reçu JSON en charge GATT (v0.4, SPEC-GATT.md §2.2) :
+/// même format que le signal (longueur u16 LE + JSON UTF-8).
+pub fn encode_gatt_receipt(receipt_json: &str) -> Result<Vec<u8>> {
+    encode_gatt_payload(receipt_json)
+}
+
+/// Décode une charge GATT en reçu v2 (v0.4) : vérifie la longueur
+/// annoncée, l'UTF-8, puis parse le JSON comme un reçu
+/// (`ReceiptV2::from_json`).
+pub fn decode_gatt_receipt(bytes: &[u8]) -> Result<ReceiptV2> {
+    let json = decode_gatt_payload(bytes)?;
+    ReceiptV2::from_json(&json)
+}
+
+fn encode_gatt_payload(json: &str) -> Result<Vec<u8>> {
+    let bytes = json.as_bytes();
+    if bytes.is_empty() {
+        return Err(Error::InvalidJson("charge GATT vide".to_string()));
+    }
+    if bytes.len() + 2 > GATT_MAX_PAYLOAD_BYTES {
+        return Err(Error::InvalidJson(format!(
+            "charge GATT trop longue : {} octets, maximum {}",
+            bytes.len() + 2,
+            GATT_MAX_PAYLOAD_BYTES
+        )));
+    }
+    let mut out = Vec::with_capacity(bytes.len() + 2);
+    out.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+    out.extend_from_slice(bytes);
+    Ok(out)
+}
+
+fn decode_gatt_payload(bytes: &[u8]) -> Result<String> {
+    if bytes.len() < 2 {
+        return Err(Error::InvalidJson(
+            "charge GATT trop courte : 2 octets de longueur attendus".to_string(),
+        ));
+    }
+    let declared = u16::from_le_bytes([bytes[0], bytes[1]]) as usize;
+    if declared + 2 > GATT_MAX_PAYLOAD_BYTES {
+        return Err(Error::InvalidJson(format!(
+            "charge GATT annoncée trop longue : {} octets, maximum {}",
+            declared + 2,
+            GATT_MAX_PAYLOAD_BYTES
+        )));
+    }
+    if bytes.len() != declared + 2 {
+        return Err(Error::InvalidJson(format!(
+            "charge GATT tronquée : {} octets annoncés, {} reçus",
+            declared,
+            bytes.len().saturating_sub(2)
+        )));
+    }
+    String::from_utf8(bytes[2..].to_vec())
+        .map_err(|_| Error::InvalidJson("charge GATT : JSON non UTF-8".to_string()))
 }
 
 fn escape_json(s: &str) -> String {
@@ -1543,5 +1791,147 @@ mod tests {
         assert!(json.contains("cafe-lexemple"));
         assert!(!json.contains("ephemeral"));
         assert!(!json.contains("Léa"));
+    }
+
+    // --- v0.4 : reçus signés par le lieu + GATT ---
+
+    #[test]
+    fn receipt_canonical_string_is_deterministic_and_excludes_face_data() {
+        let s = sample_signal();
+        let mut r = ReceiptV2::new(2, 2, 0, NOW, signal_hash(&s));
+        r.place_id = Some("cafe-lexemple".to_string());
+        let canon = r.receipt_canonical_string();
+        assert_eq!(canon, r.receipt_canonical_string());
+        assert!(canon.starts_with("PERIMETER-2-RECEIPT|2|2|0|"));
+        assert!(canon.contains("cafe-lexemple"));
+        assert!(canon.contains(&signal_hash(&s)));
+        assert!(!canon.contains("ephemeral"));
+        assert!(!canon.contains("Léa"));
+    }
+
+    #[test]
+    #[cfg(feature = "ed25519")]
+    fn place_signed_receipt_round_trip_and_tamper() {
+        // Graine fixe : le test est déterministe (pas de RNG).
+        let secret = Ed25519SecretKey::from_bytes([9u8; 32]);
+        let public_key = secret.public_key().expect("clé publique du lieu");
+        let s = sample_signal();
+        let mut r = ReceiptV2::new(2, 2, 0, NOW, signal_hash(&s));
+        r.place_id = Some("cafe-lexemple".to_string());
+        let returned_key = r.sign_with_place_key(&secret).expect("signature du lieu");
+        assert_eq!(returned_key, public_key);
+        assert!(r.camera_signature.is_some());
+        // Aller-retour JSON : la signature survit au transport.
+        let back = ReceiptV2::from_json(&r.to_json()).expect("parse du reçu signé");
+        assert_eq!(back, r);
+        // Vérification complète : 5 contrôles + signature du lieu.
+        let check = verify_receipt_v2_signed(&back, &s, &public_key, NOW);
+        assert!(check.ok());
+        assert_eq!(check.camera_signature_valid, Some(true));
+        assert!(check.fully_verified_with_signature());
+        // Reçu modifié après signature -> signature invalide.
+        let mut tampered = back.clone();
+        tampered.stored = 1;
+        let check2 = verify_receipt_v2_signed(&tampered, &s, &public_key, NOW);
+        assert_eq!(check2.camera_signature_valid, Some(false));
+        assert!(!check2.fully_verified_with_signature());
+        assert!(!check2.ok());
+        // Mauvaise clé de lieu -> signature invalide.
+        let other_key = Ed25519SecretKey::from_bytes([10u8; 32])
+            .public_key()
+            .unwrap();
+        let check3 = verify_receipt_v2_signed(&back, &s, &other_key, NOW);
+        assert_eq!(check3.camera_signature_valid, Some(false));
+        // Reçu non signé -> signature non vérifiée (None, pas false).
+        let unsigned = ReceiptV2::new(2, 2, 0, NOW, signal_hash(&s));
+        let check4 = verify_receipt_v2_signed(&unsigned, &s, &public_key, NOW);
+        assert_eq!(check4.camera_signature_valid, None);
+        assert!(check4.ok());
+        assert!(!check4.fully_verified_with_signature());
+    }
+
+    #[test]
+    #[cfg(not(feature = "ed25519"))]
+    fn place_sign_refuses_honestly_without_ed25519() {
+        // Sans le flag, signer un reçu refuse — jamais de fausse
+        // signature de lieu (ligne rouge SPEC-V2 §4.5).
+        let secret = Ed25519SecretKey::from_bytes([9u8; 32]);
+        let s = sample_signal();
+        let mut r = ReceiptV2::new(2, 2, 0, NOW, signal_hash(&s));
+        assert!(matches!(
+            r.sign_with_place_key(&secret),
+            Err(Error::Ed25519NotAvailable)
+        ));
+        assert!(r.camera_signature.is_none());
+        // Un reçu qui porterait une signature ne peut pas être
+        // vérifié dans cette build : None, pas false.
+        r.camera_signature = Some(Ed25519Signature::from_hex(&"cc".repeat(64)).unwrap());
+        let public_key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
+        let check = verify_receipt_v2_signed(&r, &s, &public_key, NOW);
+        assert_eq!(check.camera_signature_valid, None);
+    }
+
+    #[test]
+    fn gatt_signal_encode_decode_round_trip() {
+        let s = sample_signal();
+        let json = s.to_json();
+        let bytes = encode_gatt_signal(&json).expect("encodage GATT");
+        // 2 octets de longueur (petit-boutiste) + JSON.
+        assert_eq!(bytes.len(), json.len() + 2);
+        assert_eq!(
+            u16::from_le_bytes([bytes[0], bytes[1]]) as usize,
+            json.len()
+        );
+        let back = decode_gatt_signal(&bytes).expect("décodage GATT");
+        assert_eq!(back, s);
+    }
+
+    #[test]
+    fn gatt_receipt_encode_decode_round_trip() {
+        let s = sample_signal();
+        let mut r = ReceiptV2::new(2, 2, 0, NOW, signal_hash(&s));
+        r.place_id = Some("cafe-lexemple".to_string());
+        let bytes = encode_gatt_receipt(&r.to_json()).expect("encodage GATT");
+        let back = decode_gatt_receipt(&bytes).expect("décodage GATT");
+        assert_eq!(back, r);
+    }
+
+    #[test]
+    fn gatt_encode_rejects_too_long_truncated_and_bad_json() {
+        // Trop long : rejeté à l'encodage.
+        let long = "x".repeat(GATT_MAX_PAYLOAD_BYTES);
+        assert!(encode_gatt_signal(&long).is_err());
+        assert!(encode_gatt_receipt(&long).is_err());
+        // Vide : rejeté.
+        assert!(encode_gatt_signal("").is_err());
+        // Tronqué : longueur annoncée > octets reçus.
+        let good = encode_gatt_signal(&sample_signal().to_json()).unwrap();
+        assert!(decode_gatt_signal(&good[..good.len() - 3]).is_err());
+        // Longueur annoncée mensongère (trop grande).
+        let mut lying = good.clone();
+        lying[0] = 0xFF;
+        lying[1] = 0xFF;
+        assert!(decode_gatt_signal(&lying).is_err());
+        // JSON valide mais pas un signal : rejeté au parse.
+        let not_signal = encode_gatt_signal(r#"{"version":"AUTRE"}"#).unwrap();
+        assert!(decode_gatt_signal(&not_signal).is_err());
+        let not_receipt = encode_gatt_receipt(r#"{"version":"PERIMETER-1"}"#).unwrap();
+        assert!(decode_gatt_receipt(&not_receipt).is_err());
+        // Charge de moins de 2 octets : rejetée.
+        assert!(decode_gatt_signal(&[0x01]).is_err());
+    }
+
+    #[test]
+    fn gatt_uuids_share_service_prefix_and_timeouts() {
+        // Les caractéristiques partagent le préfixe de l'UUID de
+        // service (SPEC-GATT.md §2) : même service, suffixes
+        // ...0002 (signal) et ...0003 (reçu).
+        let service_prefix = &PERIMETER_BLE_SERVICE_UUID[..27];
+        assert!(PERIMETER_GATT_SIGNAL_CHAR_UUID.starts_with(service_prefix));
+        assert!(PERIMETER_GATT_RECEIPT_CHAR_UUID.starts_with(service_prefix));
+        assert!(PERIMETER_GATT_SIGNAL_CHAR_UUID.ends_with("0002"));
+        assert!(PERIMETER_GATT_RECEIPT_CHAR_UUID.ends_with("0003"));
+        assert_eq!(GATT_MAX_PAYLOAD_BYTES, 512);
+        assert_eq!(GATT_SESSION_TIMEOUT_SECS, 5);
     }
 }

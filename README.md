@@ -97,14 +97,19 @@ pour les gens.
 | Dossier / fichier | Quoi |
 |---|---|
 | [`SPEC.md`](SPEC.md) | Spec PERIMETER-1 : transports, drapeaux, signature, limites |
-| [`SPEC-V2.md`](SPEC-V2.md) | Spec PERIMETER-2 (v0.2–v0.3) : format BLE exact (10 octets), Ed25519 en option, reçu v2 — v0.3 : crypto Ed25519 réelle (`ed25519-dalek`, feature flag) |
-| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence (parse, signature HMAC-SHA-256, Ed25519 réel derrière le flag, BLE, vérification de reçu, floutage) — 24 tests (25 avec `--features ed25519`) |
-| [`VERIFY.md`](VERIFY.md) | Vérifier un reçu : ce que ça prouve et ne prouve pas (CLI + démo Web, local) |
-| [`PLACE.md`](PLACE.md) | Guide pour un lieu qui respecte PERIMETER (`.well-known`, panneau, reçus) |
+| [`SPEC-V2.md`](SPEC-V2.md) | Spec PERIMETER-2 (v0.2–v0.4) : format BLE exact (10 octets), Ed25519 en option, reçu v2 — v0.3 : crypto Ed25519 réelle (`ed25519-dalek`, feature flag) ; v0.4 : reçu signé par le lieu (§5.1) |
+| [`SPEC-GATT.md`](SPEC-GATT.md) | Lecture GATT du signal complet (v0.4) : service et caractéristiques, charge de 512 octets max, flux en 7 étapes, délai de session 5 s |
+| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence (parse, signature HMAC-SHA-256, Ed25519 réel derrière le flag, BLE, GATT, reçus signés par le lieu, vérification de reçu, floutage) — 30 tests (31 avec `--features ed25519`) ; interface UniFFI `src/perimeter.udl` (définition seulement, v0.4) |
+| [`VERIFY.md`](VERIFY.md) | Vérifier un reçu : ce que ça prouve et ne prouve pas (CLI + démo Web, local) — v0.4 : 6e contrôle, signature du lieu |
+| [`PLACE.md`](PLACE.md) | Guide pour un lieu qui respecte PERIMETER (`.well-known`, panneau, reçus) — v0.4 : signer ses reçus et publier sa clé publique |
+| [`SECURITY.md`](SECURITY.md) | Modèle de menaces, mitigations, risques ouverts, signalement de vulnérabilité (aucun audit externe) |
+| [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions v0.1 → v0.4 (2026-12-07) |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Comment contribuer : tests, spec, style, code de conduite |
+| [`EUDI.md`](EUDI.md) | Note de design : comment l'EUDI Wallet pourrait porter le signal un jour — non intégré |
 | [`PRESS.md`](PRESS.md) | Kit presse FR + EN (aucune couverture inventée) |
 | [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé**, avec reçu — v0.2 : mode caméra réelle optionnel (local, cadre entier flouté) ; v0.3 : détection de visage FaceDetector quand le navigateur la propose (locale, repli cadre entier) + vérificateur de reçu local |
-| [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system — v0.2 : modules BLE câblés (non testés sur appareil réel) ; v0.3 : design du pont Rust UniFFI/XCFramework (`BRIDGE.md`, non implémenté) |
-| [`apps/site/`](apps/site/) | Page d'accueil statique, en français + page lieu (`place.html`) |
+| [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system — v0.2 : modules BLE câblés (non testés sur appareil réel) ; v0.3 : design du pont Rust UniFFI/XCFramework (`BRIDGE.md`) ; v0.4 : interface UniFFI écrite (`perimeter.udl`, liaisons non générées) |
+| [`apps/site/`](apps/site/) | Page d'accueil statique, en français + page lieu (`place.html`) — v0.4 : bascule de langue FR / EN sur la page d'accueil, sans ressource externe |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI : `cargo test` + vérification des exemples de spec |
 | [`PRIVACY.md`](PRIVACY.md) | Politique de confidentialité : aucune donnée collectée (FR + EN) |
 | [`STORE.md`](STORE.md) | Checklist boutiques (App Store / Play Store / Microsoft Store) — rien publié |
@@ -121,6 +126,8 @@ cargo test
 cargo test --features ed25519   # Ed25519 réel (25 tests)
 cargo run -- example
 cargo run -- verify-receipt '<receipt-json>' '<signal-json>'
+cargo run --features ed25519 -- place-keygen-from-seed <seed-hex-64>
+cargo run --features ed25519 -- place-sign-receipt '<receipt-json>' <place-secret-hex-64>
 
 # Démo (navigateur, sans installation)
 cd ../../apps/demo
@@ -135,29 +142,37 @@ python3 -m http.server 8001
 
 ## Statut
 
-**En cours — v0.3 construite (2026-12-07).** Ed25519 réel
-(`ed25519-dalek` 2.x, feature flag), vérification de reçu
-(CLI + démo Web, local), guide lieu + page lieu statique,
-design du pont Rust mobile (UniFFI/XCFramework), détection
-de visage FaceDetector dans la démo (quand le navigateur la
-propose), kit presse. Cœur Rust 24 tests verts (25 avec le
-flag Ed25519). Il reste la vidéo de 60 secondes et le premier
-lieu qui respecte PERIMETER (voir [`PLAN.md`](PLAN.md)) —
-et le test du BLE et des apps sur de vrais appareils, jamais
-fait ici.
+**En cours — v0.4 construite (2026-12-07).** Reçus signés
+par le lieu (clé Ed25519 du lieu, vérification « REÇU
+VÉRIFIÉ ET SIGNÉ PAR LE LIEU », CLI vérifiée de bout en
+bout), lecture GATT du signal complet (`SPEC-GATT.md` +
+encode/decode Rust testés), modèle de menaces
+(`SECURITY.md`, aucun audit externe), maturité open source
+(`CHANGELOG.md`, `CONTRIBUTING.md`, note de design EUDI),
+interface UniFFI écrite (`perimeter.udl`, liaisons non
+générées), site en FR / EN. Cœur Rust 30 tests verts
+(31 avec le flag Ed25519). Il reste la vidéo de 60 secondes
+et le premier lieu qui respecte PERIMETER (voir
+[`PLAN.md`](PLAN.md)) — et le test du BLE, du GATT et des
+apps sur de vrais appareils, jamais fait ici.
 
-**Réel vs simulé en v0.3 :** réel — parse/validation, HMAC,
+**Réel vs simulé en v0.4 :** réel — parse/validation, HMAC,
 format BLE (10 octets, testé), Ed25519 (signature +
-vérification réelles avec le flag, 25 tests), reçu v2 et sa
-vérification (CLI + démo, 5 contrôles), détection de visage
-FaceDetector quand le navigateur la propose (locale, sans
-modèle téléchargé) ; **simulé / câblé non testé** — diffusion
-BLE sur iOS/Android/macOS/Windows, caméra réelle de la démo
-(cadre entier flouté, FaceDetector indisponible sur la
-plupart des navigateurs) ; **pas encore implémenté** — le
-pont Rust mobile (design seulement, `BRIDGE.md`), la
-signature Ed25519 des reçus par les lieux (clé publique du
-lieu à publier, v0.4), l'intégration EUDI Wallet.
+vérification réelles avec le flag, 31 tests), reçu v2 et sa
+vérification (CLI + démo, 5 contrôles), reçu signé par le
+lieu (signature + vérification réelles avec le flag, CLI
+`place-keygen` / `place-sign-receipt` / `verify-receipt`
+vérifiées de bout en bout), format GATT (encode/decode
+testés), détection de visage FaceDetector quand le
+navigateur la propose (locale, sans modèle téléchargé) ;
+**simulé / câblé non testé** — diffusion BLE sur
+iOS/Android/macOS/Windows, lecture GATT entre deux
+appareils réels, caméra réelle de la démo (cadre entier
+flouté, FaceDetector indisponible sur la plupart des
+navigateurs) ; **pas encore implémenté** — le pont Rust
+mobile (interface UniFFI écrite, liaisons non générées,
+`BRIDGE.md`), l'intégration EUDI Wallet (note de design
+seulement, `EUDI.md`).
 
 Projet unique d'Amadou, développeur solo (Rust + TypeScript).
 Licence : Apache-2.0.

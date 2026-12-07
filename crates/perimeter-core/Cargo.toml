@@ -1,8 +1,8 @@
 [package]
 name = "perimeter-core"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
-description = "PERIMETER-2 — cœur de référence : parse/validation, signature HMAC-SHA-256, format BLE, Ed25519 réel (ed25519-dalek 2.x, feature flag ed25519, désactivé par défaut) et floutage de référence. Zéro dépendance externe sans le flag."
+description = "PERIMETER-2 — cœur de référence : parse/validation, signature HMAC-SHA-256, format BLE, Ed25519 réel (ed25519-dalek 2.x, feature flag ed25519, désactivé par défaut), reçus signés par le lieu, lecture GATT et floutage de référence. Zéro dépendance externe sans le flag."
 license = "Apache-2.0"
 
 [lib]

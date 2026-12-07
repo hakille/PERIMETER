@@ -277,6 +277,37 @@ consentement explicite. Il ne contient **jamais** : visage,
 photo, voix, nom, position, adresse MAC, `ephemeral_id`
 (il est déjà tourné quand le reçu est lu).
 
+### 5.1 Reçu signé par le lieu (v0.4)
+
+En v0.4, un lieu peut signer ses reçus avec sa propre clé
+Ed25519, et publier sa clé publique (voir `PLACE.md` §4).
+Le visiteur vérifie alors que le reçu vient bien de ce lieu
+— pas seulement qu'il parle du bon signal.
+
+**Chaîne canonique signée par le lieu** (c'est elle — et
+seulement elle — qui est signée) :
+
+```
+PERIMETER-2-RECEIPT|<cameras_seen>|<honoured>|<stored>|<timestamp>|<place_id ou "">|<signal_hash>
+```
+
+Exemple : `PERIMETER-2-RECEIPT|2|2|0|1798761600|cafe-lexemple|5ba013e1…`
+
+| Élément | Règle |
+|---|---|
+| Clé du lieu | Paire Ed25519 générée par le lieu, clé secrète dans le trousseau de son système, jamais publiée, jamais dans un reçu. Rotation recommandée : 30 jours comme les clés de signal (§4.3). |
+| Clé publique | Publiée sur la page du lieu (`place.html`) et dans son `.well-known/perimeter` (champ `place_public_key`, hex 64 car.). Sans clé publiée, le reçu signé n'est pas vérifiable — il est affiché « signature non vérifiable ». |
+| `camera_signature` | Signature Ed25519 (hex 128 car., 64 octets) de la chaîne canonique ci-dessus. `null` = reçu non signé (toujours valable, vérifiable sur le hash seulement). |
+| Vérification | `verify_receipt_v2_signed` (v0.4) : les 5 contrôles de `VERIFY.md` + `camera_signature_valid` (`Some(true)` = signature valide avec la clé du lieu, `Some(false)` = signature invalide, `None` = non signé ou crypto indisponible). CLI : `verify-receipt <reçu> <signal> <clé-publique-du-lieu>`. |
+
+**Ce que la signature du lieu prouve — et ne prouve pas :**
+elle prouve que le reçu vient du lieu qui publie cette clé
+et n'a pas été modifié après signature. Elle ne prouve pas
+qu'une caméra n'a pas menti : un lieu peut signer un reçu
+faux. La signature rend le mensonge **attribuable** (la clé
+est publique, le lieu est nommé) — elle ne l'empêche pas.
+Voir `VERIFY.md` et `SECURITY.md`.
+
 ## 6. Compatibilité
 
 - Un émetteur v0.2 parle à une caméra v0.1 : la caméra ignore
@@ -309,3 +340,7 @@ photo, voix, nom, position, adresse MAC, `ephemeral_id`
   octets, UUID provisoire, rotation 15 min), Ed25519 en option
   (format réel, crypto à venir via `ed25519-dalek`, feature
   flag), rotation des clés 30 jours, reçu v2 signé.
+- **v0.4 (2026-12-07)** : reçu signé par le lieu (§5.1,
+  chaîne canonique `PERIMETER-2-RECEIPT|…`, clé publique du
+  lieu publiée), lecture GATT du signal complet (voir
+  `SPEC-GATT.md`), interface UniFFI (`perimeter.udl`).

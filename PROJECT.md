@@ -2,16 +2,16 @@
 
 **Projet unique :** PERIMETER
 **Statut :** 🟢 En cours
-**Version :** v0.3 construite (PERIMETER-2, 2026-12-07)
+**Version :** v0.4 construite (PERIMETER-2, 2026-12-07)
 **Développeur :** Amadou, solo — Rust + TypeScript
 **Démarré :** 2026-12-07
 **Dépôt :** `~/workspace/projects/perimeter/` + dépôt public GitHub
 `hakille/PERIMETER` (https://github.com/hakille/PERIMETER) —
-créé par Amadou le 2026-12-07, v0.2 poussée sur `main` (commit
-`0ad82b1223d8e2fe2ca14063306cdefa23551373`, 60 fichiers). Icônes PNG,
+créé par Amadou le 2026-12-07, v0.3 poussée sur `main` (commit
+`9022157a962e7558498170edf1f35999b59e9cd3`, 65 fichiers). Icônes PNG,
 vidéo et `.github/workflows/ci.yml` à ajouter ensuite par un
 `git push` classique (voir « GitHub — snapshot » ci-dessous).
-**La v0.3 n'a pas été poussée sur GitHub** (consigne : ne pas
+**La v0.4 n'a pas été poussée sur GitHub** (consigne : ne pas
 pousser) — fichiers en local seulement, prêts pour un prochain push.
 
 ## L'idée en une phrase
@@ -96,9 +96,9 @@ direct et te donnent un reçu.
       réelle optionnel (`getUserMedia`, local uniquement, cadre
       entier flouté, aucun visage reconnu, repli simulé) — JS vérifié
       (`node --check`), démo servie HTTP 200.
-      **Reste à faire : pousser la v0.2 sur GitHub (consigne :
-      non poussée), tester le BLE et les apps sur de vrais
-      appareils, brancher `ed25519-dalek` (v0.2.1 / v0.3).**
+      **Poussée sur GitHub le 2026-12-07** (commit
+      `0ad82b12`, 60 fichiers). Reste à faire : tester le BLE
+      et les apps sur de vrais appareils.
 - [x] v0.3 — Ed25519 réel + vérification de reçu + lieu + pont
       + FaceDetector + kit presse (2026-12-07) — `perimeter-core`
       0.3.0 : `ed25519-dalek` 2.x derrière le feature flag
@@ -120,15 +120,41 @@ direct et te donnent un reçu.
       local (SHA-256 via `crypto.subtle`, JS vérifié
       `node --check`, démo HTTP 200), `PRESS.md` (FR + EN,
       aucune couverture inventée). SPEC-V2.md §4.5 mis à jour.
-      **Reste à faire : pousser la v0.3 sur GitHub (consigne :
-      non poussée), tester le BLE et FaceDetector sur de vrais
-      appareils, implémenter le pont UniFFI (v0.4).**
+      **Poussée sur GitHub le 2026-12-07** (commit
+      `9022157a`, 65 fichiers). Reste à faire : tester le BLE
+      et FaceDetector sur de vrais appareils.
+- [x] v0.4 — Reçus signés par le lieu + GATT + sécurité + maturité
+      open source + UniFFI + site FR/EN (2026-12-07) —
+      `perimeter-core` 0.4.0 : `ReceiptV2::sign_with_place_key`
+      et `verify_receipt_v2_signed` (Ed25519 réel avec le flag,
+      refus explicite sans lui) ; CLI `place-keygen`,
+      `place-keygen-from-seed`, `place-sign-receipt` et
+      `verify-receipt` avec 4e argument (clé publique du lieu),
+      vérifiées de bout en bout : « REÇU VÉRIFIÉ ET SIGNÉ PAR
+      LE LIEU ✓ » (code 0), reçu falsifié rejeté (signature
+      invalide + `stored: 1`). `SPEC-GATT.md` (service et
+      caractéristiques, charge 512 octets max, flux en 7 étapes,
+      session 5 s) + `encode_gatt_signal` / `decode_gatt_signal`
+      et `encode_gatt_receipt` / `decode_gatt_receipt` testés.
+      `SECURITY.md` (modèle de menaces, risques ouverts, aucun
+      audit externe), `CHANGELOG.md`, `CONTRIBUTING.md`,
+      `EUDI.md` (note de design, non intégré), interface UniFFI
+      `crates/perimeter-core/src/perimeter.udl` (**définition
+      seulement, liaisons non générées**), site FR/EN
+      (`apps/site/index.html`, bascule FR/EN, JS vérifié
+      `node --check`, pages HTTP 200). `cargo test` :
+      **30 tests verts**, `cargo test --features ed25519` :
+      **31 tests verts**. VERIFY.md (6e contrôle), SPEC-V2.md
+      §5.1, PLACE.md §4 (clé publique du lieu) mis à jour.
+      **Reste à faire : pousser la v0.4 sur GitHub (consigne :
+      non poussée), tester le GATT et le BLE sur de vrais
+      appareils, générer les liaisons UniFFI (v0.5).**
 - [ ] GitHub : dépôt public `hakille/PERIMETER` créé par Amadou le
-      2026-12-07 ; v0.2 poussée sur `main` (commit
-      `0ad82b1223d8e2fe2ca14063306cdefa23551373`, 60 fichiers).
+      2026-12-07 ; v0.3 poussée sur `main` (commit
+      `9022157a962e7558498170edf1f35999b59e9cd3`, 65 fichiers).
       Reste : ajouter les icônes PNG (`apps/demo/icon-192.png`,
       `icon-512.png`), la vidéo et `.github/workflows/ci.yml`
-      par un `git push` classique, puis pousser la v0.3.
+      par un `git push` classique, puis pousser la v0.4.
 - [ ] Soumettre la spec à la conversation CNIL / CEPD et aux
       attributs EUDI Wallet — **préparé** : voir `CONTACTS-MONDE.md`
       (vague 1 : CNIL, EDPB, W3C/IETF). En attente de la validation
@@ -192,6 +218,9 @@ incompatible. Mitigations dans le plan.
 
 ## GitHub — snapshots poussés (2026-12-07)
 
+- **Poussé (4e fois) :** v0.3, 65 fichiers UTF-8 — commit
+  `9022157a962e7558498170edf1f35999b59e9cd3` sur `main`
+  (Ed25519 réel, VERIFY, PLACE, BRIDGE, FaceDetector, PRESS).
 - **Poussé (3e fois) :** v0.2, 60 fichiers UTF-8 — commit
   `0ad82b1223d8e2fe2ca14063306cdefa23551373` sur `main`
   (SPEC-V2, BLE, CI script, PRIVACY, STORE, démo caméra réelle).
@@ -205,8 +234,9 @@ incompatible. Mitigations dans le plan.
   (après le commit initial du dépôt `ecda614c661131e2ea87354a2331dc66adf8a55c`).
   Enregistrement de synchro :
   `~/workspace/projects/perimeter.muse-github-snapshot-sync.json`.
-- **Non poussée :** la v0.3 (Ed25519 réel, VERIFY, PLACE, BRIDGE,
-  FaceDetector, PRESS) — en local seulement, en attente d'une
+- **Non poussée :** la v0.4 (reçus signés par le lieu, GATT,
+  SECURITY, CHANGELOG, CONTRIBUTING, EUDI, UniFFI `.udl`,
+  site FR/EN) — en local seulement, en attente d'une
   décision d'Amadou pour le prochain push.
 - **Manifeste utilisé pour le push :** `/tmp/perimeter-push-manifest.bin`
   (NUL-delimited, hors du dossier source, vérifié le 2026-12-07).

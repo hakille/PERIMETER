@@ -154,15 +154,30 @@ sur appareil réel, dans cet ordre :**
 
 ## 6. Ordre de travail recommandé (v0.3 → v0.4)
 
-1. Ajouter la surface minimale (§2) à `perimeter-core`
+**v0.4 (2026-12-07) — fait :** l'interface UniFFI existe
+désormais comme définition :
+`crates/perimeter-core/src/perimeter.udl` — parse, validation,
+signature Ed25519, BLE, GATT (v0.4), reçu et reçu signé par
+le lieu. **Définition seulement** : les liaisons Swift /
+Kotlin ne sont pas générées ici (pas de `uniffi-bindgen`
+lancé, pas de XCFramework, pas de `.so`), et la syntaxe UDL
+(visée : uniffi-rs 0.28+) doit être validée par le générateur
+avant tout usage. Le pont mobile ne fonctionne donc pas
+encore — ce fichier est le contrat qu'il devra respecter.
+
+1. Valider la définition : `uniffi-bindgen generate` sur la
+   bibliothèque compilée, corriger la syntaxe UDL si le
+   générateur la rejette, puis générer les liaisons Swift
+   et Kotlin et vérifier qu'elles compilent.
+2. Ajouter la surface minimale (§2) à `perimeter-core`
    derrière un module `uniffi` (feature `uniffi`, désactivé
    par défaut — la crate reste zéro-dépendance sans lui).
-2. Script de build `scripts/build-bridge.sh` (iOS + Android)
+3. Script de build `scripts/build-bridge.sh` (iOS + Android)
    avec les cibles et les chemins NDK en variables.
-3. Intégrer le XCFramework dans `ios/` et les `.so` dans
+4. Intégrer le XCFramework dans `ios/` et les `.so` dans
    `android/`, remplacer les modèles Swift/Kotlin portés par
    des appels au pont — un OS à la fois, iOS d'abord.
-4. Tests de parité (§4.2) en CI : même vecteur de test
+5. Tests de parité (§4.2) en CI : même vecteur de test
    (signal JSON + signature) vérifié par la CLI Rust, le
    pont iOS et le pont Android.
-5. Ensuite seulement : Secure Enclave / StrongBox (v0.4).
+6. Ensuite seulement : Secure Enclave / StrongBox (v0.5).

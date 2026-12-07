@@ -91,17 +91,52 @@ Dans le modèle `place.html`, les chiffres sont des
 doit les remplacer par ses vrais chiffres, ou les retirer.
 Ne jamais inventer de chiffres.
 
-## 4. Plus tard : clé publique du lieu (v0.4)
+## 4. Clé publique du lieu : signer ses reçus (v0.4, implémenté)
 
-Quand un lieu voudra signer ses reçus (champ
-`camera_signature`, SPEC-V2.md §5), il publiera sa clé
-publique Ed25519 sur sa page `place.html` et dans son
-`.well-known/perimeter`. Les visiteurs pourront alors
-vérifier que le reçu vient bien de ce lieu. En v0.3, ce
-n'est pas encore implémenté : les reçus portent
-`camera_signature: null` et sont affichés « non signés »,
-ce qui ne les empêche pas d'être vérifiés sur le hash
-(voir `VERIFY.md`).
+Depuis la v0.4, un lieu peut signer ses reçus avec sa propre
+clé Ed25519 (champ `camera_signature`, SPEC-V2.md §5.1).
+Les visiteurs vérifient alors que le reçu vient bien de ce
+lieu — et un reçu modifié après signature est détecté.
+
+**En 3 étapes (démo avec la CLI Rust, feature `ed25519`) :**
+
+```sh
+cd crates/perimeter-core
+# 1. Générer la paire de clés du lieu (une fois).
+#    La clé secrète est affichée une seule fois : en production,
+#    elle est générée et conservée dans le trousseau du système
+#    du lieu, jamais dans un fichier ni un terminal.
+cargo run --features ed25519 -- place-keygen
+#    → clé secrète (hex, À GARDER SECRÈTE) + clé publique (hex)
+
+# 2. Signer un reçu avec la clé secrète du lieu.
+cargo run --features ed25519 -- place-sign-receipt '<receipt-json>' <place-secret-hex-64>
+#    → reçu signé (camera_signature remplie) + clé publique
+
+# 3. Vérifier côté visiteur, avec la clé publique du lieu.
+cargo run --features ed25519 -- verify-receipt '<receipt-json>' '<signal-json>' '<place-public-key-hex>'
+#    → « REÇU VÉRIFIÉ ET SIGNÉ PAR LE LIEU » si tout passe.
+```
+
+**Publier la clé publique (jamais la secrète) :**
+
+- Sur la page du lieu (`apps/site/place.html`) : une ligne
+  « Clé publique PERIMETER du lieu : `<hex 64 car.>` ».
+- Dans le `.well-known/perimeter` du lieu : champ
+  `"place_public_key": "<hex 64 car.>"` (en plus de
+  `place_id`, `honours`, `policy_url`, `contact` — voir §1a).
+
+**Règles :**
+
+- Rotation recommandée : 30 jours comme les clés de signal
+  (SPEC-V2 §4.3) ; l'ancienne clé reste vérifiable 7 jours.
+- Un reçu non signé (`camera_signature: null`) reste valable
+  et vérifiable sur le hash (voir `VERIFY.md`) — la signature
+  est une preuve d'origine en plus, pas une obligation.
+- La signature prouve l'origine, pas l'honnêteté : un lieu
+  peut signer un reçu faux. Elle rend le mensonge
+  attribuable — la clé est publique, le lieu est nommé.
+  Voir `VERIFY.md` et `SECURITY.md`.
 
 ## 5. Ce que le lieu ne doit JAMAIS faire
 

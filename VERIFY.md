@@ -1,11 +1,16 @@
-# Vérifier un reçu PERIMETER (v0.3)
+# Vérifier un reçu PERIMETER (v0.4)
 
 Un reçu PERIMETER dit : « j'ai vu ton signal, je l'ai respecté,
 je n'ai rien stocké ». N'importe qui peut le vérifier, en local,
 sans envoyer de données nulle part — avec la CLI Rust, ou dans la
 démo Web. Aucun compte, aucun serveur, aucune photo.
 
-## Ce que la vérification contrôle (5 contrôles)
+En v0.4, un lieu peut **signer** ses reçus avec sa clé Ed25519
+(voir SPEC-V2.md §5.1) : la vérification contrôle alors un
+6e point — que le reçu vient bien de ce lieu. Un reçu non
+signé reste vérifiable sur les 5 premiers contrôles.
+
+## Ce que la vérification contrôle (5 contrôles + 1 optionnel)
 
 | # | Contrôle | Ce que ça veut dire |
 |---|---|---|
@@ -16,6 +21,12 @@ démo Web. Aucun compte, aucun serveur, aucune photo.
 | 5 | **Reçu non daté dans le futur** | `timestamp <= maintenant`. |
 
 Verdict **« REÇU VÉRIFIÉ »** seulement si les 5 contrôles passent.
+
+| 6 | **Signature du lieu** (optionnel, v0.4) | La `camera_signature` du reçu est valide avec la clé publique Ed25519 publiée par le lieu. `Some(true)` = le reçu vient bien de ce lieu et n'a pas été modifié après signature. `Some(false)` = signature invalide. `None` = reçu non signé, ou clé non fournie, ou Ed25519 non disponible dans cette build — la signature n'a pas été vérifiée (elle n'est pas déclarée invalide pour autant). |
+
+Verdict **« REÇU VÉRIFIÉ ET SIGNÉ PAR LE LIEU »** seulement
+si les 5 contrôles passent **et** le contrôle 6 vaut
+`Some(true)` (`fully_verified_with_signature()` en Rust).
 
 ## Ce que ça prouve — et ce que ça ne prouve PAS
 
@@ -42,11 +53,12 @@ Verdict **« REÇU VÉRIFIÉ »** seulement si les 5 contrôles passent.
 - **que le signal était signé par toi.** La vérification du
   hash ne vérifie pas la signature Ed25519 du signal : pour ça,
   voir `Signal::verify_ed25519_signal` (v0.3, feature `ed25519`).
-  La signature Ed25519 de la *caméra* (`camera_signature`)
-  n'est pas vérifiée ici : le reçu ne contient pas la clé
-  publique de la caméra. Un reçu signé par la caméra sera
-  vérifiable quand les lieux publieront leur clé publique
-  (voir `PLACE.md` §4).
+- **qu'une caméra n'a pas menti, même avec un reçu signé.**
+  La signature du lieu (v0.4) prouve l'origine du reçu, pas
+  son honnêteté : un lieu peut signer un reçu faux. La
+  signature rend le mensonge attribuable — la clé du lieu
+  est publique, le lieu est nommé — elle ne l'empêche pas.
+  Voir `SECURITY.md` §2–3.
 
 ## Avec la CLI Rust
 
@@ -55,6 +67,18 @@ cd crates/perimeter-core
 # Exemple : reçu + signal d'exemple (timestamps 2027, fictifs)
 cargo run -- verify-receipt '<receipt-json>' '<signal-json>'
 # Code de sortie 0 = vérifié, 1 = non vérifié, 2 = usage invalide.
+
+# v0.4 — avec la clé publique du lieu (hex 64 car.) : vérifie
+# aussi la signature du reçu (contrôle 6).
+cargo run --features ed25519 -- verify-receipt '<receipt-json>' '<signal-json>' '<place-public-key-hex>'
+# Verdict « REÇU VÉRIFIÉ ET SIGNÉ PAR LE LIEU » + code 0 seulement
+# si les 5 contrôles passent et la signature est valide.
+
+# v0.4 — générer une clé de lieu, signer un reçu (démo, feature ed25519) :
+cargo run --features ed25519 -- place-keygen-from-seed <seed-hex-64>
+cargo run --features ed25519 -- place-sign-receipt '<receipt-json>' <place-secret-hex-64>
+# La clé secrète affichée est pour la démo : en production, elle
+# vit dans le trousseau du système du lieu, jamais dans un terminal.
 ```
 
 Un reçu v2 ressemble à ceci :

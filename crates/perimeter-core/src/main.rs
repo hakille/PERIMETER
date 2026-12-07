@@ -9,9 +9,35 @@
 //! Aucune donnée n'est envoyée : tout est local.
 
 use perimeter_core::{
-    Flags, Receipt, ReceiptV2, Rect, Signal, blur_region, honour, signal_hash, verify_receipt_v2,
+    Ed25519PublicKey, Ed25519SecretKey, Flags, Receipt, ReceiptCheck, ReceiptV2, Rect, Signal,
+    blur_region, honour, signal_hash, verify_receipt_v2, verify_receipt_v2_signed,
 };
 use std::env;
+
+/// Décode 64 caractères hex en 32 octets (graine Ed25519).
+/// `None` si le format est invalide.
+fn hex64_to_seed(hex: &str) -> Option<[u8; 32]> {
+    let hex = hex.trim();
+    if hex.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    let bytes = hex.as_bytes();
+    for i in 0..32 {
+        let hi = (bytes[i * 2] as char).to_digit(16)?;
+        let lo = (bytes[i * 2 + 1] as char).to_digit(16)?;
+        out[i] = ((hi << 4) | lo) as u8;
+    }
+    Some(out)
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        s.push_str(&format!("{b:02x}"));
+    }
+    s
+}
 
 fn print_help() {
     println!("perimeter — CLI de démonstration PERIMETER-1/2");
@@ -20,8 +46,18 @@ fn print_help() {
     println!("  perimeter verify <json>      Parse et valide un signal JSON");
     println!("  perimeter blur               Démo du floutage de référence sur une image 6x6");
     println!("  perimeter receipt            Affiche un reçu d'exemple");
-    println!("  perimeter verify-receipt <receipt-json> <signal-json>");
+    println!("  perimeter verify-receipt <receipt-json> <signal-json> [place-public-key-hex]");
     println!("                               Vérifie un reçu v2 contre son signal (local, voir VERIFY.md)");
+    println!("                               Avec une 4e arg. (clé publique du lieu, hex 64 car.) :");
+    println!("                               vérifie aussi la signature Ed25519 du lieu (v0.4).");
+    println!("  perimeter place-keygen       Génère une paire de clés Ed25519 pour un lieu");
+    println!("                               (aléatoire, /dev/urandom — démo seulement : en");
+    println!("                               production, la clé vit dans le trousseau de l'OS).");
+    println!("  perimeter place-keygen-from-seed <seed-hex-64>");
+    println!("                               Même chose, déterministe (tests / démos).");
+    println!("  perimeter place-sign-receipt <receipt-json> <place-secret-hex-64>");
+    println!("                               Signe un reçu v2 avec la clé du lieu, affiche le");
+    println!("                               reçu signé + la clé publique du lieu (v0.4).");
     println!("  perimeter --help             Cette aide");
 }
 
@@ -144,34 +180,157 @@ fn main() {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs())
                 .unwrap_or(receipt.timestamp);
-            let check = verify_receipt_v2(&receipt, &signal, now);
-            println!("Reçu : {receipt}");
-            println!("  hash du signal : {}", signal_hash(&signal));
-            println!("  hash du signal correspond : {}", check.signal_hash_matches);
-            println!(
-                "  signal valide au moment du reçu : {}",
-                check.signal_valid_at_receipt
-            );
-            println!("  rien stocké (stored == 0) : {}", check.stored_is_zero);
-            println!(
-                "  toutes les caméras vues ont respecté : {}",
-                check.honoured_all_seen
-            );
-            println!(
-                "  reçu non daté dans le futur : {}",
-                check.timestamp_not_in_future
-            );
-            if check.ok() {
-                println!("Verdict : REÇU VÉRIFIÉ ✓");
-            } else {
-                println!("Verdict : REÇU NON VÉRIFIÉ — voir VERIFY.md (ce que ça prouve, et ce que ça ne prouve pas).");
-                std::process::exit(1);
+            // v0.4 : 4e argument optionnel = clé publique du lieu
+            // (hex 64 car.) pour vérifier la signature du reçu.
+            match args.get(4) {
+                Some(pk_hex) => {
+                    let Ok(pk_bytes) = hex64_to_seed(pk_hex).ok_or(()) else {
+                        eprintln!("Clé publique du lieu invalide : 64 caractères hex attendus.");
+                        std::process::exit(2);
+                    };
+                    let place_key = Ed25519PublicKey(pk_bytes);
+                    let check = verify_receipt_v2_signed(&receipt, &signal, &place_key, now);
+                    print_receipt_check(&receipt, &signal, &check);
+                    println!(
+                        "  signature du lieu vérifiée : {}",
+                        match check.camera_signature_valid {
+                            Some(true) => "oui ✓ (le reçu vient bien de ce lieu)",
+                            Some(false) => "NON — signature invalide",
+                            None => "non vérifiable (reçu non signé, ou Ed25519 non disponible dans cette build)",
+                        }
+                    );
+                    if check.fully_verified_with_signature() {
+                        println!("Verdict : REÇU VÉRIFIÉ ET SIGNÉ PAR LE LIEU ✓");
+                    } else if check.ok() {
+                        println!("Verdict : REÇU VÉRIFIÉ (5 contrôles), signature du lieu non vérifiée — voir VERIFY.md.");
+                        std::process::exit(1);
+                    } else {
+                        println!("Verdict : REÇU NON VÉRIFIÉ — voir VERIFY.md (ce que ça prouve, et ce que ça ne prouve pas).");
+                        std::process::exit(1);
+                    }
+                }
+                None => {
+                    let check = verify_receipt_v2(&receipt, &signal, now);
+                    print_receipt_check(&receipt, &signal, &check);
+                    if check.ok() {
+                        println!("Verdict : REÇU VÉRIFIÉ ✓");
+                    } else {
+                        println!("Verdict : REÇU NON VÉRIFIÉ — voir VERIFY.md (ce que ça prouve, et ce que ça ne prouve pas).");
+                        std::process::exit(1);
+                    }
+                }
+            }
+        }
+        Some("place-keygen") => {
+            // v0.4 : paire de clés Ed25519 pour un lieu. Démo
+            // seulement : en production, la clé secrète est générée
+            // et conservée dans le trousseau de l'OS, jamais dans
+            // un fichier ni un terminal (voir PLACE.md §4).
+            let seed = match std::fs::read("/dev/urandom") {
+                Ok(bytes) if bytes.len() >= 32 => {
+                    let mut seed = [0u8; 32];
+                    seed.copy_from_slice(&bytes[..32]);
+                    seed
+                }
+                _ => {
+                    eprintln!("Impossible de lire /dev/urandom (Unix requis).");
+                    eprintln!("Utilise : perimeter place-keygen-from-seed <seed-hex-64>");
+                    std::process::exit(1);
+                }
+            };
+            print_place_keypair(&Ed25519SecretKey::from_bytes(seed));
+        }
+        Some("place-keygen-from-seed") => {
+            let Some(seed_hex) = args.get(2) else {
+                eprintln!("Usage : perimeter place-keygen-from-seed <seed-hex-64>");
+                std::process::exit(2);
+            };
+            let Some(seed) = hex64_to_seed(seed_hex) else {
+                eprintln!("Graine invalide : 64 caractères hex attendus (32 octets).");
+                std::process::exit(2);
+            };
+            print_place_keypair(&Ed25519SecretKey::from_bytes(seed));
+        }
+        Some("place-sign-receipt") => {
+            // v0.4 : signe un reçu v2 avec la clé secrète du lieu.
+            let (Some(receipt_json), Some(secret_hex)) = (args.get(2), args.get(3)) else {
+                eprintln!(
+                    "Usage : perimeter place-sign-receipt '<receipt-json>' <place-secret-hex-64>"
+                );
+                std::process::exit(2);
+            };
+            let mut receipt = match ReceiptV2::from_json(receipt_json) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("Reçu invalide : {e}");
+                    std::process::exit(1);
+                }
+            };
+            let Some(seed) = hex64_to_seed(secret_hex) else {
+                eprintln!("Clé secrète invalide : 64 caractères hex attendus (32 octets).");
+                std::process::exit(2);
+            };
+            let secret = Ed25519SecretKey::from_bytes(seed);
+            match receipt.sign_with_place_key(&secret) {
+                Ok(public_key) => {
+                    println!("Reçu signé :");
+                    println!("{}", receipt.to_json());
+                    println!();
+                    println!("Clé publique du lieu (à publier, voir PLACE.md §4) :");
+                    println!("{}", public_key.to_hex());
+                }
+                Err(e) => {
+                    eprintln!("Impossible de signer : {e}");
+                    eprintln!("Astuce : recompile avec --features ed25519.");
+                    std::process::exit(1);
+                }
             }
         }
         Some(other) => {
             eprintln!("Commande inconnue : {other}");
             print_help();
             std::process::exit(2);
+        }
+    }
+}
+
+/// Affiche les 5 contrôles d'une vérification de reçu (v0.3+).
+fn print_receipt_check(receipt: &ReceiptV2, signal: &Signal, check: &ReceiptCheck) {
+    println!("Reçu : {receipt}");
+    println!("  hash du signal : {}", signal_hash(signal));
+    println!("  hash du signal correspond : {}", check.signal_hash_matches);
+    println!(
+        "  signal valide au moment du reçu : {}",
+        check.signal_valid_at_receipt
+    );
+    println!("  rien stocké (stored == 0) : {}", check.stored_is_zero);
+    println!(
+        "  toutes les caméras vues ont respecté : {}",
+        check.honoured_all_seen
+    );
+    println!(
+        "  reçu non daté dans le futur : {}",
+        check.timestamp_not_in_future
+    );
+}
+
+/// Affiche une paire de clés Ed25519 pour un lieu (v0.4).
+/// La clé secrète est affichée une seule fois, pour la démo :
+/// en production, elle ne sort jamais du trousseau de l'OS
+/// (voir PLACE.md §4) — ne jamais la commiter ni la partager.
+fn print_place_keypair(secret: &Ed25519SecretKey) {
+    match secret.public_key() {
+        Ok(public_key) => {
+            println!("Clé secrète du lieu (hex 64 car. — À GARDER SECRÈTE, jamais publiée) :");
+            println!("{}", hex_encode(&secret.to_bytes()));
+            println!();
+            println!("Clé publique du lieu (hex 64 car. — À PUBLIER sur place.html et .well-known/perimeter) :");
+            println!("{}", public_key.to_hex());
+        }
+        Err(e) => {
+            eprintln!("Impossible de dériver la clé publique : {e}");
+            eprintln!("Astuce : recompile avec --features ed25519.");
+            std::process::exit(1);
         }
     }
 }

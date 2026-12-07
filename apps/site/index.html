@@ -29,36 +29,40 @@
   .steps li{margin:10px 0}
   footer{border-top:1px solid #e2e8f0;padding:24px 20px;text-align:center;color:#64748b;font-size:13px}
   footer a{color:#166534}
+  .lang{margin:0 0 18px}
+  .lang button{background:transparent;border:1px solid #64748b;color:#e2e8f0;border-radius:999px;padding:6px 14px;margin:0 3px;font:inherit;font-weight:700;cursor:pointer}
+  .lang button[aria-pressed="true"]{background:#16a34a;border-color:#16a34a;color:#fff}
 </style>
 </head>
 <body>
 <header>
-  <h1>PERIMETER<br><span>« Ne me capte pas. »</span></h1>
-  <p>Un signal lisible par les machines, pour dire une fois — et être respecté partout. Comme un <code>humans.txt</code> pour les gens.</p>
-  <a class="cta" href="../demo/">▶ Voir la démo en 10 secondes</a>
-  <a class="cta ghost" href="../../SPEC.md">Lire la spec PERIMETER-1</a>
+  <h1>PERIMETER<br><span id="t-title">« Ne me capte pas. »</span></h1>
+  <div class="lang" role="group" aria-label="Langue / Language"><button id="btn-fr" type="button" aria-pressed="true">FR</button><button id="btn-en" type="button" aria-pressed="false">EN</button></div>
+  <p id="t-tagline">Un signal lisible par les machines, pour dire une fois — et être respecté partout. Comme un <code>humans.txt</code> pour les gens.</p>
+  <a class="cta" id="t-cta-demo" href="../demo/">▶ Voir la démo en 10 secondes</a>
+  <a class="cta ghost" id="t-cta-spec" href="../../SPEC.md">Lire la spec PERIMETER-1</a>
 </header>
 
 <main>
   <section>
-    <h2>Le problème</h2>
-    <p>Tu marches dans un café, une boutique, une rue. Trois personnes portent des lunettes-caméras, un robot passe, une caméra regarde la porte. Aujourd'hui, tu n'as <b>aucun moyen de dire, dans une forme qu'une machine peut obéir, « ne m'enregistre pas »</b>.</p>
+    <h2 id="t-problem-h">Le problème</h2>
+    <p id="t-problem-p">Tu marches dans un café, une boutique, une rue. Trois personnes portent des lunettes-caméras, un robot passe, une caméra regarde la porte. Aujourd'hui, tu n'as <b>aucun moyen de dire, dans une forme qu'une machine peut obéir, « ne m'enregistre pas »</b>.</p>
     <div class="cards">
-      <div class="card"><div class="num">67 %</div><p>des personnes interrogées par la CNIL en janvier 2026 (n = 2 128) disent que les lunettes connectées posent un risque pour la vie privée.</p></div>
-      <div class="card"><div class="num">81 %</div><p>disent que le risque d'être photographié/filmé sans consentement est plus élevé avec des lunettes qu'avec un smartphone (même enquête CNIL).</p></div>
-      <div class="card"><div class="num">~7 M</div><p>de lunettes connectées vendues par Meta en 2025, soit plus de 3 fois plus qu'en 2024 (EssilorLuxottica, via le rapport de recherche).</p></div>
-      <div class="card"><div class="num">72 %</div><p>des Américains interrogés en août 2026 (n &gt; 1 000) s'inquiètent d'être enregistrés secrètement par des appareils portables.</p></div>
+      <div class="card"><div class="num">67 %</div><p id="t-c1">des personnes interrogées par la CNIL en janvier 2026 (n = 2 128) disent que les lunettes connectées posent un risque pour la vie privée.</p></div>
+      <div class="card"><div class="num">81 %</div><p id="t-c2">disent que le risque d'être photographié/filmé sans consentement est plus élevé avec des lunettes qu'avec un smartphone (même enquête CNIL).</p></div>
+      <div class="card"><div class="num">~7 M</div><p id="t-c3">de lunettes connectées vendues par Meta en 2025, soit plus de 3 fois plus qu'en 2024 (EssilorLuxottica, via le rapport de recherche).</p></div>
+      <div class="card"><div class="num">72 %</div><p id="t-c4">des Américains interrogés en août 2026 (n &gt; 1 000) s'inquiètent d'être enregistrés secrètement par des appareils portables.</p></div>
     </div>
-    <p><small>Sources : CNIL, « Smart glasses: the CNIL calls for vigilance » — <a href="https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance">cnil.fr</a> ; enquête américaine août 2026. Les prévisions de ventes futures sont des prévisions, pas des faits.</small></p>
+    <p id="t-sources"><small>Sources : CNIL, « Smart glasses: the CNIL calls for vigilance » — <a href="https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance">cnil.fr</a> ; enquête américaine août 2026. Les prévisions de ventes futures sont des prévisions, pas des faits.</small></p>
   </section>
 
   <section class="steps">
-    <h2>Comment ça marche — en 10 secondes</h2>
+    <h2 id="t-how-h">Comment ça marche — en 10 secondes</h2>
     <ol>
-      <li><b>Tu règles une fois.</b> Sur ton téléphone, dans ton portefeuille d'identité européen, ou sur un badge BLE : <code>no-face</code>, <code>no-voice</code>, <code>no-identify</code>, <code>no-retain</code>.</li>
-      <li><b>Ton téléphone diffuse.</b> En Bluetooth, via un fichier <code>/.well-known/perimeter</code>, ou en QR/NFC. Aucun nom, aucune photo, juste un identifiant éphémère.</li>
-      <li><b>La caméra respecte, en direct.</b> Elle floute ton visage dans son viseur, ne te stocke pas, ne t'identifie pas — sur l'appareil, sans rien envoyer.</li>
-      <li><b>Tu reçois un reçu.</b> « 2 caméras vues, 2 ont respecté, 0 stockée. »</li>
+      <li id="t-s1"><b>Tu règles une fois.</b> Sur ton téléphone, dans ton portefeuille d'identité européen, ou sur un badge BLE : <code>no-face</code>, <code>no-voice</code>, <code>no-identify</code>, <code>no-retain</code>.</li>
+      <li id="t-s2"><b>Ton téléphone diffuse.</b> En Bluetooth, via un fichier <code>/.well-known/perimeter</code>, ou en QR/NFC. Aucun nom, aucune photo, juste un identifiant éphémère.</li>
+      <li id="t-s3"><b>La caméra respecte, en direct.</b> Elle floute ton visage dans son viseur, ne te stocke pas, ne t'identifie pas — sur l'appareil, sans rien envoyer.</li>
+      <li id="t-s4"><b>Tu reçois un reçu.</b> « 2 caméras vues, 2 ont respecté, 0 stockée. »</li>
     </ol>
     <pre>{
   "version": "PERIMETER-1",
@@ -73,30 +77,82 @@
   </section>
 
   <section>
-    <h2>Pour un lieu : respecter PERIMETER</h2>
-    <p>École, salle de sport, hôpital, espace de coworking : vous avez un devoir de vigilance et un panneau visible à l'entrée. Affichez :</p>
+    <h2 id="t-place-h">Pour un lieu : respecter PERIMETER</h2>
+    <p id="t-place-p1">École, salle de sport, hôpital, espace de coworking : vous avez un devoir de vigilance et un panneau visible à l'entrée. Affichez :</p>
     <p><b>« Nos caméras respectent PERIMETER. »</b></p>
-    <p>Publiez votre politique sur <code>/.well-known/perimeter</code> et la liste de vos caméras. Aucun serveur central, aucune inscription, aucune donnée collectée. Le guide complet est dans la <a href="../../SPEC.md">spec PERIMETER-1 (§10)</a>.</p>
+    <p id="t-place-p3">Publiez votre politique sur <code>/.well-known/perimeter</code> et la liste de vos caméras. Aucun serveur central, aucune inscription, aucune donnée collectée. Le guide complet est dans la <a href="../../SPEC.md">spec PERIMETER-1 (§10)</a>.</p>
   </section>
 
   <section>
-    <h2>Pour les développeurs</h2>
-    <p>Une crate Rust de référence, zéro dépendance : parse et validation du signal, signature HMAC-SHA-256, floutage de référence, reçu. 13 tests.</p>
+    <h2 id="t-dev-h">Pour les développeurs</h2>
+    <p id="t-dev-p1">Une crate Rust de référence, zéro dépendance : parse et validation du signal, signature HMAC-SHA-256, floutage de référence, reçu. 30 tests (31 avec le flag Ed25519).</p>
     <pre>cd crates/perimeter-core
 cargo test
 cargo run -- example</pre>
-    <p>La démo deux téléphones est dans <a href="../demo/">apps/demo</a> — floutage <b>simulé</b> sur canvas, étiqueté honnêtement, aucune photo envoyée.</p>
+    <p id="t-dev-p2">La démo deux téléphones est dans <a href="../demo/">apps/demo</a> — floutage <b>simulé</b> sur canvas, étiqueté honnêtement, aucune photo envoyée.</p>
   </section>
 
   <section class="not">
-    <h2>Ce que PERIMETER n'est pas</h2>
-    <p>Pas une app à ouvrir. Pas un assistant. Pas un vérificateur de vérité. Pas une base de données de visages. Et pas un droit légal : c'est un <b>signal technique</b> — une demande, pas un droit opposable aux caméras de sécurité. Son statut juridique sous le RGPD n'est pas établi.</p>
+    <h2 id="t-not-h">Ce que PERIMETER n'est pas</h2>
+    <p id="t-not-p">Pas une app à ouvrir. Pas un assistant. Pas un vérificateur de vérité. Pas une base de données de visages. Et pas un droit légal : c'est un <b>signal technique</b> — une demande, pas un droit opposable aux caméras de sécurité. Son statut juridique sous le RGPD n'est pas établi.</p>
   </section>
 </main>
 
 <footer>
-  <p>PERIMETER-1 — brouillon ouvert, Apache-2.0. Projet solo d'Amadou (Rust + TypeScript).<br>
+  <p id="t-foot">PERIMETER-1 — brouillon ouvert, Apache-2.0. Projet solo d'Amadou (Rust + TypeScript).<br>
   Spec : <a href="../../SPEC.md">SPEC.md</a> · Code : <a href="../../crates/perimeter-core/">perimeter-core</a> · Plan : <a href="../../PLAN.md">PLAN.md</a></p>
 </footer>
+
+<script>
+// Bascule de langue FR / EN (v0.4) — français par défaut, sans
+// ressource externe, tout est dans cette page. Seuls les textes
+// d'interface sont traduits ; le code JSON et les liens restent.
+var I18N = {
+  "t-title": {"en": "\u00ab Don't capture me. \u00bb"},
+  "t-tagline": {"en": "A machine-readable signal, to say it once \u2014 and be respected everywhere. Like a <code>humans.txt</code> for people."},
+  "t-cta-demo": {"en": "\u25b6 See the 10-second demo"},
+  "t-cta-spec": {"en": "Read the PERIMETER-1 spec"},
+  "t-problem-h": {"en": "The problem"},
+  "t-problem-p": {"en": "You walk into a caf\u00e9, a shop, a street. Three people wear camera glasses, a robot rolls by, a camera watches the door. Today, you have <b>no way to say, in a form a machine can obey, \u201cdon\u2019t record me\u201d</b>."},
+  "t-c1": {"en": "of people surveyed by the CNIL in January 2026 (n = 2,128) say connected glasses pose a privacy risk."},
+  "t-c2": {"en": "say the risk of being photographed/filmed without consent is higher with glasses than with a smartphone (same CNIL survey)."},
+  "t-c3": {"en": "of connected glasses sold by Meta in 2025, more than 3 times more than in 2024 (EssilorLuxottica, via the research report)."},
+  "t-c4": {"en": "of Americans surveyed in August 2026 (n &gt; 1,000) worry about being secretly recorded by wearable devices."},
+  "t-sources": {"en": "<small>Sources: CNIL, \u201cSmart glasses: the CNIL calls for vigilance\u201d \u2014 <a href=\"https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance\">cnil.fr</a>; US survey, August 2026. Future sales figures are forecasts, not facts.</small>"},
+  "t-how-h": {"en": "How it works \u2014 in 10 seconds"},
+  "t-s1": {"en": "<b>You set it once.</b> On your phone, in your European identity wallet, or on a BLE badge: <code>no-face</code>, <code>no-voice</code>, <code>no-identify</code>, <code>no-retain</code>."},
+  "t-s2": {"en": "<b>Your phone broadcasts.</b> Over Bluetooth, via a <code>/.well-known/perimeter</code> file, or by QR/NFC. No name, no photo, just an ephemeral identifier."},
+  "t-s3": {"en": "<b>The camera respects it, live.</b> It blurs your face in its viewfinder, doesn\u2019t store you, doesn\u2019t identify you \u2014 on-device, sending nothing."},
+  "t-s4": {"en": "<b>You get a receipt.</b> \u201c2 cameras seen, 2 respected, 0 stored.\u201d"},
+  "t-place-h": {"en": "For a place: respecting PERIMETER"},
+  "t-place-p1": {"en": "School, gym, hospital, coworking space: you have a duty of care and a visible sign at the entrance. Display:"},
+  "t-place-p3": {"en": "Publish your policy at <code>/.well-known/perimeter</code> and the list of your cameras. No central server, no registration, no data collected. The full guide is in the <a href=\"../../SPEC.md\">PERIMETER-1 spec (\u00a710)</a>."},
+  "t-dev-h": {"en": "For developers"},
+  "t-dev-p1": {"en": "A reference Rust crate, zero dependencies: signal parsing and validation, HMAC-SHA-256 signing, reference blurring, receipts. 30 tests (31 with the Ed25519 feature)."},
+  "t-dev-p2": {"en": "The two-phone demo is in <a href=\"../demo/\">apps/demo</a> \u2014 <b>simulated</b> blurring on canvas, honestly labelled, no photo sent."},
+  "t-not-h": {"en": "What PERIMETER is not"},
+  "t-not-p": {"en": "Not an app to open. Not an assistant. Not a truth verifier. Not a face database. And not a legal right: it is a <b>technical signal</b> \u2014 a request, not an enforceable right against security cameras. Its legal status under the GDPR is not established."},
+  "t-foot": {"en": "PERIMETER-1 \u2014 open draft, Apache-2.0. Solo project by Amadou (Rust + TypeScript).<br>\n  Spec: <a href=\"../../SPEC.md\">SPEC.md</a> \u00b7 Code: <a href=\"../../crates/perimeter-core/\">perimeter-core</a> \u00b7 Plan: <a href=\"../../PLAN.md\">PLAN.md</a>"}
+};
+var I18N_FR = {};
+Object.keys(I18N).forEach(function (id) {
+  var el = document.getElementById(id);
+  if (el) I18N_FR[id] = el.innerHTML;
+});
+function setLang(lang) {
+  document.documentElement.lang = lang;
+  var dict = lang === "en" ? I18N : I18N_FR;
+  Object.keys(dict).forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var val = lang === "en" ? dict[id].en : dict[id];
+    el.innerHTML = val;
+  });
+  document.getElementById("btn-fr").setAttribute("aria-pressed", lang === "fr" ? "true" : "false");
+  document.getElementById("btn-en").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
+}
+document.getElementById("btn-fr").addEventListener("click", function () { setLang("fr"); });
+document.getElementById("btn-en").addEventListener("click", function () { setLang("en"); });
+</script>
 </body>
 </html>

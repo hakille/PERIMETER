@@ -1,4 +1,4 @@
-# perimeter-core — cœur de référence PERIMETER-1/2 (v0.3.0)
+# perimeter-core — cœur de référence PERIMETER-1/2 (v0.4.0)
 
 Crate Rust **zéro dépendance externe par défaut** (que la
 bibliothèque standard). Elle implémente la partie vérifiable
@@ -21,6 +21,16 @@ des specs `PERIMETER-1` (voir `../../SPEC.md`) et
 - Format BLE exact (10 octets, `BleAdvertisement`), reçu v2
   (`ReceiptV2`) et vérification de reçu (`verify_receipt_v2`,
   voir `../../VERIFY.md`).
+- **Reçus signés par le lieu (v0.4)** : un lieu génère une
+  paire de clés Ed25519, signe ses reçus
+  (`ReceiptV2::sign_with_place_key`) et publie sa clé
+  publique ; `verify_receipt_v2_signed` vérifie les 5
+  contrôles + la signature du lieu. Voir SPEC-V2.md §5.1
+  et `../../VERIFY.md`.
+- **Lecture GATT (v0.4)** : `encode_gatt_signal` /
+  `decode_gatt_signal` et `encode_gatt_receipt` /
+  `decode_gatt_receipt` — charge de 512 octets maximum
+  (longueur u16 LE + JSON). Voir `../../SPEC-GATT.md`.
 - `blur_region` / `honour` : floutage de référence (box blur)
   d'une image en niveaux de gris, uniquement dans les régions
   des personnes qui ont activé `no-face`.
@@ -30,8 +40,8 @@ des specs `PERIMETER-1` (voir `../../SPEC.md`) et
 ## Tester
 
 ```sh
-cargo test                       # 24 tests, zéro dépendance
-cargo test --features ed25519    # 25 tests, Ed25519 réel
+cargo test                       # 30 tests, zéro dépendance
+cargo test --features ed25519    # 31 tests, Ed25519 réel
 ```
 
 ## Démo CLI
@@ -41,6 +51,10 @@ cargo run -- --help
 cargo run -- example
 cargo run -- verify '{"version":"PERIMETER-1","subject":"ephemeral-abc123","flags":{"no-face":true,"no-voice":true,"no-identify":true,"no-retain":true},"allow":[],"expires_at":1798761600}'
 cargo run -- verify-receipt '<receipt-json>' '<signal-json>'
+cargo run -- verify-receipt '<receipt-json>' '<signal-json>' '<place-public-key-hex>'
+# Reçus signés par un lieu (v0.4, --features ed25519) :
+cargo run --features ed25519 -- place-keygen-from-seed <seed-hex-64>
+cargo run --features ed25519 -- place-sign-receipt '<receipt-json>' <place-secret-hex-64>
 ```
 
 Aucune donnée n'est envoyée nulle part : tout est local,

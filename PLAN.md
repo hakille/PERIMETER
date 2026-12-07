@@ -136,12 +136,57 @@ Non implémenté — pont Rust mobile, signature Ed25519 des
 reçus par les lieux, intégration EUDI Wallet, révocation
 centralisée.
 
-## Après la v0.3 — si le premier lieu dit oui
+## v0.4 — Reçus signés par le lieu + GATT + sécurité + maturité open source (construite le 2026-12-07, non poussée sur GitHub)
 
-- PERIMETER-2.1 / v0.4 : pont `perimeter-core` (XCFramework /
-  UniFFI) implémenté, lecture GATT du signal complet, signature
-  des reçus par la clé publique du lieu, puis discussion
-  EUDI Wallet.
+- [x] Reçus signés par le lieu (`SPEC-V2.md` §5.1, `VERIFY.md`
+      6e contrôle, `PLACE.md` §4) : paire de clés Ed25519 du
+      lieu (`place-keygen`, `place-keygen-from-seed`),
+      signature du reçu (`place-sign-receipt`,
+      `ReceiptV2::sign_with_place_key`), vérification signée
+      (`verify_receipt_v2_signed`, CLI `verify-receipt` avec
+      4e argument) — vérifiée de bout en bout : « REÇU
+      VÉRIFIÉ ET SIGNÉ PAR LE LIEU ✓ », reçu falsifié rejeté.
+- [x] Lecture GATT du signal complet (`SPEC-GATT.md` :
+      service et caractéristiques, charge 512 octets max,
+      flux en 7 étapes, session 5 s) + encode/decode Rust
+      testés (`encode_gatt_signal`, `decode_gatt_signal`,
+      `encode_gatt_receipt`, `decode_gatt_receipt`).
+- [x] Sécurité (`SECURITY.md`) : modèle de menaces,
+      mitigations, risques ouverts, signalement de
+      vulnérabilité — aucun audit externe, dit honnêtement.
+- [x] Maturité open source : `CHANGELOG.md` (v0.1 → v0.4),
+      `CONTRIBUTING.md`, note de design EUDI (`EUDI.md`,
+      non intégré).
+- [x] Interface UniFFI écrite
+      (`crates/perimeter-core/src/perimeter.udl`) —
+      **définition seulement, liaisons non générées** ;
+      `BRIDGE.md` mis à jour.
+- [x] Site FR / EN (`apps/site/index.html`, bascule FR/EN,
+      sans ressource externe, JS vérifié, pages HTTP 200).
+- [x] Cœur Rust 0.4.0 : 30 tests verts sans le flag,
+      31 avec (`cargo test --features ed25519`).
+- [ ] Pousser la v0.4 sur GitHub (décision d'Amadou).
+- [ ] Tester le GATT et le BLE sur de vrais appareils
+      (2 téléphones, 2–3 m).
+- [ ] Générer les liaisons UniFFI (v0.5) et valider la
+      syntaxe UDL avec `uniffi-bindgen`.
+
+**Réel vs simulé en v0.4 :** réel — parse/validation, HMAC,
+Ed25519 (avec le flag), format BLE, format GATT, reçu v2,
+sa vérification et sa signature par le lieu (CLI vérifiée
+de bout en bout), FaceDetector quand le navigateur le
+propose. Câblé non testé — diffusion BLE sur les 4 OS,
+lecture GATT entre deux appareils réels, caméra réelle de
+la démo. Non implémenté — pont Rust mobile (interface
+écrite, liaisons non générées), intégration EUDI Wallet,
+révocation centralisée.
+
+## Après la v0.4 — si le premier lieu dit oui
+
+- PERIMETER-2.1 / v0.5 : pont `perimeter-core` (XCFramework /
+  UniFFI) implémenté (liaisons générées depuis `perimeter.udl`,
+  intégration iOS puis Android), tests de parité en CI, puis
+  discussion EUDI Wallet (voir `EUDI.md` §4).
 - Deuxième spec de la même famille (KNOCK, puis ME-FILE) — même
   transport, polarité opposée — seulement après que PERIMETER
   a prouvé qu'une diffusion personnelle peut être respectée.
