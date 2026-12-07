@@ -1,0 +1,14 @@
+[package]
+name = "perimeter-core"
+version = "0.1.0"
+edition = "2021"
+description = "PERIMETER-1 — cœur de référence : parse/validation, signature HMAC-SHA-256 et floutage de référence. Zéro dépendance externe."
+license = "Apache-2.0"
+
+[lib]
+name = "perimeter_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "perimeter"
+path = "src/main.rs"

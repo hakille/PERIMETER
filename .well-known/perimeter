@@ -1,0 +1,1 @@
+{"allow":[{"scope":"doctor","until":1798765200}],"expires_at":1798765200,"flags":{"no-face":true,"no-identify":true,"no-retain":true,"no-voice":true},"issued_at":1798761600,"signature":null,"subject":"ephemeral-abc123","version":"PERIMETER-1"}

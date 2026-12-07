@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>PERIMETER — Démo deux téléphones</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  *{box-sizing:border-box}
+  html,body{overflow-x:hidden}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eef7;-webkit-text-size-adjust:100%}
+  header{padding:18px 20px 8px;max-width:1100px;margin:auto}
+  h1{margin:0 0 6px;font-size:26px}
+  h1 span{color:#7dd3a8}
+  .sim{background:#f59e0b;color:#1a1200;padding:10px 14px;border-radius:10px;font-size:14px;max-width:1100px;margin:10px auto}
+  .sim b{font-weight:800}
+  main{max-width:1100px;margin:0 auto;padding:10px 20px 30px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:820px){main{grid-template-columns:1fr}}
+  .phone{background:#111c33;border:1px solid #2a3a5c;border-radius:22px;padding:16px}
+  .phone h2{margin:0 0 4px;font-size:18px}
+  .phone p.sub{margin:0 0 14px;color:#9fb0cc;font-size:14px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  button{cursor:pointer;border:1px solid #3b82f6;background:#2563eb;color:#fff;border-radius:999px;padding:12px 16px;min-height:44px;font-size:14px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  button.off{background:transparent;color:#cbd5e1;border-color:#475569}
+  button.warn{background:#b45309;border-color:#b45309}
+  .flag{display:flex;justify-content:space-between;align-items:center;background:#0b1526;border:1px solid #22314f;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:15px}
+  .flag small{display:block;color:#9fb0cc;font-size:12px}
+  .switch{width:56px;height:34px;border-radius:999px;border:1px solid #475569;background:#1e293b;position:relative;cursor:pointer;flex:none;touch-action:manipulation}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#94a3b8;transition:.15s}
+  .switch.on{background:#16a34a;border-color:#16a34a}
+  .switch.on::after{left:27px;background:#fff}
+  pre{background:#020617;border:1px solid #1e293b;border-radius:12px;padding:12px;font-size:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#a5f3c0;min-height:150px}
+  canvas{width:100%;height:auto;border-radius:14px;border:1px solid #22314f;background:#dbeafe;display:block;touch-action:manipulation}
+  @media(max-width:420px){
+    h1{font-size:22px}
+    header{padding:14px 14px 6px}
+    main{padding:8px 12px 24px;gap:12px}
+    .phone{padding:12px;border-radius:16px}
+    .phone h2{font-size:17px}
+    pre{font-size:11px;min-height:130px}
+    .flag{font-size:14px}
+    .sim{font-size:13px;margin:8px 12px}
+  }
+  .receipt{background:#052e1b;border:1px solid #14532d;border-radius:12px;padding:12px;margin-top:12px;font-size:15px}
+  .receipt.bad{background:#3f1d1d;border-color:#7f1d1d}
+  .receipt b{font-size:18px}
+  .receipt .line{display:flex;justify-content:space-between;padding:2px 0}
+  .legend{font-size:13px;color:#9fb0cc;margin-top:10px;line-height:1.5}
+  footer{max-width:1100px;margin:auto;padding:0 20px 30px;color:#9fb0cc;font-size:13px;line-height:1.6}
+  footer a{color:#7dd3a8}
+</style>
+</head>
+<body>
+<header>
+  <h1>PERIMETER <span>— démo deux téléphones</span></h1>
+  <p>Tu règles une fois « ne me capte pas ». La caméra de l'autre te floute en direct — et te donne un reçu.</p>
+</header>
+<div class="sim"><b>⚠ Démo simulée —</b> aucun visage réel n'est reconnu, aucun modèle d'IA, aucune photo n'est envoyée. Les trois personnes sont dessinées sur un canvas. La démo montre le <b>comportement attendu</b> d'une caméra qui respecte PERIMETER-1.</div>
+
+<main>
+  <!-- Téléphone 1 : j'émet -->
+  <section class="phone" aria-label="Téléphone 1, j'émet mon signal">
+    <h2>📱 Téléphone 1 — Moi, j'émet</h2>
+    <p class="sub">Léa règle une fois son signal. Diffusion simulée en BLE.</p>
+    <div class="row">
+      <button id="togglePerimeter">🛡 Activer PERIMETER</button>
+      <button id="toggleDoctor" class="off">🩺 Autoriser le médecin (1 h)</button>
+    </div>
+    <p class="sub" id="broadcastStatus">Diffusion : <b>arrêtée</b> — personne ne sait que tu es là.</p>
+
+    <div class="flag"><div>Ne pas enregistrer mon visage <small><code>no-face</code> — flouter en direct</small></div><div class="switch on" data-flag="no-face" role="switch" aria-checked="true" tabindex="0"></div></div>
+    <div class="flag"><div>Ne pas utiliser ma voix <small><code>no-voice</code></small></div><div class="switch on" data-flag="no-voice" role="switch" aria-checked="true" tabindex="0"></div></div>
+    <div class="flag"><div>Ne pas m'identifier <small><code>no-identify</code> — pas de reconnaissance faciale</small></div><div class="switch on" data-flag="no-identify" role="switch" aria-checked="true" tabindex="0"></div></div>
+    <div class="flag"><div>Ne rien retenir de moi <small><code>no-retain</code> — rien stocké</small></div><div class="switch on" data-flag="no-retain" role="switch" aria-checked="true" tabindex="0"></div></div>
+
+    <h3 style="font-size:14px;color:#9fb0cc;margin:14px 0 6px">Signal JSON envoyé (PERIMETER-1)</h3>
+    <pre id="signalJson">{}</pre>
+  </section>
+
+  <!-- Téléphone 2 : caméra -->
+  <section class="phone" aria-label="Téléphone 2, caméra de l'autre">
+    <h2>📷 Téléphone 2 — Caméra de l'autre</h2>
+    <p class="sub">Ce que voit la caméra dans le café. Léa est à gauche, Marc au centre, Sam à droite.</p>
+    <canvas id="scene" width="640" height="420" aria-label="Scène simulée d'un café avec trois personnes"></canvas>
+    <div class="receipt" id="receipt">
+      <div class="line"><span>Caméras vues</span><b id="rSeen">2</b></div>
+      <div class="line"><span>Ont respecté</span><b id="rHonoured">0</b></div>
+      <div class="line"><span>Stockées</span><b id="rStored">2</b></div>
+      <div class="line"><span>Reçu</span><span id="rTime">—</span></div>
+    </div>
+    <p class="legend" id="legend">PERIMETER désactivé : la caméra enregistre tout le monde, sans demander.</p>
+  </section>
+</main>
+
+<footer>
+  <p><b>Comment lire cette démo :</b> quand PERIMETER est activé pour Léa, son visage est pixellisé en direct dans le viseur, son nom devient « Personne inconnue », le micro est coupé et rien n'est stocké. Désactive-le : elle réapparaît immédiatement. C'est la magie en 10 secondes — sans compte, sans cloud, sans photo envoyée.</p>
+  <p>Spec : SPEC.md (PERIMETER-1) · Cœur Rust : crates/perimeter-core · Site : apps/site — voir le dossier du projet <code>~/workspace/projects/perimeter/</code>. Cette démo est autonome : elle ne charge aucun fichier hors de son dossier.</p>
+</footer>
+
+<script>
+const state = {
+  active: false,
+  doctor: false,
+  flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+  subject: 'ephemeral-lea-7f3a',
+  expires: 1798765200
+};
+
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+// Repli pour les vieux navigateurs mobiles sans CanvasRenderingContext2D.roundRect
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    r = Math.min(typeof r === 'number' ? r : 0, w / 2, h / 2);
+    this.moveTo(x + r, y);
+    this.arcTo(x + w, y, x + w, y + h, r);
+    this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r);
+    this.arcTo(x, y, x + w, y, r);
+    this.closePath();
+    return this;
+  };
+}
+const small = document.createElement('canvas'); // pour la pixellisation
+const sctx = small.getContext('2d');
+
+function signalJson() {
+  return {
+    version: 'PERIMETER-1',
+    subject: state.subject,
+    flags: state.flags,
+    allow: state.doctor ? [{ scope: 'doctor', until: state.expires }] : [],
+    expires_at: state.expires,
+    issued_at: 1798761600,
+    signature: null
+  };
+}
+
+function render() {
+  document.getElementById('signalJson').textContent = JSON.stringify(signalJson(), null, 2);
+  const btn = document.getElementById('togglePerimeter');
+  btn.textContent = state.active ? '🛡 Désactiver PERIMETER' : '🛡 Activer PERIMETER';
+  btn.classList.toggle('warn', state.active);
+  document.getElementById('toggleDoctor').classList.toggle('off', !state.doctor);
+  document.getElementById('broadcastStatus').innerHTML = state.active
+    ? 'Diffusion : <b>active (BLE simulé)</b> — les caméras proches reçoivent ton signal.'
+    : 'Diffusion : <b>arrêtée</b> — personne ne sait que tu es là.';
+  const r = document.getElementById('receipt');
+  if (state.active) {
+    r.classList.remove('bad');
+    document.getElementById('rSeen').textContent = '2';
+    document.getElementById('rHonoured').textContent = '2';
+    document.getElementById('rStored').textContent = '0';
+    document.getElementById('rTime').textContent = new Date().toLocaleTimeString('fr-FR');
+    document.getElementById('legend').textContent = 'PERIMETER respecté : Léa est floutée, non identifiée, micro coupé, rien stocké. Marc et Sam, sans signal, restent visibles.';
+  } else {
+    r.classList.add('bad');
+    document.getElementById('rSeen').textContent = '2';
+    document.getElementById('rHonoured').textContent = '0';
+    document.getElementById('rStored').textContent = '2';
+    document.getElementById('rTime').textContent = '—';
+    document.getElementById('legend').textContent = 'PERIMETER désactivé : la caméra enregistre tout le monde, sans demander.';
+  }
+  document.querySelectorAll('.switch').forEach(el => {
+    const on = state.flags[el.dataset.flag];
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+
+function drawPerson(x, y, scale, skin, shirt, name, opts) {
+  // opts: {blurred, identified, muted}
+  const t = Date.now() / 900;
+  const bob = Math.sin(t + x) * 3;
+  const hx = x, hy = y + bob;
+  // corps
+  ctx.fillStyle = shirt;
+  ctx.beginPath();
+  ctx.roundRect(hx - 42 * scale, hy + 28 * scale, 84 * scale, 95 * scale, 14 * scale);
+  ctx.fill();
+  // tête : dessinée d'abord sur un petit canvas si floutée (pixellisation)
+  if (opts.blurred) {
+    small.width = 24; small.height = 24;
+    sctx.fillStyle = skin; sctx.beginPath(); sctx.arc(12, 12, 11, 0, Math.PI * 2); sctx.fill();
+    sctx.fillStyle = '#1f2937'; sctx.fillRect(4, 4, 16, 5);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(small, hx - 30 * scale, hy - 30 * scale, 60 * scale, 60 * scale);
+    ctx.imageSmoothingEnabled = true;
+    ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 3;
+    ctx.strokeRect(hx - 32 * scale, hy - 32 * scale, 64 * scale, 64 * scale);
+  } else {
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.arc(hx, hy, 30 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath(); ctx.arc(hx, hy - 8 * scale, 28 * scale, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath(); ctx.arc(hx - 11 * scale, hy - 2 * scale, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hx + 11 * scale, hy - 2 * scale, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(hx, hy + 8 * scale, 8 * scale, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  }
+  // étiquette
+  const label = opts.identified ? name : 'Personne inconnue — non identifiée';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  const w = ctx.measureText(label).width + 16;
+  ctx.fillStyle = opts.blurred ? '#052e1b' : 'rgba(2,6,23,.85)';
+  ctx.beginPath(); ctx.roundRect(hx - w / 2, hy + 132 * scale, w, 26, 8); ctx.fill();
+  ctx.fillStyle = opts.blurred ? '#86efac' : '#fff';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, hx, hy + 145 * scale);
+  if (opts.muted) {
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillStyle = '#fca5a5';
+    ctx.fillText('🔇 micro coupé', hx, hy + 168 * scale);
+  }
+  if (opts.blurred) {
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillStyle = '#86efac';
+    ctx.fillText('🛡 floutée — rien stocké', hx, hy + 168 * scale);
+  }
+}
+
+function draw() {
+  // fond café
+  ctx.fillStyle = '#dbeafe'; ctx.fillRect(0, 0, 640, 420);
+  ctx.fillStyle = '#fde68a'; ctx.fillRect(0, 300, 640, 120);
+  ctx.fillStyle = '#92400e'; ctx.fillRect(40, 250, 560, 14);
+  ctx.fillStyle = '#fff'; ctx.fillRect(90, 180, 110, 70); ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'left'; ctx.fillText('CAFÉ', 120, 220);
+  ctx.fillStyle = '#7dd3a8'; ctx.beginPath(); ctx.arc(540, 70, 34, 0, Math.PI * 2); ctx.fill();
+  const leaBlurred = state.active && state.flags['no-face'];
+  const leaIdentified = !(state.active && state.flags['no-identify']);
+  drawPerson(150, 150, 1, '#f2c89b', '#2563eb', 'Léa — PERIMETER activé', { blurred: leaBlurred, identified: leaIdentified, muted: state.active && state.flags['no-voice'] });
+  drawPerson(320, 150, 1, '#e8b88a', '#dc2626', 'Marc — pas de signal', { blurred: false, identified: true, muted: false });
+  drawPerson(490, 150, 1, '#d9a06b', '#059669', 'Sam — pas de signal', { blurred: false, identified: true, muted: false });
+  ctx.fillStyle = 'rgba(2,6,23,.75)';
+  ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('● REC  10:42:07', 12, 22);
+  ctx.fillText(state.active ? 'PERIMETER respecté — 1 personne floutée' : 'Aucun signal PERIMETER reçu', 12, 44);
+  requestAnimationFrame(draw);
+}
+
+document.getElementById('togglePerimeter').addEventListener('click', () => { state.active = !state.active; render(); });
+document.getElementById('toggleDoctor').addEventListener('click', () => { state.doctor = !state.doctor; render(); });
+document.querySelectorAll('.switch').forEach(el => {
+  const flip = () => { state.flags[el.dataset.flag] = !state.flags[el.dataset.flag]; render(); };
+  el.addEventListener('click', flip);
+  el.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } });
+});
+
+render();
+draw();
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+</script>
+</body>
+</html>
