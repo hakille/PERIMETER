@@ -1,0 +1,1 @@
+{"description":"PERIMETER — application de bureau Windows (Tauri + Rust, cœur perimeter-core partagé).","devDependencies":{"@tauri-apps/cli":"^2.0.0"},"name":"perimeter-windows","private":true,"scripts":{"build":"tauri build","dev":"tauri dev"},"type":"module","version":"0.1.0"}

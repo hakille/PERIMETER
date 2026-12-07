@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PERIMETER — Windows</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>🛡 PERIMETER</h1>
+  <p class="sub">« Ne me capte pas », lisible par les machines — Windows, Tauri + Rust.</p>
+  <p class="sim"><b>Démo simulée —</b> aucun visage réel n'est reconnu, aucune photo n'est envoyée.</p>
+</header>
+
+<main>
+  <section class="card" aria-label="État PERIMETER">
+    <div class="status"><span id="statusDot" class="dot off"></span>
+      <div><strong id="statusText">Non protégé</strong>
+      <p class="muted">Aucune protection active : les caméras enregistrent.</p></div>
+    </div>
+    <button id="toggle" class="primary">Activer PERIMETER</button>
+    <p class="muted small">Raccourci : <kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>P</kbd></p>
+  </section>
+
+  <section class="card" aria-label="Les 4 drapeaux">
+    <h2>Les 4 drapeaux</h2>
+    <label class="flag"><span>Ne pas enregistrer mon visage <small>no-face — flouter en direct</small></span><input type="checkbox" data-flag="no-face" checked></label>
+    <label class="flag"><span>Ne pas utiliser ma voix <small>no-voice</small></span><input type="checkbox" data-flag="no-voice" checked></label>
+    <label class="flag"><span>Ne pas m'identifier <small>no-identify — pas de reconnaissance faciale</small></span><input type="checkbox" data-flag="no-identify" checked></label>
+    <label class="flag"><span>Ne rien retenir de moi <small>no-retain — rien stocké</small></span><input type="checkbox" data-flag="no-retain" checked></label>
+    <button id="doctor" class="secondary">Autoriser le médecin (1 h)</button>
+  </section>
+
+  <section class="card" aria-label="Caméra simulée">
+    <h2>Caméra de l'autre — café (démo simulée)</h2>
+    <div class="scene">
+      <div class="person"><div class="head" id="leaHead"></div><div class="body blue"></div><strong id="leaName">Léa</strong><span class="tag" id="leaTag" hidden>🛡 floutée — rien stocké</span></div>
+      <div class="person"><div class="head"></div><div class="body red"></div><strong>Marc</strong></div>
+      <div class="person"><div class="head"></div><div class="body green"></div><strong>Sam</strong></div>
+    </div>
+  </section>
+
+  <section class="card receipt" aria-label="Reçu">
+    <h2>Reçu</h2>
+    <div class="line"><span>Caméras vues</span><b id="rSeen">2</b></div>
+    <div class="line"><span>Ont respecté</span><b id="rHonoured">0</b></div>
+    <div class="line"><span>Stockées</span><b id="rStored">2</b></div>
+    <p class="muted small" id="receiptText">PERIMETER désactivé : les caméras enregistrent.</p>
+  </section>
+
+  <section class="card" aria-label="Signal JSON">
+    <h2>Signal JSON envoyé (PERIMETER-1)</h2>
+    <pre id="signalJson">{}</pre>
+    <button id="verify" class="secondary">Vérifier avec le cœur Rust</button>
+    <p class="muted small" id="verifyResult">Le cœur Rust (perimeter-core) vérifie le signal localement.</p>
+  </section>
+</main>
+
+<footer>
+  <p>PERIMETER-1 — spec dans <code>SPEC.md</code>, cœur Rust dans <code>crates/perimeter-core</code>.
+  Tout est local : aucun compte, aucun cloud, aucune photo envoyée.</p>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>

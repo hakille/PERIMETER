@@ -5,17 +5,12 @@
 **Version :** v0.1 en construction (PERIMETER-1)
 **Développeur :** Amadou, solo — Rust + TypeScript
 **Démarré :** 2026-12-07
-**Dépôt :** local uniquement (`~/workspace/projects/perimeter/`) —
-pas de dépôt GitHub créé, rien publié, personne contacté.
-**GitHub (2026-12-07) :** création du dépôt public `hakille/PERIMETER`
-tentée via l'app GitHub connectée (écriture approuvée) — **échec :
-`403 Resource not accessible by integration`**. L'app GitHub ne peut
-pas créer de dépôt ; le dépôt n'existe pas (vérifié par recherche :
-0 résultat). **Action requise par Amadou :** créer lui-même le dépôt
-vide public `PERIMETER` sur github.com/hakille (licence Apache-2.0),
-puis le sélectionner dans l'installation de l'app GitHub, puis dire
-à Muse de pousser. Tout est prêt pour le push (voir « GitHub —
-snapshot prêt » ci-dessous).
+**Dépôt :** `~/workspace/projects/perimeter/` + dépôt public GitHub
+`hakille/PERIMETER` (https://github.com/hakille/PERIMETER) —
+créé par Amadou le 2026-12-07, 20 fichiers poussés sur `main`
+(commit `aba05b3a4a86573a1d8adafb9fbbca5ccfebad73`). Icônes PNG et
+vidéo à ajouter ensuite par un `git push` classique (voir
+« GitHub — snapshot » ci-dessous).
 
 ## L'idée en une phrase
 
@@ -71,15 +66,24 @@ direct et te donnent un reçu.
       `OUTREACH.md` : liste, pitch, message de 95 mots, tableau de
       suivi. **Personne contacté. En attente de la ville d'Amadou
       pour personnaliser et envoyer.**
-- [ ] GitHub : créer le dépôt public `hakille/PERIMETER` —
-      **bloqué** (2026-12-07) : l'app GitHub connectée ne peut pas
-      créer de dépôt (`403 Resource not accessible by integration`).
-      Snapshot prêt (20 fichiers, manifeste
-      `/tmp/perimeter-push-manifest.bin`). Action par Amadou :
-      créer le dépôt vide lui-même, le sélectionner dans l'app,
-      puis dire à Muse de pousser.
+- [x] Préparer l'outreach mondial (2026-12-07) —
+      `CONTACTS-MONDE.md` : 16 organisations vérifiées (CNIL, EDPB,
+      W3C, IETF, C2PA, Khronos/OpenXR, Google, Meta, Apple,
+      Microsoft, EUDI Wallet, EFF, Access Now, Privacy
+      International, noyb, EPIC), canaux publics uniquement, pitch
+      FR (111 mots) et EN (109 mots), post public (163 car.),
+      ordre d'envoi en 3 vagues, tableau de suivi.
+      **Statut : prêt à envoyer, en attente de validation d'Amadou.
+      Rien n'a été envoyé, personne contacté.**
+- [ ] GitHub : dépôt public `hakille/PERIMETER` créé par Amadou le
+      2026-12-07 et 20 fichiers poussés sur `main` (commit
+      `aba05b3a4a86573a1d8adafb9fbbca5ccfebad73`). Reste : ajouter
+      les icônes PNG (`apps/demo/icon-192.png`, `icon-512.png`)
+      et la vidéo par un `git push` classique.
 - [ ] Soumettre la spec à la conversation CNIL / CEPD et aux
-      attributs EUDI Wallet
+      attributs EUDI Wallet — **préparé** : voir `CONTACTS-MONDE.md`
+      (vague 1 : CNIL, EDPB, W3C/IETF). En attente de la validation
+      d'Amadou pour envoyer le premier lot.
 
 ## Outils utilisés
 
@@ -117,23 +121,20 @@ Voir `PLAN.md` : géants qui ignorent, usurpation, fatigue des
 bannières, détournement de l'appariement, standard régulateur
 incompatible. Mitigations dans le plan.
 
-## GitHub — snapshot prêt (en attente de la création du dépôt par Amadou)
+## GitHub — snapshot poussé (2026-12-07)
 
-- **À pousser :** 20 fichiers UTF-8, 115,2 Ko au total (limites :
-  2 000 fichiers / 16 Mio) — `LICENSE` (Apache-2.0), `README.md`,
-  `SPEC.md`, `PLAN.md`, `PROJECT.md`, `TEST-PHONE.md`, `VIDEO-60S.md`,
-  `OUTREACH.md`, `.well-known/perimeter`, la crate
-  `perimeter-core` (Cargo.toml, Cargo.lock, README, src/lib.rs,
-  src/main.rs), la démo (`index.html`, `manifest.json`, `sw.js`,
-  `icon.svg`, README) et le site (`index.html`).
-- **Manifeste prêt :** `/tmp/perimeter-push-manifest.bin`
+- **Poussé :** 20 fichiers UTF-8, 115,2 Ko au total — commit
+  `aba05b3a4a86573a1d8adafb9fbbca5ccfebad73` sur `main`
+  (après le commit initial du dépôt `ecda614c661131e2ea87354a2331dc66adf8a55c`).
+  Enregistrement de synchro :
+  `~/workspace/projects/perimeter.muse-github-snapshot-sync.json`.
+- **Manifeste utilisé pour le push :** `/tmp/perimeter-push-manifest.bin`
   (NUL-delimited, hors du dossier source, vérifié le 2026-12-07).
-  Commande prévue une fois le dépôt vide créé et sélectionné :
+  Commande utilisée :
   `github push-files --owner hakille --repo PERIMETER --branch main
   --message "PERIMETER-1 v0.1 : spec, crate Rust, démo, site"
   --source-dir ~/workspace/projects/perimeter
-  --paths-file /tmp/perimeter-push-manifest.bin`
-  (re-vérifier que le dépôt est toujours vide juste avant).
+  --paths-file /tmp/perimeter-push-manifest.bin`.
 - **Exclus du snapshot (raison technique) :** `apps/demo/icon-192.png`
   et `icon-512.png` (PNG binaire — `push-files` exige du contenu
   UTF-8 et rejetterait tout le snapshot) et tout `video/`
@@ -141,7 +142,32 @@ incompatible. Mitigations dans le plan.
   À ajouter ensuite par un `git push` classique depuis la machine
   d'Amadou. Le manifeste de la démo les référence : en leur absence
   ils répondent 404 sans casser la démo (l'icône SVG reste).
-- **Aucun enregistrement de synchro créé** (aucun push confirmé).
+
+## Outreach mondial — CONTACTS-MONDE.md
+
+**Statut :** 🟡 **prêt à envoyer, en attente de validation d'Amadou**
+**Fichier :** `CONTACTS-MONDE.md` (2026-12-07)
+
+- **16 organisations, canaux publics vérifiés uniquement** (recherche
+  web, 2026-12-07 ; aucune adresse devinée, aucune adresse
+  personnelle) : CNIL, EDPB, W3C, IETF, C2PA, Khronos/OpenXR,
+  Google (Android XR), Meta (Reality Labs), Apple (Vision Pro),
+  Microsoft, EUDI Wallet, EFF, Access Now, Privacy International,
+  noyb, EPIC.
+- **Brouillons prêts :** pitch français CNIL/EDPB (111 mots),
+  pitch anglais Google/Meta/Apple/W3C/IETF (109 mots), post public
+  (163 caractères sans le lien, 200 avec) + variante française
+  (198 / 235). Aucun ne prétend à un droit légal.
+- **Ordre d'envoi en 3 vagues :** vague 1 = CNIL, EDPB, W3C/IETF
+  (légitimité et discussion publique d'abord) ; vague 2 = Google,
+  Meta, Apple ; vague 3 = Microsoft, EUDI, ONG, C2PA, Khronos.
+  Succès = une réponse, un commentaire, un aiguillage — pas un
+  oui/non. Post public après la vague 1.
+- **Rien n'a été envoyé.** Aucun e-mail, formulaire, message ni
+  post soumis ; personne contacté. Le tableau de suivi est dans
+  `CONTACTS-MONDE.md` §4.
+- **Première décision attendue d'Amadou :** valider l'envoi du
+  premier lot (CNIL + EDPB + W3C/IETF).
 
 ## Comment lancer
 
