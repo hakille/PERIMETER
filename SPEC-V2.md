@@ -208,29 +208,38 @@ signal : la clé reste un pseudonyme tournant (§4.3).
 L'intégration réelle est un travail de v0.3, après retour des
 régulateurs (voir `CONTACTS-MONDE.md`, vague 1).
 
-### 4.5 État de l'implémentation en v0.2 — honnête
+### 4.5 État de l'implémentation — honnête
 
-**Le format est réel et testé ; la cryptographie Ed25519 ne l'est
-pas encore dans `perimeter-core`.** Une vraie implémentation
-Ed25519 en pur Rust sans dépendance demanderait d'écrire
-Curve25519 + SHA-512 + l'algorithme de signature — plusieurs
-centaines de lignes de cryptographie à risque, qu'il ne faut
-pas écrire soi-même. Le choix documenté pour la v0.2 :
+**v0.3 (2026-12-07) : la cryptographie Ed25519 est réelle.**
+`perimeter-core` 0.3.0 utilise `ed25519-dalek` 2.x (pur Rust,
+sans OpenSSL) derrière le feature flag `ed25519`
+(**désactivé par défaut**) :
 
-- **Dépendance recommandée : `ed25519-dalek` 2.x** (pur Rust,
-  sans OpenSSL, largement auditée et utilisée). Elle sera
-  ajoutée en v0.2.1 / v0.3, derrière un feature flag `ed25519`
-  (désactivé par défaut), pour que `perimeter-core` reste
-  zéro-dépendance sans le flag.
-- **En attendant, `perimeter-core` v0.2 fournit l'interface
-  complète et honnête** : types `Ed25519PublicKey` (32 octets)
-  et `Ed25519Signature` (64 octets) avec validation de format
-  hex, chaîne canonique v2, et des fonctions `sign_ed25519` /
-  `verify_ed25519` qui **refusent explicitement** avec
-  `Error::Ed25519NotAvailable` — elles ne produisent jamais
-  une fausse signature, et ne vérifient jamais une signature
-  comme valide. Les tests couvrent le format, la canonique et
-  ce refus.
+```sh
+cargo test                  # 24 tests, zéro dépendance, refus explicite
+cargo test --features ed25519  # 25 tests, signature + vérification réelles
+```
+
+Avec le flag, `sign_ed25519` / `verify_ed25519` signent et
+vérifient vraiment la chaîne canonique v2 (tests : aller-retour,
+signal modifié rejeté, mauvaise clé rejetée, signature modifiée
+rejetée — graine de test fixe, déterministe). La clé secrète
+(32 octets) est fournie par l'appelant (`Ed25519SecretKey`) :
+sur un vrai appareil, elle vient du générateur aléatoire de
+l'OS et vit dans le trousseau — jamais dans un fichier, jamais
+dans un reçu. Sans le flag, les mêmes fonctions refusent
+explicitement avec `Error::Ed25519NotAvailable` — jamais de
+fausse signature.
+
+**v0.2 : le format était réel et testé, la cryptographie ne
+l'était pas encore.** Une vraie implémentation Ed25519 en pur
+Rust sans dépendance demanderait d'écrire Curve25519 + SHA-512
++ l'algorithme de signature — plusieurs centaines de lignes de
+cryptographie à risque, qu'il ne faut pas écrire soi-même.
+C'est pour ça que la v0.2 fournissait l'interface complète
+(types 32/64 octets, canonique v2, refus explicite) et que la
+v0.3 branche la dépendance auditée, au lieu de code maison.
+
 - **Ne jamais** « simuler » une signature Ed25519 avec un
   HMAC ou un hash et l'appeler Ed25519. C'est la ligne rouge
   de cette spec.

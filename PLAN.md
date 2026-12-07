@@ -102,11 +102,46 @@ réelle (cadre flouté, pas de reconnaissance faciale). Pas encore
 implémenté — cryptographie Ed25519, lecture GATT du signal
 complet, intégration EUDI Wallet, révocation centralisée.
 
-## Après la v0.2 — si le premier lieu dit oui
+## v0.3 — Ed25519 réel + reçu vérifiable + lieu + pont + FaceDetector (construite le 2026-12-07, non poussée sur GitHub)
 
-- PERIMETER-2.1 / v0.3 : vraie crypto Ed25519 (`ed25519-dalek`),
-  lecture GATT du signal complet, pont `perimeter-core`
-  (XCFramework / UniFFI), puis discussion EUDI Wallet.
+- [x] Vraie crypto Ed25519 (`ed25519-dalek` 2.x, feature flag
+      `ed25519`, désactivé par défaut) — cœur Rust 0.3.0 :
+      24 tests verts sans le flag, 25 avec (`cargo test
+      --features ed25519`).
+- [x] Vérification de reçu (`VERIFY.md` + CLI
+      `verify-receipt` + section dans la démo Web) : 5 contrôles,
+      locaux, avec la limite honnête — un reçu vérifié n'est
+      pas une preuve qu'une caméra n'a pas menti.
+- [x] Guide lieu (`PLACE.md`) + page lieu statique
+      (`apps/site/place.html`, sans backend).
+- [x] Design du pont `perimeter-core` mobile
+      (`apps-native/BRIDGE.md` : UniFFI, XCFramework, `.so`
+      Android) — **design seulement, non implémenté**.
+- [x] Démo Web v0.3 : FaceDetector du navigateur quand il
+      existe (locale, sans modèle téléchargé, repli cadre
+      entier flouté) + vérificateur de reçu local.
+- [x] Kit presse (`PRESS.md`, FR + EN, aucune couverture
+      inventée). SPEC-V2.md §4.5 mis à jour.
+- [ ] Pousser la v0.3 sur GitHub (décision d'Amadou).
+- [ ] Tester FaceDetector et le BLE sur de vrais appareils
+      (2 téléphones, 2–3 m).
+- [ ] Implémenter le pont UniFFI (v0.4), puis discussion
+      EUDI Wallet.
+
+**Réel vs simulé en v0.3 :** réel — parse/validation, HMAC,
+Ed25519 (avec le flag), format BLE, reçu v2 et sa vérification,
+FaceDetector quand le navigateur le propose. Câblé non testé —
+diffusion BLE sur les 4 OS, caméra réelle de la démo.
+Non implémenté — pont Rust mobile, signature Ed25519 des
+reçus par les lieux, intégration EUDI Wallet, révocation
+centralisée.
+
+## Après la v0.3 — si le premier lieu dit oui
+
+- PERIMETER-2.1 / v0.4 : pont `perimeter-core` (XCFramework /
+  UniFFI) implémenté, lecture GATT du signal complet, signature
+  des reçus par la clé publique du lieu, puis discussion
+  EUDI Wallet.
 - Deuxième spec de la même famille (KNOCK, puis ME-FILE) — même
   transport, polarité opposée — seulement après que PERIMETER
   a prouvé qu'une diffusion personnelle peut être respectée.

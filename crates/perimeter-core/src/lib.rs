@@ -11,12 +11,13 @@
 //! - v0.2 (SPEC-V2.md) : format BLE exact ([`BleAdvertisement`]),
 //!   interface Ed25519 ([`Ed25519PublicKey`], [`Ed25519Signature`],
 //!   chaîne canonique v2) et reçu v2 ([`ReceiptV2`]).
-//!   Honnêteté : le format Ed25519 est réel et testé, mais la
-//!   cryptographie Ed25519 elle-même n'est PAS implémentée ici :
-//!   `sign_ed25519` / `verify_ed25519` refusent explicitement avec
-//!   [`Error::Ed25519NotAvailable`]. La vraie crypto viendra via
-//!   la dépendance `ed25519-dalek` (feature flag `ed25519`),
-//!   jamais via une fausse signature.
+//! - v0.3 : Ed25519 **réel** derrière le feature flag `ed25519`
+//!   (`ed25519-dalek` 2.x, pur Rust). Sans le flag, la crate
+//!   reste zéro-dépendance et `sign_ed25519` / `verify_ed25519`
+//!   refusent explicitement avec [`Error::Ed25519NotAvailable`]
+//!   — jamais de fausse signature. Avec le flag, les mêmes
+//!   fonctions signent et vérifient vraiment (voir §4.5 SPEC-V2).
+//!   Vérification de reçu : [`verify_receipt_v2`].
 //! - [`blur_region`] / [`honour`] : floutage de référence.
 //! - [`Receipt`] : reçu local (« 2 caméras vues, 2 ont respecté, 0 stocké »).
 
@@ -505,27 +506,136 @@ fn hex_decode(hex: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Signe un signal en Ed25519 — **non disponible en v0.2**.
-/// La vraie cryptographie Ed25519 n'est pas implémentée ici :
-/// elle viendra via `ed25519-dalek` (feature flag `ed25519`).
-/// Cette fonction refuse toujours, pour ne jamais produire une
-/// fausse signature. Voir SPEC-V2.md §4.5.
-pub fn sign_ed25519(
-    _signal: &Signal,
-    _public_key: &Ed25519PublicKey,
-) -> Result<Ed25519Signature> {
-    Err(Error::Ed25519NotAvailable)
+/// Clé secrète Ed25519 : 32 octets (graine).
+///
+/// La clé privée ne quitte jamais l'appareil : sur un vrai
+/// appareil, ces 32 octets viennent du générateur aléatoire de
+/// l'OS (Keychain / Keystore) et vivent dans le trousseau —
+/// jamais dans un fichier, jamais dans le cloud, jamais dans
+/// un reçu. Ici, `from_bytes` prend la graine telle quelle ;
+/// la génération aléatoire appartient au code de l'app, pas à
+/// cette crate. Ne jamais mettre une vraie clé secrète dans un
+/// test, un log ou un reçu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ed25519SecretKey(pub [u8; 32]);
+
+impl Ed25519SecretKey {
+    /// Construit la clé secrète depuis 32 octets (graine).
+    pub fn from_bytes(bytes: [u8; 32]) -> Self {
+        Ed25519SecretKey(bytes)
+    }
+
+    pub fn to_bytes(&self) -> [u8; 32] {
+        self.0
+    }
+
+    /// Clé publique dérivée de cette clé secrète.
+    /// Sans le feature `ed25519`, refuse explicitement.
+    pub fn public_key(&self) -> Result<Ed25519PublicKey> {
+        #[cfg(feature = "ed25519")]
+        {
+            let signing = ed25519_dalek::SigningKey::from_bytes(&self.0);
+            Ok(Ed25519PublicKey(signing.verifying_key().to_bytes()))
+        }
+        #[cfg(not(feature = "ed25519"))]
+        {
+            Err(Error::Ed25519NotAvailable)
+        }
+    }
 }
 
-/// Vérifie une signature Ed25519 — **non disponible en v0.2**.
-/// Refuse toujours (voir `sign_ed25519`) : on ne vérifie jamais
-/// une signature comme valide sans vraie cryptographie.
+/// Signe un signal en Ed25519 (v0.3, SPEC-V2.md §4.5).
+///
+/// Avec le feature flag `ed25519` : signature **réelle**
+/// (`ed25519-dalek` 2.x) de la chaîne canonique v2 du signal.
+/// La clé publique est dérivée de `secret` et doit correspondre
+/// à celle annoncée dans le signal.
+///
+/// Sans le flag : refuse toujours avec
+/// [`Error::Ed25519NotAvailable`], pour ne jamais produire une
+/// fausse signature.
+pub fn sign_ed25519(
+    signal: &Signal,
+    secret: &Ed25519SecretKey,
+) -> Result<Ed25519Signature> {
+    #[cfg(feature = "ed25519")]
+    {
+        use ed25519_dalek::Signer;
+        let public_key = secret.public_key()?;
+        let signing = ed25519_dalek::SigningKey::from_bytes(&secret.0);
+        let message = signal.ed25519_canonical_string(&public_key);
+        Ok(Ed25519Signature(signing.sign(message.as_bytes()).to_bytes()))
+    }
+    #[cfg(not(feature = "ed25519"))]
+    {
+        let _ = (signal, secret);
+        Err(Error::Ed25519NotAvailable)
+    }
+}
+
+/// Vérifie une signature Ed25519 (v0.3, SPEC-V2.md §4.5).
+///
+/// Avec le feature flag `ed25519` : vérification **réelle**
+/// avec la clé publique annoncée, sur la chaîne canonique v2.
+/// Rend `Ok(true)` si la signature est valide, `Ok(false)` si
+/// elle ne correspond pas (signal modifié, mauvaise clé).
+///
+/// Sans le flag : refuse toujours avec
+/// [`Error::Ed25519NotAvailable`] : on ne vérifie jamais une
+/// signature comme valide sans vraie cryptographie.
 pub fn verify_ed25519(
-    _signal: &Signal,
-    _public_key: &Ed25519PublicKey,
-    _signature: &Ed25519Signature,
+    signal: &Signal,
+    public_key: &Ed25519PublicKey,
+    signature: &Ed25519Signature,
 ) -> Result<bool> {
-    Err(Error::Ed25519NotAvailable)
+    #[cfg(feature = "ed25519")]
+    {
+        use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+        let verifying = VerifyingKey::from_bytes(&public_key.0)
+            .map_err(|_| Error::InvalidFlag("public_key Ed25519 invalide".to_string()))?;
+        let sig = Signature::from_bytes(&signature.0);
+        let message = signal.ed25519_canonical_string(public_key);
+        Ok(verifying.verify(message.as_bytes(), &sig).is_ok())
+    }
+    #[cfg(not(feature = "ed25519"))]
+    {
+        let _ = (signal, public_key, signature);
+        Err(Error::Ed25519NotAvailable)
+    }
+}
+
+impl Signal {
+    /// Signe ce signal en Ed25519 et remplit `sig_alg`,
+    /// `public_key` et `signature_v2` (v0.3).
+    pub fn sign_ed25519_with(&mut self, secret: &Ed25519SecretKey) -> Result<()> {
+        let public_key = secret.public_key()?;
+        let signature = sign_ed25519(self, secret)?;
+        self.sig_alg = Some("ed25519".to_string());
+        self.public_key = Some(public_key.to_hex());
+        self.signature_v2 = Some(signature.to_hex());
+        Ok(())
+    }
+
+    /// Vérifie la signature Ed25519 annoncée par ce signal
+    /// (champs `public_key` / `signature_v2`). `Ok(false)` si
+    /// le signal n'annonce pas Ed25519 ou si les champs sont
+    /// absents / mal formés ; `Err(Ed25519NotAvailable)` sans
+    /// le feature `ed25519`.
+    pub fn verify_ed25519_signal(&self) -> Result<bool> {
+        if self.sig_alg.as_deref() != Some("ed25519") {
+            return Ok(false);
+        }
+        let (Some(pk), Some(sig)) = (&self.public_key, &self.signature_v2) else {
+            return Ok(false);
+        };
+        let Ok(public_key) = Ed25519PublicKey::from_hex(pk) else {
+            return Ok(false);
+        };
+        let Ok(signature) = Ed25519Signature::from_hex(sig) else {
+            return Ok(false);
+        };
+        verify_ed25519(self, &public_key, &signature)
+    }
 }
 
 /// Rotation des clés Ed25519 (SPEC-V2.md §4.3) : une clé vit 30
@@ -626,6 +736,100 @@ impl fmt::Display for ReceiptV2 {
             "{} caméra(s) vue(s), {} ont respecté, {} stockée(s)",
             self.cameras_seen, self.honoured, self.stored
         )
+    }
+}
+
+impl ReceiptV2 {
+    /// Parse un JSON de reçu v2 (format de `to_json`).
+    /// Tolère les champs inconnus ; exige `version`,
+    /// `cameras_seen`, `honoured`, `stored`, `timestamp` et
+    /// `signal_hash`. `camera_signature` est optionnelle.
+    pub fn from_json(input: &str) -> Result<Self> {
+        let version = get_str_field(input, "version").ok_or(Error::MissingField("version"))?;
+        if version != "PERIMETER-2" {
+            return Err(Error::UnsupportedVersion(version));
+        }
+        let cameras_seen = get_u64_field(input, "cameras_seen")
+            .ok_or(Error::MissingField("cameras_seen"))? as u32;
+        let honoured = get_u64_field(input, "honoured")
+            .ok_or(Error::MissingField("honoured"))? as u32;
+        let stored = get_u64_field(input, "stored")
+            .ok_or(Error::MissingField("stored"))? as u32;
+        let timestamp = get_u64_field(input, "timestamp")
+            .ok_or(Error::MissingField("timestamp"))?;
+        let signal_hash = get_str_field(input, "signal_hash")
+            .ok_or(Error::MissingField("signal_hash"))?;
+        let place_id = get_str_field(input, "place_id");
+        let camera_signature = match get_str_field(input, "camera_signature") {
+            Some(hex) => Some(Ed25519Signature::from_hex(&hex)?),
+            None => None,
+        };
+        Ok(ReceiptV2 {
+            cameras_seen,
+            honoured,
+            stored,
+            timestamp,
+            place_id,
+            signal_hash,
+            camera_signature,
+        })
+    }
+}
+
+/// Résultat d'une vérification de reçu (v0.3, voir VERIFY.md).
+/// Chaque champ est un contrôle indépendant : un reçu peut être
+/// cohérent sur le hash mais invalide parce qu'il a stocké des
+/// images, par exemple. `ok()` n'est vrai que si tout passe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReceiptCheck {
+    /// Le `signal_hash` du reçu égale le hash du signal fourni.
+    pub signal_hash_matches: bool,
+    /// Le signal était valide (non expiré, champs corrects) au
+    /// moment du reçu.
+    pub signal_valid_at_receipt: bool,
+    /// `stored == 0` : rien n'a été retenu.
+    pub stored_is_zero: bool,
+    /// `honoured == cameras_seen` : toutes les caméras vues ont
+    /// respecté le signal.
+    pub honoured_all_seen: bool,
+    /// Le reçu n'est pas daté dans le futur.
+    pub timestamp_not_in_future: bool,
+}
+
+impl ReceiptCheck {
+    /// `true` si tous les contrôles passent.
+    pub fn ok(&self) -> bool {
+        self.signal_hash_matches
+            && self.signal_valid_at_receipt
+            && self.stored_is_zero
+            && self.honoured_all_seen
+            && self.timestamp_not_in_future
+    }
+}
+
+/// Vérifie un reçu v2 contre le signal qu'il prétend respecter
+/// (v0.3, voir VERIFY.md). Tout est local : aucun envoi.
+///
+/// Ce que ça prouve : le reçu parle bien de *ce* signal (hash),
+/// le signal était valide à ce moment-là, et le reçu affirme
+/// que rien n'a été stocké et que toutes les caméras vues ont
+/// respecté. Ce que ça ne prouve PAS : qu'une caméra n'a pas
+/// menti dans son reçu, ni qu'aucune autre caméra (non vue)
+/// n'a enregistré — un reçu est une affirmation vérifiable,
+/// pas une preuve physique. La signature Ed25519 de la caméra
+/// (`camera_signature`) n'est pas vérifiée ici : il faudrait la
+/// clé publique de la caméra, que le reçu ne contient pas.
+pub fn verify_receipt_v2(
+    receipt: &ReceiptV2,
+    signal: &Signal,
+    now_unix: u64,
+) -> ReceiptCheck {
+    ReceiptCheck {
+        signal_hash_matches: receipt.signal_hash == signal_hash(signal),
+        signal_valid_at_receipt: signal.validate(receipt.timestamp).is_ok(),
+        stored_is_zero: receipt.stored == 0,
+        honoured_all_seen: receipt.honoured == receipt.cameras_seen,
+        timestamp_not_in_future: receipt.timestamp <= now_unix,
     }
 }
 
@@ -1180,19 +1384,120 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "ed25519"))]
     fn ed25519_sign_and_verify_refuse_honestly() {
         // Ligne rouge SPEC-V2 §4.5 : jamais de fausse signature.
+        // Sans le feature flag, on refuse — même avec une vraie clé.
         let s = sample_signal();
+        let secret = Ed25519SecretKey::from_bytes([7u8; 32]);
         let key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
         let sig = Ed25519Signature::from_hex(&"bb".repeat(64)).unwrap();
         assert!(matches!(
-            sign_ed25519(&s, &key),
+            sign_ed25519(&s, &secret),
             Err(Error::Ed25519NotAvailable)
         ));
         assert!(matches!(
             verify_ed25519(&s, &key, &sig),
             Err(Error::Ed25519NotAvailable)
         ));
+        assert!(matches!(
+            secret.public_key(),
+            Err(Error::Ed25519NotAvailable)
+        ));
+    }
+
+    #[test]
+    #[cfg(feature = "ed25519")]
+    fn ed25519_sign_verify_round_trip_and_tamper() {
+        // Graine fixe : le test est déterministe (pas de RNG).
+        let secret = Ed25519SecretKey::from_bytes([7u8; 32]);
+        let public_key = secret.public_key().expect("clé publique");
+        // Même graine -> même clé publique ; autre graine -> autre clé.
+        assert_eq!(
+            Ed25519SecretKey::from_bytes([7u8; 32])
+                .public_key()
+                .unwrap(),
+            public_key
+        );
+        assert_ne!(
+            Ed25519SecretKey::from_bytes([8u8; 32])
+                .public_key()
+                .unwrap(),
+            public_key
+        );
+        let s = sample_signal();
+        let sig = sign_ed25519(&s, &secret).expect("signature réelle");
+        assert_eq!(sig.to_hex().len(), 128);
+        assert!(verify_ed25519(&s, &public_key, &sig).expect("vérification"));
+        // Signal modifié -> signature invalide.
+        let mut tampered = s.clone();
+        tampered.flags.no_face = false;
+        assert!(!verify_ed25519(&tampered, &public_key, &sig).expect("vérification"));
+        // Mauvaise clé publique -> signature invalide.
+        let other_key = Ed25519SecretKey::from_bytes([8u8; 32])
+            .public_key()
+            .unwrap();
+        assert!(!verify_ed25519(&s, &other_key, &sig).expect("vérification"));
+        // Signature modifiée -> invalide.
+        let mut bad_bytes = sig.0;
+        bad_bytes[0] ^= 0x01;
+        let bad_sig = Ed25519Signature(bad_bytes);
+        assert!(!verify_ed25519(&s, &public_key, &bad_sig).expect("vérification"));
+    }
+
+    #[test]
+    #[cfg(feature = "ed25519")]
+    fn ed25519_signal_helpers_round_trip() {
+        let secret = Ed25519SecretKey::from_bytes([42u8; 32]);
+        let mut s = sample_signal();
+        s.sign_ed25519_with(&secret).expect("signature du signal");
+        assert_eq!(s.sig_alg.as_deref(), Some("ed25519"));
+        assert!(s.validate(NOW).is_ok());
+        assert!(s.verify_ed25519_signal().expect("vérification"));
+        // Aller-retour JSON : la signature survit au transport.
+        let back = Signal::from_json(&s.to_json()).expect("parse");
+        assert!(back.verify_ed25519_signal().expect("vérification"));
+        // Sans Ed25519 annoncé : verify_ed25519_signal rend false, pas d'erreur.
+        let plain = sample_signal();
+        assert!(!plain.verify_ed25519_signal().expect("vérification"));
+    }
+
+    #[test]
+    fn receipt_v2_verify_matches_hash_and_rejects_tamper() {
+        let s = sample_signal();
+        let hash = signal_hash(&s);
+        let receipt = ReceiptV2::new(2, 2, 0, NOW, hash.clone());
+        let check = verify_receipt_v2(&receipt, &s, NOW);
+        assert!(check.ok());
+        assert!(check.signal_hash_matches);
+        assert!(check.signal_valid_at_receipt);
+        // Autre signal -> hash différent -> échec.
+        let mut other = sample_signal();
+        other.subject = "ephemeral-autre".to_string();
+        let check2 = verify_receipt_v2(&receipt, &other, NOW);
+        assert!(!check2.ok());
+        assert!(!check2.signal_hash_matches);
+        // Reçu qui a stocké -> échec, même avec le bon hash.
+        let stored = ReceiptV2::new(2, 2, 1, NOW, hash.clone());
+        assert!(!verify_receipt_v2(&stored, &s, NOW).ok());
+        assert!(!verify_receipt_v2(&stored, &s, NOW).stored_is_zero);
+        // Reçu daté dans le futur -> échec.
+        let future = ReceiptV2::new(2, 2, 0, NOW + 3600, hash.clone());
+        assert!(!verify_receipt_v2(&future, &s, NOW).timestamp_not_in_future);
+        // Reçu émis après l'expiration du signal -> signal invalide à ce moment.
+        let late = ReceiptV2::new(2, 2, 0, NOW + 7200, hash);
+        assert!(!verify_receipt_v2(&late, &s, NOW + 7200).signal_valid_at_receipt);
+    }
+
+    #[test]
+    fn receipt_v2_json_round_trip() {
+        let s = sample_signal();
+        let mut r = ReceiptV2::new(2, 2, 0, NOW, signal_hash(&s));
+        r.place_id = Some("cafe-lexemple".to_string());
+        let back = ReceiptV2::from_json(&r.to_json()).expect("parse du reçu");
+        assert_eq!(back, r);
+        assert!(ReceiptV2::from_json(r#"{"version":"PERIMETER-1"}"#).is_err());
+        assert!(ReceiptV2::from_json(r#"{"version":"PERIMETER-2"}"#).is_err());
     }
 
     #[test]

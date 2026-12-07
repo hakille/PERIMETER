@@ -8,16 +8,20 @@
 //! ```
 //! Aucune donnée n'est envoyée : tout est local.
 
-use perimeter_core::{Flags, Receipt, Rect, Signal, blur_region, honour};
+use perimeter_core::{
+    Flags, Receipt, ReceiptV2, Rect, Signal, blur_region, honour, signal_hash, verify_receipt_v2,
+};
 use std::env;
 
 fn print_help() {
-    println!("perimeter — CLI de démonstration PERIMETER-1");
+    println!("perimeter — CLI de démonstration PERIMETER-1/2");
     println!();
     println!("  perimeter example            Génère un signal d'exemple, le signe, le vérifie");
     println!("  perimeter verify <json>      Parse et valide un signal JSON");
     println!("  perimeter blur               Démo du floutage de référence sur une image 6x6");
     println!("  perimeter receipt            Affiche un reçu d'exemple");
+    println!("  perimeter verify-receipt <receipt-json> <signal-json>");
+    println!("                               Vérifie un reçu v2 contre son signal (local, voir VERIFY.md)");
     println!("  perimeter --help             Cette aide");
 }
 
@@ -108,6 +112,61 @@ fn main() {
             let receipt = Receipt::new(2, 2, 0);
             println!("{receipt}");
             println!("Totalement respecté : {}", receipt.fully_honoured());
+        }
+        Some("verify-receipt") => {
+            // v0.3 : vérification d'un reçu v2 contre son signal.
+            // Tout est local (voir VERIFY.md) ; le code de sortie
+            // est 0 si le reçu est vérifié, 1 sinon.
+            let (Some(receipt_json), Some(signal_json)) = (args.get(2), args.get(3)) else {
+                eprintln!(
+                    "Usage : perimeter verify-receipt '<receipt-json>' '<signal-json>'"
+                );
+                std::process::exit(2);
+            };
+            let receipt = match ReceiptV2::from_json(receipt_json) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("Reçu invalide : {e}");
+                    std::process::exit(1);
+                }
+            };
+            let signal = match Signal::from_json(signal_json) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("Signal invalide : {e}");
+                    std::process::exit(1);
+                }
+            };
+            // « maintenant » : le plus tardif entre l'horodatage du
+            // reçu et l'expiration du signal, pour ne pas rejeter
+            // un reçu simplement parce qu'on le vérifie plus tard.
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(receipt.timestamp);
+            let check = verify_receipt_v2(&receipt, &signal, now);
+            println!("Reçu : {receipt}");
+            println!("  hash du signal : {}", signal_hash(&signal));
+            println!("  hash du signal correspond : {}", check.signal_hash_matches);
+            println!(
+                "  signal valide au moment du reçu : {}",
+                check.signal_valid_at_receipt
+            );
+            println!("  rien stocké (stored == 0) : {}", check.stored_is_zero);
+            println!(
+                "  toutes les caméras vues ont respecté : {}",
+                check.honoured_all_seen
+            );
+            println!(
+                "  reçu non daté dans le futur : {}",
+                check.timestamp_not_in_future
+            );
+            if check.ok() {
+                println!("Verdict : REÇU VÉRIFIÉ ✓");
+            } else {
+                println!("Verdict : REÇU NON VÉRIFIÉ — voir VERIFY.md (ce que ça prouve, et ce que ça ne prouve pas).");
+                std::process::exit(1);
+            }
         }
         Some(other) => {
             eprintln!("Commande inconnue : {other}");

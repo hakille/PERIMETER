@@ -19,11 +19,13 @@ couleurs, le même reçu. Seule la coquille change par OS.
 - **Spec PERIMETER-1** (`../SPEC.md`) : format du signal, 4 drapeaux,
   `allow`, signature, reçu. Aucune app ne réinvente le signal.
 - **Cœur Rust `perimeter-core`** (`../crates/perimeter-core/`) :
-  parse/validation, HMAC-SHA-256, format BLE exact, interface
-  Ed25519 (format réel, crypto à venir), floutage de référence,
-  reçu v1 + v2. 22 tests, `cargo test` vert. **Windows l'utilise
-  déjà** via dépendance de chemin ; iOS/Android/macOS le brancheront
-  en v0.2.1 (XCFramework / UniFFI) — la logique est déjà portée
+  parse/validation, HMAC-SHA-256, format BLE exact, Ed25519
+  réel derrière le feature flag `ed25519` (v0.3), floutage de
+  référence, reçu v1 + v2 et vérification de reçu. 24 tests
+  (`cargo test`), 25 avec `--features ed25519`. **Windows
+  l'utilise déjà** via dépendance de chemin ; iOS/Android/macOS
+  le brancheront via le pont UniFFI/XCFramework (design en
+  v0.3, `BRIDGE.md`, non implémenté) — la logique est déjà portée
   en Swift/Kotlin dans les modèles, avec le même JSON exact.
 - **Copie française** (DESIGN.md §7) : mêmes phrases partout.
 - **Design system** (`DESIGN.md`) : couleurs, typographie système,
@@ -48,7 +50,8 @@ couleurs, le même reçu. Seule la coquille change par OS.
 | Vue caméra (Léa floutée) | **Simulée partout** : personnages dessinés, flou natif — aucun visage réel reconnu, aucune photo prise |
 | Diffusion BLE du signal | **Câblée en v0.2, non testée sur appareil réel** : `PerimeterBle.swift` (iOS), `PerimeterBle.kt` (Android), `PerimeterBleMac.swift` (macOS), `ble.rs` (Windows, statut honnête) — même charge utile de 10 octets (SPEC-V2 §2), TODO de test réel dans chaque fichier |
 | Signature HMAC | **Réelle dans `perimeter-core`** ; non branchée dans les apps mobiles en v0.1 (signal affiché « non vérifiable ») |
-| Signature Ed25519 | **Format réel, crypto non implémentée en v0.2** : types + canonique v2 testés, `sign`/`verify` refusent explicitement (`Ed25519NotAvailable`) — vraie crypto via `ed25519-dalek` en v0.2.1 / v0.3, jamais de fausse signature |
+| Signature Ed25519 | **Réelle en v0.3** : `ed25519-dalek` 2.x derrière le feature flag `ed25519` — `sign`/`verify` réels avec le flag (25 tests), refus explicite (`Ed25519NotAvailable`) sans lui. La graine vit dans le trousseau de l'OS sur un vrai appareil. |
+| Pont `perimeter-core` | **Design seulement en v0.3** : voir `BRIDGE.md` (UniFFI, XCFramework iOS/macOS, `.so` Android) — non implémenté, à tester sur appareil réel (v0.4) |
 
 ## Construire / lancer chaque app
 

@@ -97,11 +97,14 @@ pour les gens.
 | Dossier / fichier | Quoi |
 |---|---|
 | [`SPEC.md`](SPEC.md) | Spec PERIMETER-1 : transports, drapeaux, signature, limites |
-| [`SPEC-V2.md`](SPEC-V2.md) | Spec PERIMETER-2 (v0.2) : format BLE exact (10 octets), Ed25519 en option (format réel, crypto à venir), reçu v2 |
-| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence (parse, signature HMAC-SHA-256, BLE, interface Ed25519, floutage) — 22 tests |
-| [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé**, avec reçu — v0.2 : mode caméra réelle optionnel (local, cadre entier flouté, aucun visage reconnu) |
-| [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system — v0.2 : modules BLE câblés (non testés sur appareil réel) |
-| [`apps/site/`](apps/site/) | Page d'accueil statique, en français |
+| [`SPEC-V2.md`](SPEC-V2.md) | Spec PERIMETER-2 (v0.2–v0.3) : format BLE exact (10 octets), Ed25519 en option, reçu v2 — v0.3 : crypto Ed25519 réelle (`ed25519-dalek`, feature flag) |
+| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence (parse, signature HMAC-SHA-256, Ed25519 réel derrière le flag, BLE, vérification de reçu, floutage) — 24 tests (25 avec `--features ed25519`) |
+| [`VERIFY.md`](VERIFY.md) | Vérifier un reçu : ce que ça prouve et ne prouve pas (CLI + démo Web, local) |
+| [`PLACE.md`](PLACE.md) | Guide pour un lieu qui respecte PERIMETER (`.well-known`, panneau, reçus) |
+| [`PRESS.md`](PRESS.md) | Kit presse FR + EN (aucune couverture inventée) |
+| [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé**, avec reçu — v0.2 : mode caméra réelle optionnel (local, cadre entier flouté) ; v0.3 : détection de visage FaceDetector quand le navigateur la propose (locale, repli cadre entier) + vérificateur de reçu local |
+| [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system — v0.2 : modules BLE câblés (non testés sur appareil réel) ; v0.3 : design du pont Rust UniFFI/XCFramework (`BRIDGE.md`, non implémenté) |
+| [`apps/site/`](apps/site/) | Page d'accueil statique, en français + page lieu (`place.html`) |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI : `cargo test` + vérification des exemples de spec |
 | [`PRIVACY.md`](PRIVACY.md) | Politique de confidentialité : aucune donnée collectée (FR + EN) |
 | [`STORE.md`](STORE.md) | Checklist boutiques (App Store / Play Store / Microsoft Store) — rien publié |
@@ -115,7 +118,9 @@ pour les gens.
 # Tests Rust
 cd crates/perimeter-core
 cargo test
+cargo test --features ed25519   # Ed25519 réel (25 tests)
 cargo run -- example
+cargo run -- verify-receipt '<receipt-json>' '<signal-json>'
 
 # Démo (navigateur, sans installation)
 cd ../../apps/demo
@@ -130,21 +135,29 @@ python3 -m http.server 8001
 
 ## Statut
 
-**En cours — v0.2 construite (2026-12-07).** Spec PERIMETER-2,
-cœur Rust 22 tests verts, modules BLE câblés sur les 4 OS,
-CI, politique de confidentialité, checklist boutiques, mode
-caméra réelle optionnel dans la démo. Il reste la vidéo de
-60 secondes et le premier lieu qui respecte PERIMETER
-(voir [`PLAN.md`](PLAN.md)) — et le test du BLE et des apps
-sur de vrais appareils, jamais fait ici.
+**En cours — v0.3 construite (2026-12-07).** Ed25519 réel
+(`ed25519-dalek` 2.x, feature flag), vérification de reçu
+(CLI + démo Web, local), guide lieu + page lieu statique,
+design du pont Rust mobile (UniFFI/XCFramework), détection
+de visage FaceDetector dans la démo (quand le navigateur la
+propose), kit presse. Cœur Rust 24 tests verts (25 avec le
+flag Ed25519). Il reste la vidéo de 60 secondes et le premier
+lieu qui respecte PERIMETER (voir [`PLAN.md`](PLAN.md)) —
+et le test du BLE et des apps sur de vrais appareils, jamais
+fait ici.
 
-**Réel vs simulé en v0.2 :** réel — parse/validation, HMAC,
-format BLE (10 octets, testé), format Ed25519 (types + canonique
-v2, testés), reçu v2 ; **simulé / câblé non testé** — diffusion
+**Réel vs simulé en v0.3 :** réel — parse/validation, HMAC,
+format BLE (10 octets, testé), Ed25519 (signature +
+vérification réelles avec le flag, 25 tests), reçu v2 et sa
+vérification (CLI + démo, 5 contrôles), détection de visage
+FaceDetector quand le navigateur la propose (locale, sans
+modèle téléchargé) ; **simulé / câblé non testé** — diffusion
 BLE sur iOS/Android/macOS/Windows, caméra réelle de la démo
-(cadre entier flouté, aucun visage reconnu) ; **pas encore
-implémenté** — la cryptographie Ed25519 elle-même (refus
-explicite dans le code, dépendance `ed25519-dalek` prévue).
+(cadre entier flouté, FaceDetector indisponible sur la
+plupart des navigateurs) ; **pas encore implémenté** — le
+pont Rust mobile (design seulement, `BRIDGE.md`), la
+signature Ed25519 des reçus par les lieux (clé publique du
+lieu à publier, v0.4), l'intégration EUDI Wallet.
 
 Projet unique d'Amadou, développeur solo (Rust + TypeScript).
 Licence : Apache-2.0.

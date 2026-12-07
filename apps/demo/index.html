@@ -35,6 +35,16 @@
   canvas{width:100%;height:auto;border-radius:14px;border:1px solid #22314f;background:#dbeafe;display:block;touch-action:manipulation}
   video#realCam{width:100%;height:auto;border-radius:14px;border:1px solid #22314f;background:#020617;display:block;transition:filter .15s}
   video#realCam.blurred{filter:blur(18px) saturate(.9)}
+  .camwrap{position:relative}
+  #faceOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .verify{max-width:1100px;margin:0 auto;padding:0 20px 30px}
+  .verify .phone{margin:0}
+  .verify textarea{width:100%;min-height:90px;background:#020617;border:1px solid #1e293b;border-radius:12px;color:#a5f3c0;font-size:12px;padding:10px;font-family:ui-monospace,monospace;resize:vertical}
+  .verify label{display:block;font-size:13px;color:#9fb0cc;margin:10px 0 4px}
+  .check{font-size:14px;padding:3px 0}
+  .check.ok{color:#86efac}
+  .check.no{color:#fca5a5}
+  .verdict{font-size:16px;font-weight:700;margin-top:10px}
   .camlabel{background:#052e1b;border:1px solid #14532d;color:#86efac;border-radius:10px;padding:8px 12px;font-size:13px;margin:10px 0 0}
   .camerror{background:#3f1d1d;border:1px solid #7f1d1d;color:#fca5a5;border-radius:10px;padding:8px 12px;font-size:13px;margin:10px 0 0}
   .modebtn.on{background:#16a34a;border-color:#16a34a;color:#fff}
@@ -93,7 +103,10 @@
       <button id="modeReal" class="modebtn off">📷 Caméra réelle</button>
     </div>
     <canvas id="scene" width="640" height="420" aria-label="Scène simulée d'un café avec trois personnes"></canvas>
-    <video id="realCam" playsinline muted autoplay hidden aria-label="Caméra réelle, rien n'est envoyé"></video>
+    <div class="camwrap">
+      <video id="realCam" playsinline muted autoplay hidden aria-label="Caméra réelle, rien n'est envoyé"></video>
+      <canvas id="faceOverlay" hidden aria-label="Cadres des visages détectés"></canvas>
+    </div>
     <p class="camlabel" id="camLabel" hidden><b>Caméra réelle — rien n'est envoyé, rien n'est enregistré.</b> Aucun visage n'est reconnu : quand PERIMETER est actif, tout le cadre est flouté, pas seulement un visage.</p>
     <p class="camerror" id="camError" hidden></p>
     <div class="receipt" id="receipt">
@@ -106,10 +119,28 @@
   </section>
 </main>
 
+<!-- v0.3 : vérificateur de reçu — tout se fait dans le navigateur, rien n'est envoyé. -->
+<section class="verify" aria-label="Vérifier un reçu">
+  <div class="phone">
+    <h2>🧾 Vérifier un reçu (local)</h2>
+    <p class="sub">Colle un reçu PERIMETER-2 et le signal qu'il prétend respecter. La vérification se fait ici, dans ton navigateur — rien n'est envoyé. Ce que ça prouve (et ne prouve pas) : voir VERIFY.md.</p>
+    <div class="row">
+      <button id="fillReceipt">Remplir avec un exemple</button>
+      <button id="checkReceipt">Vérifier le reçu</button>
+    </div>
+    <label for="receiptInput">Reçu JSON (PERIMETER-2)</label>
+    <textarea id="receiptInput" spellcheck="false" placeholder='{"version":"PERIMETER-2","cameras_seen":2,"honoured":2,"stored":0,"timestamp":…,"place_id":"cafe-lexemple","signal_hash":"…","camera_signature":null}'></textarea>
+    <label for="signalInput">Signal JSON (PERIMETER-1)</label>
+    <textarea id="signalInput" spellcheck="false" placeholder='{"version":"PERIMETER-1","subject":"ephemeral-lea-7f3a","flags":{…},"allow":[],"expires_at":1798765200,…}'></textarea>
+    <div id="checkResults" aria-live="polite"></div>
+  </div>
+</section>
+
 <footer>
   <p><b>Comment lire cette démo :</b> quand PERIMETER est activé pour Léa, son visage est pixellisé en direct dans le viseur, son nom devient « Personne inconnue », le micro est coupé et rien n'est stocké. Désactive-le : elle réapparaît immédiatement. C'est la magie en 10 secondes — sans compte, sans cloud, sans photo envoyée.</p>
   <p>Spec : SPEC.md (PERIMETER-1) · SPEC-V2.md (BLE, Ed25519, reçu v2) · Cœur Rust : crates/perimeter-core · Site : apps/site — voir le dossier du projet <code>~/workspace/projects/perimeter/</code>. Cette démo est autonome : elle ne charge aucun fichier hors de son dossier.</p>
-  <p><b>v0.2 — mode caméra réelle (optionnel) :</b> le bouton « Caméra réelle » utilise ta caméra via <code>getUserMedia</code>, uniquement si tu le demandes. Les images restent dans ton navigateur : rien n'est envoyé, rien n'est enregistré, aucun visage n'est reconnu — quand PERIMETER est actif, tout le cadre est flouté. Nécessite HTTPS ou localhost ; en cas de refus, la démo revient à la scène simulée.</p>
+  <p><b>v0.2 — mode caméra réelle (optionnel) :</b> le bouton « Caméra réelle » utilise ta caméra via <code>getUserMedia</code>, uniquement si tu le demandes. Les images restent dans ton navigateur : rien n'est envoyé, rien n'est enregistré — quand PERIMETER est actif, tout le cadre est flouté. Nécessite HTTPS ou localhost ; en cas de refus, la démo revient à la scène simulée.</p>
+  <p><b>v0.3 — détection de visage (optionnelle, navigateur) :</b> en mode caméra réelle, si ton navigateur propose l'API <code>FaceDetector</code> (Chrome / Android), les visages détectés sont encadrés en vert — la détection se fait sur ton appareil, sans modèle téléchargé, sans envoi. Si l'API est absente, la démo l'indique et garde le repli « cadre entier flouté ». Le flou reste appliqué à tout le cadre quand PERIMETER est actif, jamais à un visage seul. <b>Vérificateur de reçu :</b> la section « Vérifier un reçu » contrôle un reçu en local (SHA-256 via <code>crypto.subtle</code>) — voir VERIFY.md pour ce que ça prouve et ne prouve pas.</p>
 </footer>
 
 <script>
@@ -157,7 +188,10 @@ function signalJson() {
 async function startRealCamera() {
   // v0.2 : caméra réelle, OPTIONNELLE, locale uniquement.
   // getUserMedia exige HTTPS ou localhost ; rien n'est envoyé,
-  // rien n'est enregistré, aucun visage n'est reconnu.
+  // rien n'est enregistré.
+  // v0.3 : détection de visage optionnelle via l'API FaceDetector
+  // du navigateur, quand elle existe — locale, sans modèle
+  // téléchargé, sans envoi. Sinon, repli « cadre entier flouté ».
   const errEl = document.getElementById('camError');
   errEl.hidden = true;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -169,6 +203,7 @@ async function startRealCamera() {
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     document.getElementById('realCam').srcObject = camStream;
+    initFaceDetector();
   } catch (e) {
     const msg = e && e.name === 'NotAllowedError'
       ? 'Caméra refusée — pas de souci, retour à la scène simulée.'
@@ -180,9 +215,84 @@ async function startRealCamera() {
 }
 
 function stopRealCamera() {
+  stopFaceDetection();
   if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
   const v = document.getElementById('realCam');
   v.srcObject = null;
+  document.getElementById('faceOverlay').hidden = true;
+}
+
+// v0.3 : détection de visage sur l'appareil (FaceDetector).
+// 'detector' = API présente et active, 'unavailable' = absente
+// ou en erreur (repli : cadre entier flouté, sans encadré).
+let faceDetector = null;
+let faceMode = 'unknown'; // 'detector' | 'unavailable'
+let faceCount = 0;
+let faceTimer = null;
+
+function initFaceDetector() {
+  faceMode = 'unknown';
+  faceCount = 0;
+  if (typeof FaceDetector === 'undefined') {
+    faceMode = 'unavailable';
+    render();
+    return;
+  }
+  try {
+    faceDetector = new FaceDetector({ fastMode: true });
+    faceMode = 'detector';
+    document.getElementById('faceOverlay').hidden = false;
+    scheduleFaceDetection();
+  } catch (e) {
+    faceDetector = null;
+    faceMode = 'unavailable';
+  }
+  render();
+}
+
+function scheduleFaceDetection() {
+  if (faceTimer) return;
+  faceTimer = setInterval(async () => {
+    if (!faceDetector || state.camMode !== 'real') return;
+    const video = document.getElementById('realCam');
+    if (!video.videoWidth) return;
+    try {
+      const faces = await faceDetector.detect(video);
+      faceCount = faces.length;
+      drawFaceBoxes(faces, video);
+    } catch (e) {
+      // L'API a échoué en cours de route : on bascule sur le repli.
+      faceDetector = null;
+      faceMode = 'unavailable';
+      document.getElementById('faceOverlay').hidden = true;
+      clearInterval(faceTimer);
+      faceTimer = null;
+    }
+    render();
+  }, 400);
+}
+
+function stopFaceDetection() {
+  if (faceTimer) { clearInterval(faceTimer); faceTimer = null; }
+  faceDetector = null;
+  faceCount = 0;
+}
+
+function drawFaceBoxes(faces, video) {
+  const overlay = document.getElementById('faceOverlay');
+  const rect = video.getBoundingClientRect();
+  overlay.width = rect.width;
+  overlay.height = rect.height;
+  const octx = overlay.getContext('2d');
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+  const sx = overlay.width / video.videoWidth;
+  const sy = overlay.height / video.videoHeight;
+  octx.strokeStyle = '#16a34a';
+  octx.lineWidth = 3;
+  faces.forEach(f => {
+    const b = f.boundingBox;
+    octx.strokeRect(b.x * sx, b.y * sy, b.width * sx, b.height * sy);
+  });
 }
 
 function setCamMode(mode) {
@@ -203,6 +313,19 @@ function render() {
   document.getElementById('camLabel').hidden = !real;
   const video = document.getElementById('realCam');
   video.classList.toggle('blurred', real && state.active && state.flags['no-face']);
+  // v0.3 : libellé du mode de détection — honnête sur ce qui est actif.
+  if (real) {
+    const label = document.getElementById('camLabel');
+    const modeText = faceMode === 'detector'
+      ? 'Détection de visage : <b>FaceDetector du navigateur</b> (sur ton appareil, sans modèle téléchargé) — ' + faceCount + ' visage(s) détecté(s), encadré(s) en vert.'
+      : faceMode === 'unavailable'
+        ? 'Détection de visage : <b>indisponible sur ce navigateur</b> — repli : tout le cadre est flouté, aucun visage encadré.'
+        : 'Détection de visage : en cours de démarrage…';
+    const blurText = (state.active && state.flags['no-face'])
+      ? ' Quand PERIMETER est actif, <b>tout le cadre est flouté</b>, jamais un visage seul.'
+      : ' PERIMETER désactivé : le cadre est visible.';
+    label.innerHTML = '<b>Caméra réelle — rien n\'est envoyé, rien n\'est enregistré.</b> ' + modeText + blurText;
+  }
   document.getElementById('signalJson').textContent = JSON.stringify(signalJson(), null, 2);
   const btn = document.getElementById('togglePerimeter');
   btn.textContent = state.active ? '🛡 Désactiver PERIMETER' : '🛡 Activer PERIMETER';
@@ -219,7 +342,9 @@ function render() {
     document.getElementById('rStored').textContent = '0';
     document.getElementById('rTime').textContent = new Date().toLocaleTimeString('fr-FR');
     document.getElementById('legend').textContent = state.camMode === 'real'
-      ? 'Caméra réelle : tout le cadre est flouté, rien n’est envoyé, rien n’est stocké. Aucun visage n’est reconnu — le flou porte sur tout le cadre.'
+      ? (faceMode === 'detector'
+        ? 'Caméra réelle : ' + faceCount + ' visage(s) détecté(s) sur ton appareil (FaceDetector), cadre entier flouté, rien envoyé, rien stocké.'
+        : 'Caméra réelle : tout le cadre est flouté, rien n’est envoyé, rien n’est stocké. Détection de visage indisponible sur ce navigateur — le flou porte sur tout le cadre.')
       : 'PERIMETER respecté : Léa est floutée, non identifiée, micro coupé, rien stocké. Marc et Sam, sans signal, restent visibles.';
   } else {
     r.classList.add('bad');
@@ -320,6 +445,75 @@ document.querySelectorAll('.switch').forEach(el => {
   const flip = () => { state.flags[el.dataset.flag] = !state.flags[el.dataset.flag]; render(); };
   el.addEventListener('click', flip);
   el.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } });
+});
+
+// v0.3 : vérificateur de reçu — tout se fait ici, dans le navigateur.
+// Même chaîne canonique que perimeter-core (Signal::canonical_string)
+// et même SHA-256 que signal_hash(). Rien n'est envoyé (voir VERIFY.md).
+async function sha256Hex(text) {
+  if (!window.crypto || !crypto.subtle) throw new Error('crypto.subtle indisponible (contexte non sécurisé)');
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function canonicalString(sig) {
+  const f = sig.flags || {};
+  const bit = v => v ? '1' : '0';
+  const allow = (sig.allow || [])
+    .map(a => a.scope + ':' + a.until)
+    .sort()
+    .join(',');
+  return 'PERIMETER-1|' + sig.subject + '|' + bit(f['no-face']) + '|' + bit(f['no-voice']) + '|' + bit(f['no-identify']) + '|' + bit(f['no-retain']) + '|' + sig.expires_at + '|' + allow;
+}
+
+document.getElementById('fillReceipt').addEventListener('click', async () => {
+  const sig = signalJson();
+  const results = document.getElementById('checkResults');
+  try {
+    const hash = await sha256Hex(canonicalString(sig));
+    const receipt = {
+      version: 'PERIMETER-2',
+      cameras_seen: 2, honoured: 2, stored: 0,
+      timestamp: Math.floor(Date.now() / 1000),
+      place_id: 'cafe-lexemple',
+      signal_hash: hash,
+      camera_signature: null
+    };
+    document.getElementById('receiptInput').value = JSON.stringify(receipt, null, 2);
+    document.getElementById('signalInput').value = JSON.stringify(sig, null, 2);
+    results.innerHTML = '<p class="check ok">Exemple rempli — appuie sur « Vérifier le reçu ».</p>';
+  } catch (e) {
+    results.innerHTML = '<p class="check no">SHA-256 indisponible ici (contexte non sécurisé : ouvre la démo en HTTPS ou localhost).</p>';
+  }
+});
+
+document.getElementById('checkReceipt').addEventListener('click', async () => {
+  const results = document.getElementById('checkResults');
+  let receipt, sig;
+  try {
+    receipt = JSON.parse(document.getElementById('receiptInput').value);
+    sig = JSON.parse(document.getElementById('signalInput').value);
+  } catch (e) {
+    results.innerHTML = '<p class="check no">JSON invalide : ' + e.message + '</p>';
+    return;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const checks = [];
+  try {
+    const hash = await sha256Hex(canonicalString(sig));
+    checks.push(['Hash du signal : le reçu parle bien de ce signal', receipt.signal_hash === hash]);
+  } catch (e) {
+    results.innerHTML = '<p class="check no">SHA-256 indisponible ici (contexte non sécurisé : ouvre la démo en HTTPS ou localhost).</p>';
+    return;
+  }
+  checks.push(['Signal valide au moment du reçu (non expiré)', now >= 0 && receipt.timestamp <= sig.expires_at]);
+  checks.push(['Rien stocké (stored == 0)', receipt.stored === 0]);
+  checks.push(['Toutes les caméras vues ont respecté (honoured == cameras_seen)', receipt.honoured === receipt.cameras_seen]);
+  checks.push(['Reçu non daté dans le futur', receipt.timestamp <= now]);
+  const ok = checks.every(c => c[1]);
+  results.innerHTML = checks.map(c => '<div class="check ' + (c[1] ? 'ok' : 'no') + '">' + (c[1] ? '✓' : '✗') + ' ' + c[0] + '</div>').join('')
+    + '<div class="verdict" style="color:' + (ok ? '#86efac' : '#fca5a5') + '">' + (ok ? 'REÇU VÉRIFIÉ ✓' : 'REÇU NON VÉRIFIÉ ✗') + '</div>'
+    + '<p class="note" style="font-size:13px;color:#9fb0cc">Ce que ça prouve — et ne prouve pas — voir VERIFY.md : un reçu est une affirmation vérifiable, pas une preuve qu\'une caméra n\'a pas menti.</p>';
 });
 
 render();

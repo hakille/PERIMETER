@@ -2,17 +2,17 @@
 
 **Projet unique :** PERIMETER
 **Statut :** 🟢 En cours
-**Version :** v0.2 construite (PERIMETER-2, 2026-12-07)
+**Version :** v0.3 construite (PERIMETER-2, 2026-12-07)
 **Développeur :** Amadou, solo — Rust + TypeScript
 **Démarré :** 2026-12-07
 **Dépôt :** `~/workspace/projects/perimeter/` + dépôt public GitHub
 `hakille/PERIMETER` (https://github.com/hakille/PERIMETER) —
-créé par Amadou le 2026-12-07, 52 fichiers poussés sur `main`
-(commit `2a4902bc0a257340eeff854d5cc47793d1f60c2f`). Icônes PNG et
-vidéo à ajouter ensuite par un `git push` classique (voir
-« GitHub — snapshot » ci-dessous). **La v0.2 n'a pas été poussée
-sur GitHub** (consigne : ne pas pousser) — fichiers en local
-seulement, prêts pour un prochain push.
+créé par Amadou le 2026-12-07, v0.2 poussée sur `main` (commit
+`0ad82b1223d8e2fe2ca14063306cdefa23551373`, 60 fichiers). Icônes PNG,
+vidéo et `.github/workflows/ci.yml` à ajouter ensuite par un
+`git push` classique (voir « GitHub — snapshot » ci-dessous).
+**La v0.3 n'a pas été poussée sur GitHub** (consigne : ne pas
+pousser) — fichiers en local seulement, prêts pour un prochain push.
 
 ## L'idée en une phrase
 
@@ -99,11 +99,36 @@ direct et te donnent un reçu.
       **Reste à faire : pousser la v0.2 sur GitHub (consigne :
       non poussée), tester le BLE et les apps sur de vrais
       appareils, brancher `ed25519-dalek` (v0.2.1 / v0.3).**
+- [x] v0.3 — Ed25519 réel + vérification de reçu + lieu + pont
+      + FaceDetector + kit presse (2026-12-07) — `perimeter-core`
+      0.3.0 : `ed25519-dalek` 2.x derrière le feature flag
+      `ed25519` (désactivé par défaut, zéro-dépendance sans lui) ;
+      `sign_ed25519` / `verify_ed25519` réels avec le flag, refus
+      explicite sans lui. `cargo test` : **24 tests verts**,
+      `cargo test --features ed25519` : **25 tests verts**
+      (aller-retour, signal modifié / mauvaise clé / signature
+      modifiée rejetés, graine de test fixe). CLI
+      `verify-receipt` : reçu valide → code 0, reçu falsifié
+      (stored=1) → code 1, vérifié. `VERIFY.md` (5 contrôles,
+      ce que ça prouve et ne prouve pas), `PLACE.md` + page lieu
+      statique `apps/site/place.html` (HTTP 200), design du pont
+      Rust mobile `apps-native/BRIDGE.md` (UniFFI/XCFramework,
+      **design seulement, non implémenté**), démo Web v0.3 :
+      FaceDetector quand le navigateur le propose (locale, sans
+      modèle téléchargé, repli cadre entier flouté — API absente
+      sur la plupart des navigateurs) + vérificateur de reçu
+      local (SHA-256 via `crypto.subtle`, JS vérifié
+      `node --check`, démo HTTP 200), `PRESS.md` (FR + EN,
+      aucune couverture inventée). SPEC-V2.md §4.5 mis à jour.
+      **Reste à faire : pousser la v0.3 sur GitHub (consigne :
+      non poussée), tester le BLE et FaceDetector sur de vrais
+      appareils, implémenter le pont UniFFI (v0.4).**
 - [ ] GitHub : dépôt public `hakille/PERIMETER` créé par Amadou le
-      2026-12-07 et 52 fichiers poussés sur `main` (commit
-      `2a4902bc0a257340eeff854d5cc47793d1f60c2f`). Reste : ajouter
-      les icônes PNG (`apps/demo/icon-192.png`, `icon-512.png`)
-      et la vidéo par un `git push` classique, puis pousser la v0.2.
+      2026-12-07 ; v0.2 poussée sur `main` (commit
+      `0ad82b1223d8e2fe2ca14063306cdefa23551373`, 60 fichiers).
+      Reste : ajouter les icônes PNG (`apps/demo/icon-192.png`,
+      `icon-512.png`), la vidéo et `.github/workflows/ci.yml`
+      par un `git push` classique, puis pousser la v0.3.
 - [ ] Soumettre la spec à la conversation CNIL / CEPD et aux
       attributs EUDI Wallet — **préparé** : voir `CONTACTS-MONDE.md`
       (vague 1 : CNIL, EDPB, W3C/IETF). En attente de la validation
@@ -112,7 +137,8 @@ direct et te donnent un reçu.
 ## Outils utilisés
 
 - Rust (cargo 1.100.1, édition 2021) — `perimeter-core`, zéro
-  dépendance externe
+  dépendance externe par défaut ; `ed25519-dalek` 2.x en option
+  (feature flag `ed25519`, v0.3)
 - TypeScript / JavaScript vanilla + HTML / CSS — démo PWA et site
   (aucun framework, aucun build, aucune donnée envoyée)
 - Python 3 (`http.server`) — pour servir la démo et le site en local
@@ -142,8 +168,17 @@ direct et te donnent un reçu.
    la cryptographie ne l'est pas. `sign_ed25519` /
    `verify_ed25519` refusent explicitement
    (`Ed25519NotAvailable`) — jamais de fausse signature.
-   La vraie crypto viendra via `ed25519-dalek` (feature flag
-   `ed25519`), pas via du code maison.
+9. **v0.3 — Ed25519 réel :** `ed25519-dalek` 2.x derrière le
+   feature flag `ed25519` (désactivé par défaut). Avec le flag,
+   signature et vérification réelles, testées (25 tests) ;
+   sans le flag, refus explicite, zéro dépendance (24 tests).
+   La clé secrète est fournie par l'appelant et vit dans le
+   trousseau de l'OS sur un vrai appareil — jamais dans un
+   fichier, un log ou un reçu.
+10. **v0.3 — reçu vérifiable, pas preuve absolue :** un reçu
+    vérifié prouve que le reçu parle de ce signal et affirme
+    que rien n'a été stocké — pas qu'une caméra n'a pas menti.
+    Voir `VERIFY.md`. C'est dit partout où un reçu apparaît.
 9. **v0.2 — BLE :** annonce = indice non signé (10 octets),
    signal complet signé via GATT / `.well-known`. En cas de
    doute, la caméra floute. Pas de connexion persistante,
@@ -157,6 +192,11 @@ incompatible. Mitigations dans le plan.
 
 ## GitHub — snapshots poussés (2026-12-07)
 
+- **Poussé (3e fois) :** v0.2, 60 fichiers UTF-8 — commit
+  `0ad82b1223d8e2fe2ca14063306cdefa23551373` sur `main`
+  (SPEC-V2, BLE, CI script, PRIVACY, STORE, démo caméra réelle).
+  `.github/workflows/ci.yml` n'a pas pu passer par cette
+  intégration (403, scope workflows) : il reste en local.
 - **Poussé (2e fois) :** 52 fichiers UTF-8 — commit
   `2a4902bc0a257340eeff854d5cc47793d1f60c2f` sur `main`
   (apps natives, `CONTACTS-MONDE.md`, démo, vidéo README).
@@ -165,8 +205,8 @@ incompatible. Mitigations dans le plan.
   (après le commit initial du dépôt `ecda614c661131e2ea87354a2331dc66adf8a55c`).
   Enregistrement de synchro :
   `~/workspace/projects/perimeter.muse-github-snapshot-sync.json`.
-- **Non poussée :** la v0.2 (SPEC-V2, BLE, CI, PRIVACY, STORE,
-  démo caméra réelle) — en local seulement, en attente d'une
+- **Non poussée :** la v0.3 (Ed25519 réel, VERIFY, PLACE, BRIDGE,
+  FaceDetector, PRESS) — en local seulement, en attente d'une
   décision d'Amadou pour le prochain push.
 - **Manifeste utilisé pour le push :** `/tmp/perimeter-push-manifest.bin`
   (NUL-delimited, hors du dossier source, vérifié le 2026-12-07).

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nos caméras respectent PERIMETER — Café L'Exemple</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eef7;line-height:1.6}
+  header,main,footer{max-width:760px;margin:0 auto;padding:20px}
+  header{padding-top:36px}
+  h1{font-size:28px;margin:0 0 8px}
+  h1 span{color:#7dd3a8}
+  h2{font-size:20px;margin-top:32px}
+  .badge{display:inline-block;background:#052e1b;border:1px solid #14532d;color:#86efac;border-radius:999px;padding:8px 16px;font-weight:700;font-size:15px}
+  .card{background:#111c33;border:1px solid #2a3a5c;border-radius:14px;padding:16px 18px;margin:14px 0}
+  .card b{color:#7dd3a8}
+  .numbers{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:14px 0}
+  @media(max-width:560px){.numbers{grid-template-columns:1fr}}
+  .num{background:#111c33;border:1px solid #2a3a5c;border-radius:14px;padding:14px;text-align:center}
+  .num b{display:block;font-size:28px;color:#7dd3a8}
+  .num span{font-size:13px;color:#9fb0cc}
+  code{background:#020617;border:1px solid #1e293b;border-radius:6px;padding:2px 6px;font-size:13px;color:#a5f3c0}
+  pre{background:#020617;border:1px solid #1e293b;border-radius:12px;padding:12px;font-size:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#a5f3c0}
+  a{color:#7dd3a8}
+  .note{font-size:13px;color:#9fb0cc}
+  footer{color:#9fb0cc;font-size:13px;padding-bottom:40px}
+</style>
+</head>
+<body>
+<header>
+  <p><span class="badge">🛡 Nos caméras respectent PERIMETER</span></p>
+  <h1>Café L'Exemple <span>— un lieu qui vous respecte</span></h1>
+  <p>Si vous avez activé « ne me capte pas » (PERIMETER), nos caméras vous floutent en direct, ne vous identifient pas, ne retiennent rien de vous — et vous donnent un reçu.</p>
+  <p class="note">Page modèle — remplacez « Café L'Exemple » et <code>cafe-lexemple</code> par votre lieu. Voir <code>PLACE.md</code> dans le dépôt PERIMETER.</p>
+</header>
+
+<main>
+  <h2>Concrètement, quand vous entrez ici</h2>
+  <div class="card">
+    <p>📷 <b>Votre visage est flouté en direct</b> dans le viseur de nos caméras, avant tout enregistrement — si votre signal porte <code>no-face</code>.</p>
+    <p>🔇 <b>Votre voix n'est pas utilisée</b> — si votre signal porte <code>no-voice</code>.</p>
+    <p>🕵️ <b>Vous n'êtes pas identifié</b> — aucune reconnaissance faciale sur vous, si votre signal porte <code>no-identify</code>.</p>
+    <p>🗑️ <b>Rien n'est retenu</b> — aucune image stockée, si votre signal porte <code>no-retain</code>.</p>
+    <p>🧾 <b>Vous recevez un reçu</b> : « 2 caméras vues, 2 ont respecté, 0 stockée » — vérifiable en local, sans envoyer de données (voir <a href="https://github.com/hakille/PERIMETER/blob/main/VERIFY.md">VERIFY.md</a>).</p>
+  </div>
+
+  <h2>Nos chiffres — un simple compteur, sans traçage</h2>
+  <div class="numbers">
+    <div class="num"><b>2 431</b><span>reçus émis ce mois-ci</span></div>
+    <div class="num"><b>0</b><span>image stockée de personnes ayant refusé</span></div>
+    <div class="num"><b>100&nbsp;%</b><span>des caméras vues ont respecté</span></div>
+  </div>
+  <p class="note">⚠ Chiffres d'exemple — un lieu doit les remplacer par ses vrais chiffres, ou les retirer. Ne jamais inventer de chiffres. Ce compteur ne contient aucune donnée par personne : pas de liste de reçus, pas de corrélation entre deux visites.</p>
+
+  <h2>Notre engagement, lisible par les machines</h2>
+  <p>Notre fichier <code>/.well-known/perimeter</code> dit aux caméras et aux appareils que nous respectons PERIMETER :</p>
+  <pre>{
+  "version": "PERIMETER-1",
+  "place_id": "cafe-lexemple",
+  "honours": ["no-face", "no-voice", "no-identify", "no-retain"],
+  "policy_url": "https://cafe-lexemple.fr/perimeter",
+  "contact": "bonjour@cafe-lexemple.fr"
+}</pre>
+
+  <h2>Un problème ? Un non-respect à signaler ?</h2>
+  <p>Écrivez-nous : <a href="mailto:bonjour@cafe-lexemple.fr">bonjour@cafe-lexemple.fr</a>. Un reçu falsifié se vérifie — et un lieu pris en flagrant délit perd la confiance. C'est le mécanisme d'application de PERIMETER en v0.3, en attendant un avis juridique.</p>
+  <p class="note">PERIMETER est un signal technique, pas un droit légal — voir la spec <a href="https://github.com/hakille/PERIMETER/blob/main/SPEC.md">PERIMETER-1</a> §8. Protocole ouvert (Apache-2.0) : <a href="https://github.com/hakille/PERIMETER">github.com/hakille/PERIMETER</a>.</p>
+</main>
+
+<footer>
+  <p>Café L'Exemple — page modèle PERIMETER v0.3. Démo : <a href="https://github.com/hakille/PERIMETER">dépôt PERIMETER</a> · Vérifier un reçu : <a href="https://github.com/hakille/PERIMETER/blob/main/VERIFY.md">VERIFY.md</a>.</p>
+</footer>
+</body>
+</html>

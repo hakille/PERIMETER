@@ -1,8 +1,8 @@
 [package]
 name = "perimeter-core"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-description = "PERIMETER-2 — cœur de référence : parse/validation, signature HMAC-SHA-256, format BLE, interface Ed25519 (format réel, crypto à venir via ed25519-dalek, feature flag ed25519) et floutage de référence. Zéro dépendance externe."
+description = "PERIMETER-2 — cœur de référence : parse/validation, signature HMAC-SHA-256, format BLE, Ed25519 réel (ed25519-dalek 2.x, feature flag ed25519, désactivé par défaut) et floutage de référence. Zéro dépendance externe sans le flag."
 license = "Apache-2.0"
 
 [lib]
@@ -12,3 +12,15 @@ path = "src/lib.rs"
 [[bin]]
 name = "perimeter"
 path = "src/main.rs"
+
+[features]
+default = []
+# Ed25519 réel (v0.3) : active ed25519-dalek 2.x (pur Rust, sans
+# OpenSSL). Désactivé par défaut : sans le flag, perimeter-core
+# reste zéro-dépendance et sign_ed25519 / verify_ed25519 refusent
+# explicitement avec Error::Ed25519NotAvailable.
+#   cargo test --features ed25519
+ed25519 = ["dep:ed25519-dalek"]
+
+[dependencies]
+ed25519-dalek = { version = "2", optional = true, default-features = false }
