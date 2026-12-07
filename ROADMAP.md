@@ -13,6 +13,28 @@ sur appareil réel. Ce fichier dit honnêtement où en est chaque
 élément, et qui doit agir (Amadou, un lieu, un fabricant, un
 régulateur).
 
+## 0. Vision long terme (2026-12-07)
+
+Cette feuille de route vers la v1.0 est le premier pas d'un
+plan plus long, écrit comme si PERIMETER était notre propre
+projet :
+
+- **`VISION.md`** — la vision à 10 ans : le monde quand
+  PERIMETER marche partout, ce qu'il ne deviendra jamais
+  (7 lignes rouges), les principes qui ne changent jamais,
+  et la métrique nord (personnes protégées, pas utilisateurs).
+- **`ANALYSIS.md`** — l'analyse honnête : marché et timing,
+  ce qui existe déjà (dont la leçon de Do Not Track), SWOT,
+  les 8 risques qui peuvent tuer PERIMETER, et ce qui
+  prouverait que ça marche ou que ça a échoué.
+- **`VERSIONS.md`** — les versions loin devant : v1.0, v1.5,
+  v2.0, v3.0, chacune avec son but, son périmètre, ses
+  conditions d'entrée et son hors-périmètre.
+- **`PLAN-LONG-TERME.md`** — le plan concret : les 12
+  prochains mois par trimestre, puis les années 2 à 5,
+  avec jalons, propriétaires, coûts connus et inconnus,
+  et critères d'arrêt à chaque étape.
+
 ## 1. Ce que la v1.0 exige (6 éléments)
 
 | # | Élément v1.0 | Statut (2026-12-07) | Ce qui manque |

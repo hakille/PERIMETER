@@ -14,6 +14,18 @@ vidéo et `.github/workflows/ci.yml` à ajouter ensuite par un
 **La v0.5 n'a pas été poussée sur GitHub** (consigne : ne pas
 pousser) — fichiers en local seulement, prêts pour un prochain push.
 
+## Vision long terme
+
+La direction à 10 ans est écrite dans **`VISION.md`** (le monde
+quand PERIMETER marche, 7 lignes rouges, métrique nord :
+personnes protégées), **`ANALYSIS.md`** (marché, leçon de
+Do Not Track, SWOT, 8 risques mortels, preuves de succès et
+d'échec), **`VERSIONS.md`** (v1.0 → v3.0, conditions d'entrée
+et hors-périmètre de chaque version) et **`PLAN-LONG-TERME.md`**
+(12 mois par trimestre, puis années 2–5, jalons, propriétaires,
+coûts, critères d'arrêt). La v1.0 ci-dessous est le premier pas
+de ce plan — pas le plan entier.
+
 ## L'idée en une phrase
 
 Un « ne me capte pas » lisible par les machines : tu règles une

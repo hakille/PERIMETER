@@ -1,9 +1,11 @@
 # OUTREACH — Trouver le premier lieu qui respecte PERIMETER
 
-> **⏳ En attente de la ville d'Amadou pour personnaliser et envoyer.**
-> Cette liste et ces messages sont prêts, mais **personne n'a été
-> contacté**. Dès qu'Amadou choisit sa ville / son quartier et ses
-> 3 premiers lieux, on remplit le tableau §4 et on envoie.
+> **✅ Ville choisie : Paris (2026-12-07).**
+> Les 5 premiers lieux parisiens sont prêts dans `PARIS.md`
+> (salle de sport, coworking, maison de quartier, café,
+> escalade — adresses et contacts vérifiés, messages
+> personnalisés). **Personne n'a été contacté** : Amadou
+> choisit les 3 premiers lieux, et seulement ensuite on envoie.
 
 **Date :** 2026-12-07 — **Objectif v0.1 :** 1 lieu qui affiche
 « Nos caméras respectent PERIMETER » et publie sa politique
@@ -21,6 +23,17 @@ caméras** respectent le signal, il l'affiche, et il le prouve
 par sa politique publiée. Voir `SPEC.md` §8 et §10.
 
 ---
+
+## 0. Paris — les 5 premiers lieux (2026-12-07)
+
+Amadou est à Paris. Les 5 premiers lieux réels sont dans
+**`PARIS.md`** : L'Usine Opéra (salle de sport, Paris 2e),
+Espace Cadet (coworking, Paris 9e), Centre Social Maison du
+Bas Belleville (maison de quartier, Paris 20e), Café d'Auteur
+(café, Paris 6e), Vertical World (escalade, Paris 14e) —
+adresses et contacts publics vérifiés, un message personnalisé
+de moins de 120 mots par lieu, tableau de suivi. **Rien n'a
+été envoyé, personne contacté** : Amadou valide les 3 premiers.
 
 ## 1. Les 10 types de lieux à contacter (par ordre de priorité)
 

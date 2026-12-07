@@ -12,6 +12,13 @@ qui respecte PERIMETER.
 > devient une app à ouvrir, il perd ce qui fait gagner une couche :
 > invisibilité, coût marginal nul, confiance.
 
+**Vision long terme (2026-12-07) :** ce plan de 8 semaines est
+le début d'un plan plus long — **`VISION.md`** (10 ans, lignes
+rouges, métrique nord), **`ANALYSIS.md`** (analyse honnête,
+leçon de Do Not Track, risques mortels), **`VERSIONS.md`**
+(v1.0 → v3.0) et **`PLAN-LONG-TERME.md`** (12 mois par
+trimestre, puis années 2–5, critères d'arrêt à chaque étape).
+
 ---
 
 ## Semaines 1–2 — Spec + « pourquoi »
