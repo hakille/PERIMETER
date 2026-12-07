@@ -2,15 +2,17 @@
 
 **Projet unique :** PERIMETER
 **Statut :** 🟢 En cours
-**Version :** v0.1 en construction (PERIMETER-1)
+**Version :** v0.2 construite (PERIMETER-2, 2026-12-07)
 **Développeur :** Amadou, solo — Rust + TypeScript
 **Démarré :** 2026-12-07
 **Dépôt :** `~/workspace/projects/perimeter/` + dépôt public GitHub
 `hakille/PERIMETER` (https://github.com/hakille/PERIMETER) —
-créé par Amadou le 2026-12-07, 20 fichiers poussés sur `main`
-(commit `aba05b3a4a86573a1d8adafb9fbbca5ccfebad73`). Icônes PNG et
+créé par Amadou le 2026-12-07, 52 fichiers poussés sur `main`
+(commit `2a4902bc0a257340eeff854d5cc47793d1f60c2f`). Icônes PNG et
 vidéo à ajouter ensuite par un `git push` classique (voir
-« GitHub — snapshot » ci-dessous).
+« GitHub — snapshot » ci-dessous). **La v0.2 n'a pas été poussée
+sur GitHub** (consigne : ne pas pousser) — fichiers en local
+seulement, prêts pour un prochain push.
 
 ## L'idée en une phrase
 
@@ -75,11 +77,33 @@ direct et te donnent un reçu.
       ordre d'envoi en 3 vagues, tableau de suivi.
       **Statut : prêt à envoyer, en attente de validation d'Amadou.
       Rien n'a été envoyé, personne contacté.**
+- [x] v0.2 — PERIMETER-2 (2026-12-07) — `SPEC-V2.md` : format BLE
+      exact (10 octets, UUID provisoire, rotation 15 min), Ed25519
+      en option (format réel, crypto à venir via `ed25519-dalek`),
+      rotation des clés 30 jours, reçu v2.
+      Cœur Rust 0.2.0 : `BleAdvertisement` (encode/decode testé,
+      exemple de la spec vérifié), types Ed25519 (32/64 octets,
+      format validé), chaîne canonique v2, `ReceiptV2`, rotation
+      des clés — **22 tests verts** (`cargo test`, 13 v0.1 + 9 v0.2).
+      Modules BLE câblés : iOS (`PerimeterBle.swift`, CoreBluetooth),
+      macOS (`PerimeterBleMac.swift`), Android (`PerimeterBle.kt`,
+      `BluetoothLeAdvertiser`), Windows (`ble.rs` + commandes Tauri,
+      statut honnête) — **non testés sur appareil réel**.
+      CI : `.github/workflows/ci.yml` (tests Rust + script
+      `check_spec.py`, vérifié en local). `PRIVACY.md` (« aucune
+      donnée collectée », FR + EN), `STORE.md` (checklist boutiques,
+      rien publié, aucun compte créé). Démo Web v0.2 : mode caméra
+      réelle optionnel (`getUserMedia`, local uniquement, cadre
+      entier flouté, aucun visage reconnu, repli simulé) — JS vérifié
+      (`node --check`), démo servie HTTP 200.
+      **Reste à faire : pousser la v0.2 sur GitHub (consigne :
+      non poussée), tester le BLE et les apps sur de vrais
+      appareils, brancher `ed25519-dalek` (v0.2.1 / v0.3).**
 - [ ] GitHub : dépôt public `hakille/PERIMETER` créé par Amadou le
-      2026-12-07 et 20 fichiers poussés sur `main` (commit
-      `aba05b3a4a86573a1d8adafb9fbbca5ccfebad73`). Reste : ajouter
+      2026-12-07 et 52 fichiers poussés sur `main` (commit
+      `2a4902bc0a257340eeff854d5cc47793d1f60c2f`). Reste : ajouter
       les icônes PNG (`apps/demo/icon-192.png`, `icon-512.png`)
-      et la vidéo par un `git push` classique.
+      et la vidéo par un `git push` classique, puis pousser la v0.2.
 - [ ] Soumettre la spec à la conversation CNIL / CEPD et aux
       attributs EUDI Wallet — **préparé** : voir `CONTACTS-MONDE.md`
       (vague 1 : CNIL, EDPB, W3C/IETF). En attente de la validation
@@ -114,6 +138,16 @@ direct et te donnent un reçu.
    de sport), pas Meta / Google / Apple.
 7. **Ce que PERIMETER ne fera pas :** assistant, chat, paiement,
    score de vérité, base centrale de visages, app à ouvrir.
+8. **v0.2 — honnêteté Ed25519 :** le format est réel et testé,
+   la cryptographie ne l'est pas. `sign_ed25519` /
+   `verify_ed25519` refusent explicitement
+   (`Ed25519NotAvailable`) — jamais de fausse signature.
+   La vraie crypto viendra via `ed25519-dalek` (feature flag
+   `ed25519`), pas via du code maison.
+9. **v0.2 — BLE :** annonce = indice non signé (10 octets),
+   signal complet signé via GATT / `.well-known`. En cas de
+   doute, la caméra floute. Pas de connexion persistante,
+   pas d'appairage, radio arrêtée quand PERIMETER est désactivé.
 
 ## Risques suivis
 
@@ -121,13 +155,19 @@ Voir `PLAN.md` : géants qui ignorent, usurpation, fatigue des
 bannières, détournement de l'appariement, standard régulateur
 incompatible. Mitigations dans le plan.
 
-## GitHub — snapshot poussé (2026-12-07)
+## GitHub — snapshots poussés (2026-12-07)
 
-- **Poussé :** 20 fichiers UTF-8, 115,2 Ko au total — commit
+- **Poussé (2e fois) :** 52 fichiers UTF-8 — commit
+  `2a4902bc0a257340eeff854d5cc47793d1f60c2f` sur `main`
+  (apps natives, `CONTACTS-MONDE.md`, démo, vidéo README).
+- **Poussé (1re fois) :** 20 fichiers UTF-8, 115,2 Ko au total — commit
   `aba05b3a4a86573a1d8adafb9fbbca5ccfebad73` sur `main`
   (après le commit initial du dépôt `ecda614c661131e2ea87354a2331dc66adf8a55c`).
   Enregistrement de synchro :
   `~/workspace/projects/perimeter.muse-github-snapshot-sync.json`.
+- **Non poussée :** la v0.2 (SPEC-V2, BLE, CI, PRIVACY, STORE,
+  démo caméra réelle) — en local seulement, en attente d'une
+  décision d'Amadou pour le prochain push.
 - **Manifeste utilisé pour le push :** `/tmp/perimeter-push-manifest.bin`
   (NUL-delimited, hors du dossier source, vérifié le 2026-12-07).
   Commande utilisée :

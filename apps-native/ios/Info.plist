@@ -12,6 +12,8 @@
 	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>PERIMETER diffuse ton signal « ne me capte pas » (10 octets : tes 4 réglages, une expiration, un identifiant éphémère) aux caméras proches, et détecte les signaux des personnes autour de toi. Rien d'autre n'est envoyé.</string>
 	<key>UILaunchStoryboardName</key>
 	<string></string>
 	<key>UIApplicationSceneManifest</key>

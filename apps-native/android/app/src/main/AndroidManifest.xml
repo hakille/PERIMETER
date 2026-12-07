@@ -5,6 +5,16 @@
      CAMERA et le BLE arriveront en v0.2, avec justification explicite. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- v0.2 BLE : permissions d'exécution (Android 12+, API 31+) à demander
+         en français avant tout usage. Sans elles, pas de diffusion : la radio
+         reste arrêtée. BLUETOOTH (API ≤ 30) gardé pour les anciens appareils. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

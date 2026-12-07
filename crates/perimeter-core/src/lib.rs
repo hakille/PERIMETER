@@ -8,6 +8,15 @@
 //! - Signature / vérification HMAC-SHA-256 (SHA-256 implémenté ici).
 //!   En v0.1 la clé est un secret d'appareil. La signature Ed25519
 //!   via EUDI Wallet est prévue en v0.2 (voir SPEC.md §6).
+//! - v0.2 (SPEC-V2.md) : format BLE exact ([`BleAdvertisement`]),
+//!   interface Ed25519 ([`Ed25519PublicKey`], [`Ed25519Signature`],
+//!   chaîne canonique v2) et reçu v2 ([`ReceiptV2`]).
+//!   Honnêteté : le format Ed25519 est réel et testé, mais la
+//!   cryptographie Ed25519 elle-même n'est PAS implémentée ici :
+//!   `sign_ed25519` / `verify_ed25519` refusent explicitement avec
+//!   [`Error::Ed25519NotAvailable`]. La vraie crypto viendra via
+//!   la dépendance `ed25519-dalek` (feature flag `ed25519`),
+//!   jamais via une fausse signature.
 //! - [`blur_region`] / [`honour`] : floutage de référence.
 //! - [`Receipt`] : reçu local (« 2 caméras vues, 2 ont respecté, 0 stocké »).
 
@@ -26,6 +35,12 @@ pub enum Error {
     BadSignature,
     InvalidSubject,
     InvalidFlag(String),
+    /// Ed25519 demandé mais non disponible dans cette build :
+    /// la vraie cryptographie Ed25519 n'est pas implémentée ici
+    /// (voir SPEC-V2.md §4.5 — dépendance `ed25519-dalek` à venir,
+    /// feature flag `ed25519`). Ne jamais contourner ce refus en
+    /// fabriquant une fausse signature.
+    Ed25519NotAvailable,
 }
 
 impl fmt::Display for Error {
@@ -38,6 +53,10 @@ impl fmt::Display for Error {
             Error::BadSignature => write!(f, "signature invalide"),
             Error::InvalidSubject => write!(f, "subject invalide (vide ou > 128 caractères)"),
             Error::InvalidFlag(m) => write!(f, "drapeau invalide : {m}"),
+            Error::Ed25519NotAvailable => write!(
+                f,
+                "Ed25519 non disponible dans cette build : la cryptographie Ed25519 n'est pas implémentée ici (voir SPEC-V2.md §4.5 — dépendance ed25519-dalek à venir, feature flag ed25519)"
+            ),
         }
     }
 }
@@ -95,6 +114,15 @@ pub struct Signal {
     pub issued_at: Option<u64>,
     /// Signature hexadécimale HMAC-SHA-256, optionnelle en v0.1.
     pub signature: Option<String>,
+    /// v0.2 (SPEC-V2.md §4.2) : algorithme de signature,
+    /// `"ed25519"` ou `"hmac-sha256"`. `None` = `"hmac-sha256"`
+    /// (compatibilité v0.1).
+    pub sig_alg: Option<String>,
+    /// v0.2 : clé publique Ed25519, hex 64 car. (32 octets),
+    /// présente si `sig_alg` vaut `"ed25519"`.
+    pub public_key: Option<String>,
+    /// v0.2 : signature Ed25519, hex 128 car. (64 octets).
+    pub signature_v2: Option<String>,
 }
 
 impl Signal {
@@ -107,6 +135,9 @@ impl Signal {
             expires_at,
             issued_at: None,
             signature: None,
+            sig_alg: None,
+            public_key: None,
+            signature_v2: None,
         }
     }
 
@@ -127,6 +158,31 @@ impl Signal {
         for a in &self.allow {
             if a.scope.is_empty() {
                 return Err(Error::InvalidFlag("allow.scope vide".to_string()));
+            }
+        }
+        // v0.2 : si Ed25519 est annoncé, la clé et la signature
+        // doivent avoir le bon format (32 / 64 octets en hex).
+        if let Some(alg) = &self.sig_alg {
+            if alg != "ed25519" && alg != "hmac-sha256" {
+                return Err(Error::InvalidFlag(format!("sig_alg inconnu : {alg}")));
+            }
+            if alg == "ed25519" {
+                match &self.public_key {
+                    Some(k) => {
+                        Ed25519PublicKey::from_hex(k).map_err(|e| e)?;
+                    }
+                    None => {
+                        return Err(Error::MissingField("public_key"));
+                    }
+                }
+                match &self.signature_v2 {
+                    Some(s) => {
+                        Ed25519Signature::from_hex(s).map_err(|e| e)?;
+                    }
+                    None => {
+                        return Err(Error::MissingField("signature_v2"));
+                    }
+                }
             }
         }
         Ok(())
@@ -205,8 +261,12 @@ impl Signal {
             Some(s) => format!("\"{}\"", escape_json(s)),
             None => "null".to_string(),
         };
+        let opt_json = |v: &Option<String>| match v {
+            Some(s) => format!("\"{}\"", escape_json(s)),
+            None => "null".to_string(),
+        };
         format!(
-            "{{\"version\":\"{}\",\"subject\":\"{}\",\"flags\":{{\"no-face\":{},\"no-voice\":{},\"no-identify\":{},\"no-retain\":{}}},\"allow\":[{}],\"expires_at\":{},\"issued_at\":{},\"signature\":{}}}",
+            "{{\"version\":\"{}\",\"subject\":\"{}\",\"flags\":{{\"no-face\":{},\"no-voice\":{},\"no-identify\":{},\"no-retain\":{}}},\"allow\":[{}],\"expires_at\":{},\"issued_at\":{},\"signature\":{},\"sig_alg\":{},\"public_key\":{},\"signature_v2\":{}}}",
             escape_json(&self.version),
             escape_json(&self.subject),
             self.flags.no_face,
@@ -216,7 +276,34 @@ impl Signal {
             allow.join(","),
             self.expires_at,
             issued,
-            sig
+            sig,
+            opt_json(&self.sig_alg),
+            opt_json(&self.public_key),
+            opt_json(&self.signature_v2)
+        )
+    }
+
+    /// Chaîne canonique v2 (SPEC-V2.md §4.2) : c'est elle — et
+    /// seulement elle — qui est signée en Ed25519. Le préfixe
+    /// `PERIMETER-2` et la clé publique en suffixe font qu'une
+    /// signature v2 n'est jamais valable comme signature v0.1.
+    pub fn ed25519_canonical_string(&self, public_key: &Ed25519PublicKey) -> String {
+        let mut allow: Vec<String> = self
+            .allow
+            .iter()
+            .map(|a| format!("{}:{}", a.scope, a.until))
+            .collect();
+        allow.sort();
+        format!(
+            "PERIMETER-2|{}|{}|{}|{}|{}|{}|{}|{}",
+            self.subject,
+            self.flags.no_face as u8,
+            self.flags.no_voice as u8,
+            self.flags.no_identify as u8,
+            self.flags.no_retain as u8,
+            self.expires_at,
+            allow.join(","),
+            public_key.to_hex()
         )
     }
 
@@ -238,6 +325,9 @@ impl Signal {
         let expires_at = get_u64_field(input, "expires_at").ok_or(Error::MissingField("expires_at"))?;
         let issued_at = get_u64_field(input, "issued_at");
         let signature = get_str_field(input, "signature");
+        let sig_alg = get_str_field(input, "sig_alg");
+        let public_key = get_str_field(input, "public_key");
+        let signature_v2 = get_str_field(input, "signature_v2");
         let allow = parse_allow(input)?;
         Ok(Signal {
             version,
@@ -247,7 +337,295 @@ impl Signal {
             expires_at,
             issued_at,
             signature,
+            sig_alg,
+            public_key,
+            signature_v2,
         })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PERIMETER-2 : BLE, Ed25519 (format), reçu v2
+// ---------------------------------------------------------------------------
+
+/// UUID de service BLE PERIMETER-2 (SPEC-V2.md §2.1).
+/// Provisoire : les 9 premiers octets sont l'ASCII de `PERIMETER`.
+/// Non attribué par le Bluetooth SIG — à valider avant standardisation.
+pub const PERIMETER_BLE_SERVICE_UUID: &str = "50455249-4D45-5445-5200-000000000001";
+/// Version de l'annonce BLE (octet 0). Toute autre valeur = ignorée.
+pub const BLE_ADVERTISEMENT_VERSION: u8 = 0x02;
+/// Taille exacte de la charge utile BLE (SPEC-V2.md §2.2).
+pub const BLE_ADVERTISEMENT_LEN: usize = 10;
+/// Durée de vie d'un `ephemeral_id` avant rotation (15 minutes).
+pub const EPHEMERAL_ID_ROTATION_SECS: u64 = 15 * 60;
+/// Durée de vie maximale d'une clé Ed25519 (30 jours).
+pub const ED25519_KEY_LIFETIME_SECS: u64 = 30 * 24 * 3600;
+
+/// Annonce BLE PERIMETER-2 : 10 octets, ordre fixe (SPEC-V2.md §2.2).
+///
+/// ```text
+/// [0]    version = 0x02
+/// [1]    flags : bit0 no-face, bit1 no-voice, bit2 no-identify, bit3 no-retain
+/// [2..6] expires_at, u32 petit-boutiste (secondes Unix)
+/// [6..10] ephemeral_id, u32 petit-boutiste (aléatoire, rotation 15 min)
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BleAdvertisement {
+    pub flags: Flags,
+    pub expires_at: u64,
+    pub ephemeral_id: u32,
+}
+
+impl BleAdvertisement {
+    pub fn from_signal(signal: &Signal, ephemeral_id: u32) -> Self {
+        BleAdvertisement {
+            flags: signal.flags,
+            expires_at: signal.expires_at,
+            ephemeral_id,
+        }
+    }
+
+    pub fn encode(&self) -> [u8; BLE_ADVERTISEMENT_LEN] {
+        let mut out = [0u8; BLE_ADVERTISEMENT_LEN];
+        out[0] = BLE_ADVERTISEMENT_VERSION;
+        out[1] = (self.flags.no_face as u8)
+            | ((self.flags.no_voice as u8) << 1)
+            | ((self.flags.no_identify as u8) << 2)
+            | ((self.flags.no_retain as u8) << 3);
+        out[2..6].copy_from_slice(&(self.expires_at as u32).to_le_bytes());
+        out[6..10].copy_from_slice(&self.ephemeral_id.to_le_bytes());
+        out
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != BLE_ADVERTISEMENT_LEN {
+            return Err(Error::InvalidJson(format!(
+                "annonce BLE : {} octets attendus, {} reçus",
+                BLE_ADVERTISEMENT_LEN,
+                bytes.len()
+            )));
+        }
+        if bytes[0] != BLE_ADVERTISEMENT_VERSION {
+            return Err(Error::UnsupportedVersion(format!(
+                "annonce BLE version 0x{:02x}",
+                bytes[0]
+            )));
+        }
+        if bytes[1] & 0xF0 != 0 {
+            return Err(Error::InvalidFlag(
+                "annonce BLE : bits réservés (4-7) à 1".to_string(),
+            ));
+        }
+        let expires_at =
+            u32::from_le_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]) as u64;
+        let ephemeral_id =
+            u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]);
+        Ok(BleAdvertisement {
+            flags: Flags {
+                no_face: bytes[1] & 0x01 != 0,
+                no_voice: bytes[1] & 0x02 != 0,
+                no_identify: bytes[1] & 0x04 != 0,
+                no_retain: bytes[1] & 0x08 != 0,
+            },
+            expires_at,
+            ephemeral_id,
+        })
+    }
+
+    pub fn is_expired(&self, now_unix: u64) -> bool {
+        now_unix > self.expires_at
+    }
+}
+
+/// Clé publique Ed25519 : 32 octets, format réel et validé.
+/// Ne contient aucune identité : une clé tournante (§4.3 SPEC-V2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ed25519PublicKey(pub [u8; 32]);
+
+impl Ed25519PublicKey {
+    pub fn from_hex(hex: &str) -> Result<Self> {
+        let bytes = hex_decode(hex).ok_or_else(|| {
+            Error::InvalidFlag("public_key Ed25519 : hex invalide".to_string())
+        })?;
+        if bytes.len() != 32 {
+            return Err(Error::InvalidFlag(format!(
+                "public_key Ed25519 : 32 octets attendus, {} reçus",
+                bytes.len()
+            )));
+        }
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&bytes);
+        Ok(Ed25519PublicKey(out))
+    }
+
+    pub fn to_hex(&self) -> String {
+        hex_encode(&self.0)
+    }
+}
+
+/// Signature Ed25519 : 64 octets, format réel et validé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ed25519Signature(pub [u8; 64]);
+
+impl Ed25519Signature {
+    pub fn from_hex(hex: &str) -> Result<Self> {
+        let bytes = hex_decode(hex).ok_or_else(|| {
+            Error::InvalidFlag("signature Ed25519 : hex invalide".to_string())
+        })?;
+        if bytes.len() != 64 {
+            return Err(Error::InvalidFlag(format!(
+                "signature Ed25519 : 64 octets attendus, {} reçus",
+                bytes.len()
+            )));
+        }
+        let mut out = [0u8; 64];
+        out.copy_from_slice(&bytes);
+        Ok(Ed25519Signature(out))
+    }
+
+    pub fn to_hex(&self) -> String {
+        hex_encode(&self.0)
+    }
+}
+
+fn hex_decode(hex: &str) -> Option<Vec<u8>> {
+    let hex = hex.trim();
+    if hex.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(hex.len() / 2);
+    let bytes = hex.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let hi = (bytes[i] as char).to_digit(16)?;
+        let lo = (bytes[i + 1] as char).to_digit(16)?;
+        out.push(((hi << 4) | lo) as u8);
+        i += 2;
+    }
+    Some(out)
+}
+
+/// Signe un signal en Ed25519 — **non disponible en v0.2**.
+/// La vraie cryptographie Ed25519 n'est pas implémentée ici :
+/// elle viendra via `ed25519-dalek` (feature flag `ed25519`).
+/// Cette fonction refuse toujours, pour ne jamais produire une
+/// fausse signature. Voir SPEC-V2.md §4.5.
+pub fn sign_ed25519(
+    _signal: &Signal,
+    _public_key: &Ed25519PublicKey,
+) -> Result<Ed25519Signature> {
+    Err(Error::Ed25519NotAvailable)
+}
+
+/// Vérifie une signature Ed25519 — **non disponible en v0.2**.
+/// Refuse toujours (voir `sign_ed25519`) : on ne vérifie jamais
+/// une signature comme valide sans vraie cryptographie.
+pub fn verify_ed25519(
+    _signal: &Signal,
+    _public_key: &Ed25519PublicKey,
+    _signature: &Ed25519Signature,
+) -> Result<bool> {
+    Err(Error::Ed25519NotAvailable)
+}
+
+/// Rotation des clés Ed25519 (SPEC-V2.md §4.3) : une clé vit 30
+/// jours maximum ; l'ancienne est conservée 7 jours pour
+/// vérification seulement, puis effacée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyRotation {
+    /// Horodatage Unix (secondes) de création de la clé courante.
+    pub created_at: u64,
+}
+
+impl KeyRotation {
+    pub fn new(created_at: u64) -> Self {
+        KeyRotation { created_at }
+    }
+    /// `true` si la clé doit être tournée (30 jours écoulés).
+    pub fn needs_rotation(&self, now_unix: u64) -> bool {
+        now_unix.saturating_sub(self.created_at) >= ED25519_KEY_LIFETIME_SECS
+    }
+    /// `true` si l'ancienne clé peut encore servir à vérifier
+    /// (7 jours après rotation), `false` après : elle est effacée.
+    pub fn old_key_still_verifiable(&self, rotated_at: u64, now_unix: u64) -> bool {
+        now_unix.saturating_sub(rotated_at) <= 7 * 24 * 3600
+    }
+}
+
+/// Hash SHA-256 (hex) de la chaîne canonique d'un signal : il prouve
+/// *quel* signal a été respecté, sans révéler le signal. Utilisé
+/// par le reçu v2 (`signal_hash`). Ne contient ni visage, ni nom.
+pub fn signal_hash(signal: &Signal) -> String {
+    hex_encode(&sha256(signal.canonical_string().as_bytes()))
+}
+
+/// Reçu v2 (SPEC-V2.md §5) : comme le reçu v1, plus horodatage,
+/// `place_id` opaque, hash du signal et signature optionnelle de
+/// la caméra. Jamais de visage, de nom, de position, d'adresse MAC
+/// ni d'`ephemeral_id`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptV2 {
+    pub cameras_seen: u32,
+    pub honoured: u32,
+    pub stored: u32,
+    pub timestamp: u64,
+    pub place_id: Option<String>,
+    pub signal_hash: String,
+    pub camera_signature: Option<Ed25519Signature>,
+}
+
+impl ReceiptV2 {
+    pub fn new(
+        cameras_seen: u32,
+        honoured: u32,
+        stored: u32,
+        timestamp: u64,
+        signal_hash: String,
+    ) -> Self {
+        ReceiptV2 {
+            cameras_seen,
+            honoured,
+            stored,
+            timestamp,
+            place_id: None,
+            signal_hash,
+            camera_signature: None,
+        }
+    }
+
+    pub fn fully_honoured(&self) -> bool {
+        self.stored == 0 && self.honoured == self.cameras_seen
+    }
+
+    pub fn to_json(&self) -> String {
+        let place = match &self.place_id {
+            Some(p) => format!("\"{}\"", escape_json(p)),
+            None => "null".to_string(),
+        };
+        let sig = match &self.camera_signature {
+            Some(s) => format!("\"{}\"", s.to_hex()),
+            None => "null".to_string(),
+        };
+        format!(
+            "{{\"version\":\"PERIMETER-2\",\"cameras_seen\":{},\"honoured\":{},\"stored\":{},\"timestamp\":{},\"place_id\":{},\"signal_hash\":\"{}\",\"camera_signature\":{}}}",
+            self.cameras_seen,
+            self.honoured,
+            self.stored,
+            self.timestamp,
+            place,
+            escape_json(&self.signal_hash),
+            sig
+        )
+    }
+}
+
+impl fmt::Display for ReceiptV2 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} caméra(s) vue(s), {} ont respecté, {} stockée(s)",
+            self.cameras_seen, self.honoured, self.stored
+        )
     }
 }
 
@@ -731,5 +1109,134 @@ mod tests {
         assert!(r.fully_honoured());
         assert_eq!(r.to_string(), "2 caméra(s) vue(s), 2 ont respecté, 0 stockée(s)");
         assert!(!Receipt::new(2, 1, 1).fully_honoured());
+    }
+
+    // --- v0.2 : BLE, Ed25519 (format), reçu v2 ---
+
+    #[test]
+    fn ble_encode_decode_round_trip_matches_spec_example() {
+        // Exemple SPEC-V2.md §2.2 : 02 0F 90 FA 36 6B 78 56 34 12
+        let adv = BleAdvertisement {
+            flags: Flags {
+                no_face: true,
+                no_voice: true,
+                no_identify: true,
+                no_retain: true,
+            },
+            expires_at: 1_798_765_200,
+            ephemeral_id: 0x12345678,
+        };
+        assert_eq!(
+            adv.encode(),
+            [0x02, 0x0F, 0x90, 0xFA, 0x36, 0x6B, 0x78, 0x56, 0x34, 0x12]
+        );
+        let back = BleAdvertisement::decode(&adv.encode()).expect("décodage");
+        assert_eq!(back, adv);
+        assert!(!back.is_expired(NOW));
+        assert!(back.is_expired(1_798_765_201));
+    }
+
+    #[test]
+    fn ble_decode_rejects_wrong_version_reserved_bits_and_short_payload() {
+        assert!(BleAdvertisement::decode(&[0x01, 0x0F, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        assert!(BleAdvertisement::decode(&[0x02, 0x10, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        assert!(BleAdvertisement::decode(&[0x02, 0x0F, 0, 0]).is_err());
+        // Un seul drapeau : masque 0x01 = no-face seul.
+        let one = BleAdvertisement::decode(&[0x02, 0x01, 0x90, 0xFA, 0x36, 0x6B, 0, 0, 0, 0])
+            .expect("décodage");
+        assert!(one.flags.no_face);
+        assert!(!one.flags.no_voice);
+    }
+
+    #[test]
+    fn ble_from_signal_uses_signal_flags_and_expiry() {
+        let s = sample_signal();
+        let adv = BleAdvertisement::from_signal(&s, 42);
+        assert_eq!(adv.flags, s.flags);
+        assert_eq!(adv.expires_at, s.expires_at);
+        assert_eq!(adv.ephemeral_id, 42);
+        assert_eq!(PERIMETER_BLE_SERVICE_UUID, "50455249-4D45-5445-5200-000000000001");
+    }
+
+    #[test]
+    fn ed25519_format_validation_accepts_good_lengths_and_rejects_bad() {
+        let key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).expect("clé 32 octets");
+        assert_eq!(key.to_hex(), "aa".repeat(32));
+        assert!(Ed25519PublicKey::from_hex(&"aa".repeat(31)).is_err());
+        assert!(Ed25519PublicKey::from_hex("zz").is_err());
+        let sig = Ed25519Signature::from_hex(&"bb".repeat(64)).expect("sig 64 octets");
+        assert_eq!(sig.to_hex(), "bb".repeat(64));
+        assert!(Ed25519Signature::from_hex(&"bb".repeat(63)).is_err());
+    }
+
+    #[test]
+    fn ed25519_canonical_string_differs_from_v1_and_includes_key() {
+        let s = sample_signal();
+        let key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
+        let canon = s.ed25519_canonical_string(&key);
+        assert!(canon.starts_with("PERIMETER-2|"));
+        assert!(canon.ends_with(&"aa".repeat(32)));
+        assert_ne!(canon, s.canonical_string());
+    }
+
+    #[test]
+    fn ed25519_sign_and_verify_refuse_honestly() {
+        // Ligne rouge SPEC-V2 §4.5 : jamais de fausse signature.
+        let s = sample_signal();
+        let key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
+        let sig = Ed25519Signature::from_hex(&"bb".repeat(64)).unwrap();
+        assert!(matches!(
+            sign_ed25519(&s, &key),
+            Err(Error::Ed25519NotAvailable)
+        ));
+        assert!(matches!(
+            verify_ed25519(&s, &key, &sig),
+            Err(Error::Ed25519NotAvailable)
+        ));
+    }
+
+    #[test]
+    fn signal_v2_json_round_trip_and_validate() {
+        let mut s = sample_signal();
+        s.sig_alg = Some("ed25519".to_string());
+        s.public_key = Some("aa".repeat(32));
+        s.signature_v2 = Some("bb".repeat(64));
+        assert!(s.validate(NOW).is_ok());
+        let back = Signal::from_json(&s.to_json()).expect("parse v2");
+        assert_eq!(back, s);
+        // sig_alg inconnu rejeté.
+        let mut bad = s.clone();
+        bad.sig_alg = Some("rsa".to_string());
+        assert!(bad.validate(NOW).is_err());
+        // Clé trop courte rejetée.
+        let mut bad2 = s.clone();
+        bad2.public_key = Some("aa".to_string());
+        assert!(bad2.validate(NOW).is_err());
+    }
+
+    #[test]
+    fn key_rotation_30_days_and_old_key_7_days() {
+        let k = KeyRotation::new(NOW);
+        assert!(!k.needs_rotation(NOW + 29 * 24 * 3600));
+        assert!(k.needs_rotation(NOW + 30 * 24 * 3600));
+        assert!(k.old_key_still_verifiable(NOW, NOW + 7 * 24 * 3600));
+        assert!(!k.old_key_still_verifiable(NOW, NOW + 7 * 24 * 3600 + 1));
+    }
+
+    #[test]
+    fn receipt_v2_hash_and_json_contain_no_face_data() {
+        let s = sample_signal();
+        let hash = signal_hash(&s);
+        assert_eq!(hash.len(), 64);
+        assert_eq!(hash, hex_encode(&sha256(s.canonical_string().as_bytes())));
+        let mut r = ReceiptV2::new(2, 2, 0, NOW, hash.clone());
+        r.place_id = Some("cafe-lexemple".to_string());
+        assert!(r.fully_honoured());
+        let json = r.to_json();
+        assert!(json.contains("\"version\":\"PERIMETER-2\""));
+        assert!(json.contains(&hash));
+        assert!(json.contains("cafe-lexemple"));
+        assert!(!json.contains("ephemeral"));
+        assert!(!json.contains("Léa"));
     }
 }

@@ -8,6 +8,8 @@
 use perimeter_core::{Flags, Receipt, Signal};
 use serde::Serialize;
 
+mod ble;
+
 /// Résultat d'une vérification de signal, renvoyé à l'interface.
 #[derive(Serialize)]
 struct VerifyResult {
@@ -74,12 +76,26 @@ fn perimeter_receipt() -> String {
     Receipt::new(2, 2, 0).to_string()
 }
 
+#[tauri::command]
+fn perimeter_ble_status() -> String {
+    // v0.2 : format BLE prêt, diffusion réelle non branchée (voir ble.rs).
+    ble::ble_status()
+}
+
+#[tauri::command]
+fn perimeter_ble_payload(expires_at: u32, ephemeral_id: u32) -> Vec<u8> {
+    // Charge utile BLE PERIMETER-2 (10 octets, les 4 drapeaux).
+    ble::payload(true, true, true, true, expires_at, ephemeral_id).to_vec()
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             perimeter_verify,
             perimeter_example,
-            perimeter_receipt
+            perimeter_receipt,
+            perimeter_ble_status,
+            perimeter_ble_payload
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de PERIMETER");

@@ -97,9 +97,14 @@ pour les gens.
 | Dossier / fichier | Quoi |
 |---|---|
 | [`SPEC.md`](SPEC.md) | Spec PERIMETER-1 : transports, drapeaux, signature, limites |
-| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence (parse, signature HMAC-SHA-256, floutage) — 13 tests |
-| [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé**, avec reçu |
+| [`SPEC-V2.md`](SPEC-V2.md) | Spec PERIMETER-2 (v0.2) : format BLE exact (10 octets), Ed25519 en option (format réel, crypto à venir), reçu v2 |
+| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence (parse, signature HMAC-SHA-256, BLE, interface Ed25519, floutage) — 22 tests |
+| [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé**, avec reçu — v0.2 : mode caméra réelle optionnel (local, cadre entier flouté, aucun visage reconnu) |
+| [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system — v0.2 : modules BLE câblés (non testés sur appareil réel) |
 | [`apps/site/`](apps/site/) | Page d'accueil statique, en français |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI : `cargo test` + vérification des exemples de spec |
+| [`PRIVACY.md`](PRIVACY.md) | Politique de confidentialité : aucune donnée collectée (FR + EN) |
+| [`STORE.md`](STORE.md) | Checklist boutiques (App Store / Play Store / Microsoft Store) — rien publié |
 | [`PLAN.md`](PLAN.md) | Feuille de route solo de 8 semaines |
 | [`PROJECT.md`](PROJECT.md) | Suivi du projet : statut, étapes, décisions |
 | [`.well-known/perimeter`](.well-known/perimeter) | Exemple de fichier `.well-known/perimeter` |
@@ -125,9 +130,21 @@ python3 -m http.server 8001
 
 ## Statut
 
-**En cours — v0.1 en construction.** Spec et code de référence
-prêts ; il reste la vidéo de 60 secondes et le premier lieu
-qui respecte PERIMETER (voir [`PLAN.md`](PLAN.md)).
+**En cours — v0.2 construite (2026-12-07).** Spec PERIMETER-2,
+cœur Rust 22 tests verts, modules BLE câblés sur les 4 OS,
+CI, politique de confidentialité, checklist boutiques, mode
+caméra réelle optionnel dans la démo. Il reste la vidéo de
+60 secondes et le premier lieu qui respecte PERIMETER
+(voir [`PLAN.md`](PLAN.md)) — et le test du BLE et des apps
+sur de vrais appareils, jamais fait ici.
+
+**Réel vs simulé en v0.2 :** réel — parse/validation, HMAC,
+format BLE (10 octets, testé), format Ed25519 (types + canonique
+v2, testés), reçu v2 ; **simulé / câblé non testé** — diffusion
+BLE sur iOS/Android/macOS/Windows, caméra réelle de la démo
+(cadre entier flouté, aucun visage reconnu) ; **pas encore
+implémenté** — la cryptographie Ed25519 elle-même (refus
+explicite dans le code, dépendance `ed25519-dalek` prévue).
 
 Projet unique d'Amadou, développeur solo (Rust + TypeScript).
 Licence : Apache-2.0.

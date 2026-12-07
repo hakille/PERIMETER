@@ -19,11 +19,12 @@ couleurs, le même reçu. Seule la coquille change par OS.
 - **Spec PERIMETER-1** (`../SPEC.md`) : format du signal, 4 drapeaux,
   `allow`, signature, reçu. Aucune app ne réinvente le signal.
 - **Cœur Rust `perimeter-core`** (`../crates/perimeter-core/`) :
-  parse/validation, HMAC-SHA-256, floutage de référence, reçu.
-  13 tests, `cargo test` vert. **Windows l'utilise déjà** via
-  dépendance de chemin ; iOS/Android/macOS le brancheront en v0.2
-  (XCFramework / UniFFI) — la logique est déjà portée en Swift/Kotlin
-  dans les modèles, avec le même JSON exact.
+  parse/validation, HMAC-SHA-256, format BLE exact, interface
+  Ed25519 (format réel, crypto à venir), floutage de référence,
+  reçu v1 + v2. 22 tests, `cargo test` vert. **Windows l'utilise
+  déjà** via dépendance de chemin ; iOS/Android/macOS le brancheront
+  en v0.2.1 (XCFramework / UniFFI) — la logique est déjà portée
+  en Swift/Kotlin dans les modèles, avec le même JSON exact.
 - **Copie française** (DESIGN.md §7) : mêmes phrases partout.
 - **Design system** (`DESIGN.md`) : couleurs, typographie système,
   grille 4 pt, rayons 12, cibles 44 pt, mouvement 150 ms.
@@ -45,8 +46,9 @@ couleurs, le même reçu. Seule la coquille change par OS.
 | Modèle, drapeaux, JSON PERIMETER-1, reçu, persistance | **Réel** sur toutes les plateformes |
 | Vérification par `perimeter-core` | **Réelle sur Windows** (Tauri) ; portée en Swift/Kotlin en v0.2 |
 | Vue caméra (Léa floutée) | **Simulée partout** : personnages dessinés, flou natif — aucun visage réel reconnu, aucune photo prise |
-| Diffusion BLE du signal | **Non branchée en v0.1** : le bouton active le signal, pas la radio — BLE en v0.2 (CoreBluetooth / `BluetoothLeAdvertiser` / API Windows) |
+| Diffusion BLE du signal | **Câblée en v0.2, non testée sur appareil réel** : `PerimeterBle.swift` (iOS), `PerimeterBle.kt` (Android), `PerimeterBleMac.swift` (macOS), `ble.rs` (Windows, statut honnête) — même charge utile de 10 octets (SPEC-V2 §2), TODO de test réel dans chaque fichier |
 | Signature HMAC | **Réelle dans `perimeter-core`** ; non branchée dans les apps mobiles en v0.1 (signal affiché « non vérifiable ») |
+| Signature Ed25519 | **Format réel, crypto non implémentée en v0.2** : types + canonique v2 testés, `sign`/`verify` refusent explicitement (`Ed25519NotAvailable`) — vraie crypto via `ed25519-dalek` en v0.2.1 / v0.3, jamais de fausse signature |
 
 ## Construire / lancer chaque app
 

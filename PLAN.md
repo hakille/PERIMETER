@@ -75,10 +75,38 @@ qui respecte PERIMETER.
 
 **Livrable :** vidéo + 1 lieu. **Reste à faire pour la v0.1.**
 
-## Après la v0.1 — si le premier lieu dit oui
+## v0.2 — PERIMETER-2 (construite le 2026-12-07, non poussée sur GitHub)
 
-- PERIMETER-2 : signature Ed25519 via EUDI Wallet, révocation
-  d'un signal, reçu signé par la caméra.
+- [x] Spec PERIMETER-2 (`SPEC-V2.md`) : format BLE exact (10
+      octets, UUID provisoire, rotation 15 min), Ed25519 en option
+      (format réel, crypto à venir), rotation des clés 30 jours,
+      reçu v2.
+- [x] Cœur Rust 0.2.0 : BLE encode/decode, types Ed25519,
+      canonique v2, `ReceiptV2` — 22 tests verts.
+- [x] Modules BLE câblés sur iOS / Android / macOS / Windows —
+      **non testés sur appareil réel** (TODO dans chaque fichier).
+- [x] CI (`.github/workflows/ci.yml` + `check_spec.py`, vérifié
+      en local), `PRIVACY.md`, `STORE.md`.
+- [x] Démo Web v0.2 : mode caméra réelle optionnel, local,
+      cadre entier flouté, aucun visage reconnu — JS vérifié,
+      HTTP 200.
+- [ ] Pousser la v0.2 sur GitHub (décision d'Amadou).
+- [ ] Tester le BLE sur de vrais appareils (2 téléphones, 2–3 m).
+- [ ] Brancher la vraie crypto Ed25519 (`ed25519-dalek`,
+      feature flag) — v0.2.1 / v0.3, jamais de fausse signature.
+
+**Réel vs simulé en v0.2 :** réel — parse/validation, HMAC,
+format BLE, format Ed25519, reçu v2, CI, démo HTTP 200.
+Câblé non testé — diffusion BLE sur les 4 OS, mode caméra
+réelle (cadre flouté, pas de reconnaissance faciale). Pas encore
+implémenté — cryptographie Ed25519, lecture GATT du signal
+complet, intégration EUDI Wallet, révocation centralisée.
+
+## Après la v0.2 — si le premier lieu dit oui
+
+- PERIMETER-2.1 / v0.3 : vraie crypto Ed25519 (`ed25519-dalek`),
+  lecture GATT du signal complet, pont `perimeter-core`
+  (XCFramework / UniFFI), puis discussion EUDI Wallet.
 - Deuxième spec de la même famille (KNOCK, puis ME-FILE) — même
   transport, polarité opposée — seulement après que PERIMETER
   a prouvé qu'une diffusion personnelle peut être respectée.

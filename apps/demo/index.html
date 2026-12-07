@@ -33,6 +33,11 @@
   .switch.on::after{left:27px;background:#fff}
   pre{background:#020617;border:1px solid #1e293b;border-radius:12px;padding:12px;font-size:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#a5f3c0;min-height:150px}
   canvas{width:100%;height:auto;border-radius:14px;border:1px solid #22314f;background:#dbeafe;display:block;touch-action:manipulation}
+  video#realCam{width:100%;height:auto;border-radius:14px;border:1px solid #22314f;background:#020617;display:block;transition:filter .15s}
+  video#realCam.blurred{filter:blur(18px) saturate(.9)}
+  .camlabel{background:#052e1b;border:1px solid #14532d;color:#86efac;border-radius:10px;padding:8px 12px;font-size:13px;margin:10px 0 0}
+  .camerror{background:#3f1d1d;border:1px solid #7f1d1d;color:#fca5a5;border-radius:10px;padding:8px 12px;font-size:13px;margin:10px 0 0}
+  .modebtn.on{background:#16a34a;border-color:#16a34a;color:#fff}
   @media(max-width:420px){
     h1{font-size:22px}
     header{padding:14px 14px 6px}
@@ -83,7 +88,14 @@
   <section class="phone" aria-label="Téléphone 2, caméra de l'autre">
     <h2>📷 Téléphone 2 — Caméra de l'autre</h2>
     <p class="sub">Ce que voit la caméra dans le café. Léa est à gauche, Marc au centre, Sam à droite.</p>
+    <div class="row" role="group" aria-label="Mode de la caméra">
+      <button id="modeSim" class="modebtn on">🎬 Scène simulée</button>
+      <button id="modeReal" class="modebtn off">📷 Caméra réelle</button>
+    </div>
     <canvas id="scene" width="640" height="420" aria-label="Scène simulée d'un café avec trois personnes"></canvas>
+    <video id="realCam" playsinline muted autoplay hidden aria-label="Caméra réelle, rien n'est envoyé"></video>
+    <p class="camlabel" id="camLabel" hidden><b>Caméra réelle — rien n'est envoyé, rien n'est enregistré.</b> Aucun visage n'est reconnu : quand PERIMETER est actif, tout le cadre est flouté, pas seulement un visage.</p>
+    <p class="camerror" id="camError" hidden></p>
     <div class="receipt" id="receipt">
       <div class="line"><span>Caméras vues</span><b id="rSeen">2</b></div>
       <div class="line"><span>Ont respecté</span><b id="rHonoured">0</b></div>
@@ -96,7 +108,8 @@
 
 <footer>
   <p><b>Comment lire cette démo :</b> quand PERIMETER est activé pour Léa, son visage est pixellisé en direct dans le viseur, son nom devient « Personne inconnue », le micro est coupé et rien n'est stocké. Désactive-le : elle réapparaît immédiatement. C'est la magie en 10 secondes — sans compte, sans cloud, sans photo envoyée.</p>
-  <p>Spec : SPEC.md (PERIMETER-1) · Cœur Rust : crates/perimeter-core · Site : apps/site — voir le dossier du projet <code>~/workspace/projects/perimeter/</code>. Cette démo est autonome : elle ne charge aucun fichier hors de son dossier.</p>
+  <p>Spec : SPEC.md (PERIMETER-1) · SPEC-V2.md (BLE, Ed25519, reçu v2) · Cœur Rust : crates/perimeter-core · Site : apps/site — voir le dossier du projet <code>~/workspace/projects/perimeter/</code>. Cette démo est autonome : elle ne charge aucun fichier hors de son dossier.</p>
+  <p><b>v0.2 — mode caméra réelle (optionnel) :</b> le bouton « Caméra réelle » utilise ta caméra via <code>getUserMedia</code>, uniquement si tu le demandes. Les images restent dans ton navigateur : rien n'est envoyé, rien n'est enregistré, aucun visage n'est reconnu — quand PERIMETER est actif, tout le cadre est flouté. Nécessite HTTPS ou localhost ; en cas de refus, la démo revient à la scène simulée.</p>
 </footer>
 
 <script>
@@ -105,8 +118,11 @@ const state = {
   doctor: false,
   flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
   subject: 'ephemeral-lea-7f3a',
-  expires: 1798765200
+  expires: 1798765200,
+  // v0.2 : mode caméra — 'sim' (scène dessinée) ou 'real' (vraie caméra, locale).
+  camMode: 'sim'
 };
+let camStream = null; // MediaStream, local uniquement, jamais envoyé ni enregistré.
 
 const canvas = document.getElementById('scene');
 const ctx = canvas.getContext('2d');
@@ -138,7 +154,55 @@ function signalJson() {
   };
 }
 
+async function startRealCamera() {
+  // v0.2 : caméra réelle, OPTIONNELLE, locale uniquement.
+  // getUserMedia exige HTTPS ou localhost ; rien n'est envoyé,
+  // rien n'est enregistré, aucun visage n'est reconnu.
+  const errEl = document.getElementById('camError');
+  errEl.hidden = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    errEl.textContent = 'Caméra réelle indisponible sur ce navigateur ou sans HTTPS — retour à la scène simulée.';
+    errEl.hidden = false;
+    setCamMode('sim');
+    return;
+  }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    document.getElementById('realCam').srcObject = camStream;
+  } catch (e) {
+    const msg = e && e.name === 'NotAllowedError'
+      ? 'Caméra refusée — pas de souci, retour à la scène simulée.'
+      : 'Caméra indisponible (' + (e && e.name ? e.name : 'erreur') + ') — retour à la scène simulée.';
+    errEl.textContent = msg;
+    errEl.hidden = false;
+    setCamMode('sim');
+  }
+}
+
+function stopRealCamera() {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  const v = document.getElementById('realCam');
+  v.srcObject = null;
+}
+
+function setCamMode(mode) {
+  state.camMode = mode;
+  document.getElementById('modeSim').classList.toggle('on', mode === 'sim');
+  document.getElementById('modeSim').classList.toggle('off', mode !== 'sim');
+  document.getElementById('modeReal').classList.toggle('on', mode === 'real');
+  document.getElementById('modeReal').classList.toggle('off', mode !== 'real');
+  if (mode === 'real') { startRealCamera(); } else { stopRealCamera(); }
+  render();
+}
+
 function render() {
+  // v0.2 : bascule scène simulée / caméra réelle + flou du cadre entier.
+  const real = state.camMode === 'real';
+  document.getElementById('scene').hidden = real;
+  document.getElementById('realCam').hidden = !real;
+  document.getElementById('camLabel').hidden = !real;
+  const video = document.getElementById('realCam');
+  video.classList.toggle('blurred', real && state.active && state.flags['no-face']);
   document.getElementById('signalJson').textContent = JSON.stringify(signalJson(), null, 2);
   const btn = document.getElementById('togglePerimeter');
   btn.textContent = state.active ? '🛡 Désactiver PERIMETER' : '🛡 Activer PERIMETER';
@@ -154,14 +218,18 @@ function render() {
     document.getElementById('rHonoured').textContent = '2';
     document.getElementById('rStored').textContent = '0';
     document.getElementById('rTime').textContent = new Date().toLocaleTimeString('fr-FR');
-    document.getElementById('legend').textContent = 'PERIMETER respecté : Léa est floutée, non identifiée, micro coupé, rien stocké. Marc et Sam, sans signal, restent visibles.';
+    document.getElementById('legend').textContent = state.camMode === 'real'
+      ? 'Caméra réelle : tout le cadre est flouté, rien n’est envoyé, rien n’est stocké. Aucun visage n’est reconnu — le flou porte sur tout le cadre.'
+      : 'PERIMETER respecté : Léa est floutée, non identifiée, micro coupé, rien stocké. Marc et Sam, sans signal, restent visibles.';
   } else {
     r.classList.add('bad');
     document.getElementById('rSeen').textContent = '2';
     document.getElementById('rHonoured').textContent = '0';
     document.getElementById('rStored').textContent = '2';
     document.getElementById('rTime').textContent = '—';
-    document.getElementById('legend').textContent = 'PERIMETER désactivé : la caméra enregistre tout le monde, sans demander.';
+    document.getElementById('legend').textContent = state.camMode === 'real'
+      ? 'Caméra réelle, PERIMETER désactivé : le cadre est visible, rien n’est envoyé ni stocké par cette démo.'
+      : 'PERIMETER désactivé : la caméra enregistre tout le monde, sans demander.';
   }
   document.querySelectorAll('.switch').forEach(el => {
     const on = state.flags[el.dataset.flag];
@@ -223,6 +291,8 @@ function drawPerson(x, y, scale, skin, shirt, name, opts) {
 }
 
 function draw() {
+  // v0.2 : en mode caméra réelle, on ne dessine pas la scène simulée.
+  if (state.camMode === 'real') { requestAnimationFrame(draw); return; }
   // fond café
   ctx.fillStyle = '#dbeafe'; ctx.fillRect(0, 0, 640, 420);
   ctx.fillStyle = '#fde68a'; ctx.fillRect(0, 300, 640, 120);
@@ -242,6 +312,8 @@ function draw() {
   requestAnimationFrame(draw);
 }
 
+document.getElementById('modeSim').addEventListener('click', () => setCamMode('sim'));
+document.getElementById('modeReal').addEventListener('click', () => setCamMode('real'));
 document.getElementById('togglePerimeter').addEventListener('click', () => { state.active = !state.active; render(); });
 document.getElementById('toggleDoctor').addEventListener('click', () => { state.doctor = !state.doctor; render(); });
 document.querySelectorAll('.switch').forEach(el => {
