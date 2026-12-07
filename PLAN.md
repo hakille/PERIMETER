@@ -181,12 +181,56 @@ la démo. Non implémenté — pont Rust mobile (interface
 écrite, liaisons non générées), intégration EUDI Wallet,
 révocation centralisée.
 
-## Après la v0.4 — si le premier lieu dit oui
+## v0.5 — SDK Web + échange simulé + kit pilote + lunettes + feuille de route v1.0 (construite le 2026-12-07, non poussée sur GitHub)
 
-- PERIMETER-2.1 / v0.5 : pont `perimeter-core` (XCFramework /
-  UniFFI) implémenté (liaisons générées depuis `perimeter.udl`,
-  intégration iOS puis Android), tests de parité en CI, puis
-  discussion EUDI Wallet (voir `EUDI.md` §4).
+- [x] SDK Web pour caméras (`sdk-web/honour.js`, zéro
+      dépendance, zéro build) : parse, expiration, décision de
+      floutage, reçu, vérification — SHA-256 pur JS, mêmes
+      règles que `perimeter-core` (chaîne canonique et hash
+      vérifiés identiques à la crate Rust). 19 tests Node
+      (`node honour.test.js`, aucun framework) + page de test
+      navigateur (`honour.test.html`). Pas de détection de
+      visage, pas de signature Ed25519, pas de BLE dans le SDK.
+- [x] Échange complet simulé de bout en bout
+      (`tests/e2e_exchange.rs` + CLI `perimeter exchange`) :
+      personne → annonce BLE → lecture GATT → floutage →
+      reçu (signé par le lieu avec le flag) → vérification ;
+      cas négatifs inclus (signal expiré, reçu falsifié).
+      Cœur Rust 0.5.0 : 32 tests verts sans le flag, 34 avec
+      (`cargo test --features ed25519`).
+- [x] Kit pilote 1 jour (`PILOT.md` + page imprimable
+      `apps/site/pilot.html`, 3 pages A4 : panneau, fiche de
+      comptage, formulaire d'avis — QR à générer, aucun
+      chiffre inventé).
+- [x] Spec lunettes connectées (`GLASSES.md`) : Ray-Ban Meta,
+      Vision Pro, Android XR — aucun accord, aucun partenariat
+      inventé, test en 5 étapes sans fabricant.
+- [x] Feuille de route vers la v1.0 (`ROADMAP.md`) : 6 éléments,
+      statut honnête par élément (aucun coché), ordre de
+      travail, ce qu'il faut d'Amadou.
+- [ ] Pousser la v0.5 sur GitHub (décision d'Amadou).
+- [ ] Tester le BLE et le GATT sur de vrais appareils
+      (2 téléphones, 2–3 m).
+- [ ] Utiliser le SDK Web dans une vraie caméra.
+
+**Réel vs simulé en v0.5 :** réel — parse/validation, HMAC,
+Ed25519 (avec le flag), format BLE, format GATT, reçu v2,
+sa vérification et sa signature par le lieu, FaceDetector
+quand le navigateur le propose, SDK Web (hash identique à
+la crate Rust), échange simulé (test d'intégration + CLI).
+Câblé non testé — diffusion BLE sur les 4 OS, lecture GATT
+entre deux appareils réels, caméra réelle de la démo.
+Non implémenté — pont Rust mobile (interface écrite,
+liaisons non générées), intégration EUDI Wallet, révocation
+centralisée.
+
+## Après la v0.5 — vers la v1.0 (voir ROADMAP.md)
+
+- La v1.0 exige 6 preuves (BLE réel, GATT réel, premier lieu,
+  pont UniFFI généré, boutiques, vague 1 de l'outreach) —
+  aucune n'est cochée en v0.5. Ordre de travail : test sur
+  appareils réels → premier lieu (pilote 1 jour) → pont
+  UniFFI → outreach vague 1 → boutiques → vidéo 60 s.
 - Deuxième spec de la même famille (KNOCK, puis ME-FILE) — même
   transport, polarité opposée — seulement après que PERIMETER
   a prouvé qu'une diffusion personnelle peut être respectée.

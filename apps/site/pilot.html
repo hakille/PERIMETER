@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit pilote PERIMETER — 1 jour (à imprimer)</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#fff;color:#111;line-height:1.5}
+  main{max-width:760px;margin:0 auto;padding:20px}
+  h1{font-size:26px;margin:0 0 6px} h1 span{color:#15803d}
+  h2{font-size:19px;margin:28px 0 8px;border-top:2px solid #111;padding-top:14px}
+  .badge{display:inline-block;background:#dcfce7;border:2px solid #15803d;color:#14532d;border-radius:999px;padding:8px 16px;font-weight:700;font-size:16px}
+  .card{border:2px solid #111;border-radius:14px;padding:16px 18px;margin:14px 0}
+  .card b{color:#15803d}
+  .qr{border:2px dashed #666;border-radius:12px;padding:24px;text-align:center;margin:14px 0;color:#444}
+  .qr b{display:block;font-size:16px;color:#111;margin-bottom:6px}
+  code{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:2px 6px;font-size:13px}
+  table{border-collapse:collapse;width:100%;margin:12px 0}
+  th,td{border:1px solid #111;padding:10px 8px;text-align:left;font-size:14px}
+  th{background:#f1f5f9}
+  td{height:34px}
+  .q{margin:16px 0}
+  .q b{display:block;margin-bottom:4px}
+  .line{border-bottom:1px solid #999;height:26px}
+  .line2{border-bottom:1px solid #999;height:52px}
+  .note{font-size:13px;color:#444}
+  .print-btn{display:inline-block;background:#15803d;color:#fff;border:0;border-radius:999px;padding:12px 24px;font-size:16px;font-weight:700;cursor:pointer;margin:10px 0}
+  footer{font-size:13px;color:#444;margin-top:28px}
+  a{color:#15803d}
+  @media print{
+    body{background:#fff}
+    .print-btn{display:none}
+    main{max-width:100%;padding:0}
+    h2{page-break-before:always}
+    h2:first-of-type{page-break-before:auto}
+    .card,.qr{break-inside:avoid}
+    table{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<main>
+  <p><button class="print-btn" onclick="window.print()">🖨 Imprimer le kit (3 pages)</button></p>
+  <p><span class="badge">🛡 Nos caméras respectent PERIMETER — pilote 1 jour</span></p>
+  <h1>Café L'Exemple <span>— pilote PERIMETER</span></h1>
+  <p>Aujourd'hui, nos caméras respectent PERIMETER. Si vous avez activé « ne me capte pas », votre visage est flouté en direct, vous n'êtes pas identifié, rien n'est stocké — et vous recevez un reçu.</p>
+  <p class="note">Page modèle — remplacez « Café L'Exemple » et <code>cafe-lexemple</code> par votre lieu. Voir <code>PILOT.md</code> dans le dépôt PERIMETER. PERIMETER est un signal technique, pas un droit légal (SPEC.md §8).</p>
+
+  <h2>1 — Le panneau (à afficher à l'entrée)</h2>
+  <div class="card">
+    <p><b>Nos caméras respectent PERIMETER.</b></p>
+    <p>📷 Votre visage est flouté en direct, avant tout enregistrement.<br>
+    🔇 Votre voix n'est pas utilisée.<br>
+    🕵️ Vous n'êtes pas identifié.<br>
+    🗑️ Rien n'est retenu.<br>
+    🧾 Vous recevez un reçu, vérifiable en local.</p>
+    <p>Renseignez-vous : <code>cafe-lexemple.fr/perimeter</code></p>
+  </div>
+  <div class="qr">
+    <b>Collez ici le QR code vers la démo / la page du lieu</b>
+    Générez un vrai QR (générateur hors ligne) vers la page du lieu
+    ou vers la démo — ne pas imprimer un QR factice qui ne scanne pas.<br>
+    <code>https://github.com/hakille/PERIMETER</code>
+  </div>
+
+  <h2>2 — Fiche de comptage (à remplir à la main, 1 ligne par heure)</h2>
+  <p class="note">Un simple compteur, rien de plus : pas de liste de reçus, pas de données par personne, pas de corrélation entre deux visites. En fin de journée : un seul total (« 47 reçus émis aujourd'hui, 0 image stockée » — chiffre réel, compté à la main, ou rien).</p>
+  <table>
+    <tr><th>Heure</th><th>Caméras vues</th><th>Ont respecté</th><th>Images stockées*</th><th>Problème rencontré</th></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+  <p class="note">* « Images stockées » = images de personnes ayant activé PERIMETER. Doit être 0. Si ce n'est pas 0, le noter honnêtement : c'est le but du pilote.</p>
+  <p><b>Total du jour :</b> ______ reçus émis, ______ image(s) stockée(s).</p>
+
+  <h2>3 — Formulaire d'avis (papier, anonyme)</h2>
+  <p class="note">Aucune donnée personnelle demandée : ni nom, ni e-mail, ni téléphone. À lire le soir même par le lieu, puis à jeter ou à garder dans un tiroir — jamais numérisé dans un fichier de suivi.</p>
+  <div class="q"><b>1. Avez-vous compris ce que fait PERIMETER en moins de 10 secondes ?</b>
+    ☐ Oui &nbsp; ☐ Non — sinon, qu'est-ce qui n'était pas clair ?<div class="line"></div></div>
+  <div class="q"><b>2. Vous êtes-vous senti·e plus à l'aise avec les caméras ici aujourd'hui ?</b>
+    ☐ Oui &nbsp; ☐ Non &nbsp; ☐ Sans avis</div>
+  <div class="q"><b>3. Avez-vous reçu un reçu ? Était-il clair ?</b>
+    ☐ Oui, clair &nbsp; ☐ Oui, pas clair &nbsp; ☐ Non</div>
+  <div class="q"><b>4. Qu'est-ce qui vous a gêné, s'il y a lieu ?</b><div class="line2"></div></div>
+  <div class="q"><b>5. Recommanderiez-vous ce lieu à quelqu'un qui tient à sa vie privée ?</b>
+    ☐ Oui &nbsp; ☐ Non &nbsp; ☐ Sans avis</div>
+</main>
+<footer>
+  <p>Kit pilote PERIMETER v0.5 — modèle. Dépôt : <a href="https://github.com/hakille/PERIMETER">github.com/hakille/PERIMETER</a> · Guide complet : <code>PILOT.md</code> · Vérifier un reçu : <code>VERIFY.md</code>.</p>
+</footer>
+</body>
+</html>

@@ -9,8 +9,9 @@
 //! Aucune donnée n'est envoyée : tout est local.
 
 use perimeter_core::{
-    Ed25519PublicKey, Ed25519SecretKey, Flags, Receipt, ReceiptCheck, ReceiptV2, Rect, Signal,
-    blur_region, honour, signal_hash, verify_receipt_v2, verify_receipt_v2_signed,
+    BleAdvertisement, Ed25519PublicKey, Ed25519SecretKey, Flags, Receipt, ReceiptCheck,
+    ReceiptV2, Rect, Signal, blur_region, decode_gatt_signal, encode_gatt_signal, honour,
+    signal_hash, verify_receipt_v2, verify_receipt_v2_signed,
 };
 use std::env;
 
@@ -58,6 +59,9 @@ fn print_help() {
     println!("  perimeter place-sign-receipt <receipt-json> <place-secret-hex-64>");
     println!("                               Signe un reçu v2 avec la clé du lieu, affiche le");
     println!("                               reçu signé + la clé publique du lieu (v0.4).");
+    println!("  perimeter exchange           Échange complet simulé (v0.5) : personne → annonce");
+    println!("                               BLE → lecture GATT → floutage → reçu signé par le");
+    println!("                               lieu → vérification. Tout en local, aucune radio.");
     println!("  perimeter --help             Cette aide");
 }
 
@@ -283,6 +287,109 @@ fn main() {
                     eprintln!("Impossible de signer : {e}");
                     eprintln!("Astuce : recompile avec --features ed25519.");
                     std::process::exit(1);
+                }
+            }
+        }
+        Some("exchange") => {
+            // v0.5 : échange complet simulé, de bout en bout.
+            // Aucune radio : le transport (BLE + GATT) est simulé
+            // avec les fonctions d'encodage/décodage de la crate.
+            // Voir tests/e2e_exchange.rs pour la version testée.
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(1_798_761_600);
+            // 1. La personne crée son signal.
+            let mut signal = Signal::new(
+                "ephemeral-echange",
+                Flags {
+                    no_face: true,
+                    no_voice: true,
+                    no_identify: true,
+                    no_retain: true,
+                },
+                now + 3600,
+            );
+            signal.sign(b"cle-secrete-appareil");
+            println!("1. Personne — signal créé (HMAC signé) :");
+            println!("   {}", signal.to_json());
+            // 1b. Avec le feature flag, la personne signe aussi en Ed25519
+            // (graine de démo fixe — jamais une vraie clé en production).
+            #[cfg(feature = "ed25519")]
+            {
+                let person_secret = Ed25519SecretKey::from_bytes([11u8; 32]);
+                let mut signed = signal.clone();
+                if signed.sign_ed25519_with(&person_secret).is_ok() {
+                    println!("   + signé en Ed25519 (feature ed25519) — vérifié : {}",
+                        signed.verify_ed25519_signal().unwrap_or(false));
+                    signal = signed;
+                }
+            }
+            // 2. Annonce BLE (10 octets).
+            let adv = BleAdvertisement::from_signal(&signal, 0x12345678);
+            let adv_bytes = adv.encode();
+            println!("2. Caméra — annonce BLE reçue (10 octets) : {:02x?}", adv_bytes);
+            let adv_back = BleAdvertisement::decode(&adv_bytes).expect("décodage BLE");
+            println!("   drapeaux décodés : no-face={} no-voice={} no-identify={} no-retain={}",
+                adv_back.flags.no_face, adv_back.flags.no_voice,
+                adv_back.flags.no_identify, adv_back.flags.no_retain);
+            // 3. Lecture GATT du signal complet.
+            let gatt = encode_gatt_signal(&signal.to_json()).expect("encodage GATT");
+            let full = decode_gatt_signal(&gatt).expect("décodage GATT");
+            println!("3. Caméra — signal complet lu via GATT ({} octets), valide : {}",
+                gatt.len(), full.validate(now).is_ok());
+            // 4. Floutage.
+            let faces = [Rect { x: 10, y: 20, w: 30, h: 40 }];
+            let regions = honour(&full, now, &faces);
+            println!("4. Caméra — régions à flouter : {} (avant tout stockage)", regions.len());
+            // 5. Reçu du lieu (signé avec le flag Ed25519, sinon non signé).
+            let mut receipt = ReceiptV2::new(1, 1, 0, now, signal_hash(&signal));
+            receipt.place_id = Some("cafe-lexemple".to_string());
+            #[cfg(feature = "ed25519")]
+            let place_key: Option<Ed25519PublicKey> = {
+                let place_secret = Ed25519SecretKey::from_bytes([12u8; 32]);
+                match receipt.sign_with_place_key(&place_secret) {
+                    Ok(pk) => {
+                        println!("5. Lieu — reçu signé par le lieu (Ed25519) :");
+                        Some(pk)
+                    }
+                    Err(e) => {
+                        println!("5. Lieu — signature impossible : {e}");
+                        None
+                    }
+                }
+            };
+            #[cfg(not(feature = "ed25519"))]
+            let place_key: Option<Ed25519PublicKey> = {
+                println!("5. Lieu — reçu émis (non signé : recompile avec --features ed25519 pour la signature du lieu) :");
+                None
+            };
+            println!("   {}", receipt.to_json());
+            // 6. La personne vérifie le reçu.
+            match place_key {
+                Some(pk) => {
+                    let check = verify_receipt_v2_signed(&receipt, &signal, &pk, now);
+                    println!("6. Personne — vérification : {}", if check.fully_verified_with_signature() {
+                        "REÇU VÉRIFIÉ ET SIGNÉ PAR LE LIEU ✓"
+                    } else if check.ok() {
+                        "REÇU VÉRIFIÉ (signature du lieu non vérifiée)"
+                    } else {
+                        "REÇU NON VÉRIFIÉ"
+                    });
+                    if !check.fully_verified_with_signature() {
+                        std::process::exit(1);
+                    }
+                }
+                None => {
+                    let check = verify_receipt_v2(&receipt, &signal, now);
+                    println!("6. Personne — vérification : {}", if check.ok() {
+                        "REÇU VÉRIFIÉ ✓"
+                    } else {
+                        "REÇU NON VÉRIFIÉ"
+                    });
+                    if !check.ok() {
+                        std::process::exit(1);
+                    }
                 }
             }
         }

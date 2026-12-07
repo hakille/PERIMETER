@@ -1,9 +1,49 @@
 # CHANGELOG — PERIMETER
 
 Toutes les versions sont datées du **2026-12-07** (projet
-construit en une journée, en itérations v0.1 → v0.4). Les
+construit en une journée, en itérations v0.1 → v0.5). Les
 entrées disent ce qui est réel, ce qui est simulé et ce qui
 reste à tester — pas de marketing.
+
+## v0.5.0 — 2026-12-07
+
+**Réel :**
+
+- SDK Web pour caméras (`sdk-web/honour.js`) : bibliothèque
+  zéro-dépendance, zéro build — parse, expiration, décision
+  de floutage, reçu, vérification (SHA-256 pur JS). **19 tests
+  Node verts** (`node honour.test.js`, aucun framework) ;
+  chaîne canonique et hash du signal d'exemple vérifiés
+  identiques à `perimeter-core` (`signal_hash()`).
+  Page de test navigateur (`honour.test.html`).
+- Échange complet simulé de bout en bout :
+  `tests/e2e_exchange.rs` (personne → annonce BLE → lecture
+  GATT → floutage → reçu signé par le lieu → vérification ;
+  cas négatifs : signal expiré, reçu falsifié) + CLI
+  `perimeter exchange` (vérifiée sans et avec le flag :
+  « REÇU VÉRIFIÉ ✓ » / « REÇU VÉRIFIÉ ET SIGNÉ PAR LE
+  LIEU ✓ »).
+- Kit pilote 1 jour : `PILOT.md` + page imprimable
+  `apps/site/pilot.html` (panneau, fiche de comptage,
+  formulaire d'avis — 3 pages A4, QR à générer, aucun
+  chiffre inventé).
+- Spec lunettes connectées (`GLASSES.md`) : Ray-Ban Meta,
+  Vision Pro, Android XR — aucun accord, aucun partenariat
+  inventé ; test en 5 étapes sans fabricant.
+- Feuille de route vers la v1.0 (`ROADMAP.md`) : 6 éléments,
+  statut honnête par élément (aucun coché), ordre de travail.
+- Cœur Rust 0.5.0 : **32 tests verts** (`cargo test`),
+  **34 tests verts** (`cargo test --features ed25519`).
+
+**Simulé / non testé :**
+
+- Échange de bout en bout : simulé, sans radio — le BLE et
+  le GATT n'ont jamais été testés entre deux appareils réels.
+- SDK Web : jamais utilisé par une vraie caméra (pas de
+  détection de visage, pas de signature Ed25519, pas de BLE
+  dans le SDK — c'est dit dans `sdk-web/README.md`).
+- Pont UniFFI : toujours définition seulement, liaisons non
+  générées.
 
 ## v0.4.0 — 2026-12-07
 

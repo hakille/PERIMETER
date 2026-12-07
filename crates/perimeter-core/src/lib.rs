@@ -23,6 +23,12 @@
 //!   [`verify_receipt_v2_signed`]), lecture GATT du signal
 //!   complet ([`encode_gatt_signal`] / [`decode_gatt_signal`],
 //!   voir SPEC-GATT.md), interface UniFFI (`perimeter.udl`).
+//! - v0.5 : échange complet simulé de bout en bout
+//!   (`tests/e2e_exchange.rs`, CLI `perimeter exchange`) :
+//!   signal → annonce BLE → lecture GATT → floutage → reçu
+//!   (signé par le lieu avec le flag) → vérification.
+//!   Aucune radio : le transport est simulé, jamais testé
+//!   entre deux appareils réels.
 //! - [`blur_region`] / [`honour`] : floutage de référence.
 //! - [`Receipt`] : reçu local (« 2 caméras vues, 2 ont respecté, 0 stocké »).
 

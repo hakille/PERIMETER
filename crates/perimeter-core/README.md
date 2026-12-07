@@ -1,4 +1,4 @@
-# perimeter-core — cœur de référence PERIMETER-1/2 (v0.4.0)
+# perimeter-core — cœur de référence PERIMETER-1/2 (v0.5.0)
 
 Crate Rust **zéro dépendance externe par défaut** (que la
 bibliothèque standard). Elle implémente la partie vérifiable
@@ -31,6 +31,11 @@ des specs `PERIMETER-1` (voir `../../SPEC.md`) et
   `decode_gatt_signal` et `encode_gatt_receipt` /
   `decode_gatt_receipt` — charge de 512 octets maximum
   (longueur u16 LE + JSON). Voir `../../SPEC-GATT.md`.
+- **Échange complet simulé (v0.5)** : `tests/e2e_exchange.rs`
+  — personne → annonce BLE → lecture GATT → floutage → reçu
+  (signé par le lieu avec le flag) → vérification ; plus la
+  commande CLI `perimeter exchange`. Aucune radio : le transport
+  est simulé, jamais testé entre deux appareils réels.
 - `blur_region` / `honour` : floutage de référence (box blur)
   d'une image en niveaux de gris, uniquement dans les régions
   des personnes qui ont activé `no-face`.
@@ -40,8 +45,8 @@ des specs `PERIMETER-1` (voir `../../SPEC.md`) et
 ## Tester
 
 ```sh
-cargo test                       # 30 tests, zéro dépendance
-cargo test --features ed25519    # 31 tests, Ed25519 réel
+cargo test                       # 32 tests (30 unitaires + 2 d'échange), zéro dépendance
+cargo test --features ed25519    # 34 tests (31 unitaires + 3 d'échange), Ed25519 réel
 ```
 
 ## Démo CLI
@@ -55,6 +60,9 @@ cargo run -- verify-receipt '<receipt-json>' '<signal-json>' '<place-public-key-
 # Reçus signés par un lieu (v0.4, --features ed25519) :
 cargo run --features ed25519 -- place-keygen-from-seed <seed-hex-64>
 cargo run --features ed25519 -- place-sign-receipt '<receipt-json>' <place-secret-hex-64>
+# Échange complet simulé (v0.5) :
+cargo run -- exchange
+cargo run --features ed25519 -- exchange   # avec reçu signé par le lieu
 ```
 
 Aucune donnée n'est envoyée nulle part : tout est local,

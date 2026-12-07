@@ -2,16 +2,16 @@
 
 **Projet unique :** PERIMETER
 **Statut :** 🟢 En cours
-**Version :** v0.4 construite (PERIMETER-2, 2026-12-07)
+**Version :** v0.5 construite (PERIMETER-2, 2026-12-07)
 **Développeur :** Amadou, solo — Rust + TypeScript
 **Démarré :** 2026-12-07
 **Dépôt :** `~/workspace/projects/perimeter/` + dépôt public GitHub
 `hakille/PERIMETER` (https://github.com/hakille/PERIMETER) —
-créé par Amadou le 2026-12-07, v0.3 poussée sur `main` (commit
-`9022157a962e7558498170edf1f35999b59e9cd3`, 65 fichiers). Icônes PNG,
+créé par Amadou le 2026-12-07, v0.4 poussée sur `main` (commit
+`ad7f1dfde3caae02b932076248a094a31166d812`, 71 fichiers). Icônes PNG,
 vidéo et `.github/workflows/ci.yml` à ajouter ensuite par un
 `git push` classique (voir « GitHub — snapshot » ci-dessous).
-**La v0.4 n'a pas été poussée sur GitHub** (consigne : ne pas
+**La v0.5 n'a pas été poussée sur GitHub** (consigne : ne pas
 pousser) — fichiers en local seulement, prêts pour un prochain push.
 
 ## L'idée en une phrase
@@ -146,15 +146,41 @@ direct et te donnent un reçu.
       **30 tests verts**, `cargo test --features ed25519` :
       **31 tests verts**. VERIFY.md (6e contrôle), SPEC-V2.md
       §5.1, PLACE.md §4 (clé publique du lieu) mis à jour.
-      **Reste à faire : pousser la v0.4 sur GitHub (consigne :
-      non poussée), tester le GATT et le BLE sur de vrais
-      appareils, générer les liaisons UniFFI (v0.5).**
+      **Poussée sur GitHub le 2026-12-07** (commit
+      `ad7f1dfde3caae02b932076248a094a31166d812`, 71 fichiers).
+      Reste à faire : tester le GATT et le BLE sur de vrais
+      appareils, générer les liaisons UniFFI (v0.5).
+- [x] v0.5 — SDK Web pour caméras + échange simulé de bout en
+      bout + kit pilote + lunettes + feuille de route v1.0
+      (2026-12-07) — `sdk-web/honour.js` : bibliothèque
+      zéro-dépendance pour caméras (parse, expiration,
+      décision de floutage, reçu, vérification — SHA-256 pur
+      JS), **19 tests Node verts** (`node honour.test.js`),
+      hash du signal d'exemple vérifié identique à
+      `signal_hash()` en Rust ; page de test navigateur
+      (`honour.test.html`). Cœur Rust 0.5.0 :
+      `tests/e2e_exchange.rs` (personne → annonce BLE →
+      lecture GATT → floutage → reçu signé par le lieu →
+      vérification, cas négatifs inclus) + CLI
+      `perimeter exchange` (vérifiée sans et avec le flag :
+      « REÇU VÉRIFIÉ ✓ » / « REÇU VÉRIFIÉ ET SIGNÉ PAR LE
+      LIEU ✓ ») — **32 tests verts** (`cargo test`),
+      **34 avec** (`cargo test --features ed25519`).
+      `PILOT.md` + page imprimable `apps/site/pilot.html`
+      (panneau, fiche de comptage, formulaire d'avis — 3 pages
+      A4, QR à générer, aucun chiffre inventé). `GLASSES.md`
+      (spec lunettes : Ray-Ban Meta, Vision Pro, Android XR —
+      aucun accord, aucun partenariat inventé). `ROADMAP.md`
+      (v1.0 = 6 éléments, aucun coché, ordre de travail).
+      **Reste à faire : pousser la v0.5 sur GitHub (consigne :
+      non poussée), tester le BLE et le GATT sur de vrais
+      appareils, utiliser le SDK dans une vraie caméra.**
 - [ ] GitHub : dépôt public `hakille/PERIMETER` créé par Amadou le
-      2026-12-07 ; v0.3 poussée sur `main` (commit
-      `9022157a962e7558498170edf1f35999b59e9cd3`, 65 fichiers).
+      2026-12-07 ; v0.4 poussée sur `main` (commit
+      `ad7f1dfde3caae02b932076248a094a31166d812`, 71 fichiers).
       Reste : ajouter les icônes PNG (`apps/demo/icon-192.png`,
       `icon-512.png`), la vidéo et `.github/workflows/ci.yml`
-      par un `git push` classique, puis pousser la v0.4.
+      par un `git push` classique, puis pousser la v0.5.
 - [ ] Soumettre la spec à la conversation CNIL / CEPD et aux
       attributs EUDI Wallet — **préparé** : voir `CONTACTS-MONDE.md`
       (vague 1 : CNIL, EDPB, W3C/IETF). En attente de la validation
@@ -218,6 +244,10 @@ incompatible. Mitigations dans le plan.
 
 ## GitHub — snapshots poussés (2026-12-07)
 
+- **Poussé (5e fois) :** v0.4, 71 fichiers UTF-8 — commit
+  `ad7f1dfde3caae02b932076248a094a31166d812` sur `main`
+  (reçus signés par le lieu, GATT, SECURITY, CHANGELOG,
+  CONTRIBUTING, EUDI, UniFFI `.udl`, site FR/EN).
 - **Poussé (4e fois) :** v0.3, 65 fichiers UTF-8 — commit
   `9022157a962e7558498170edf1f35999b59e9cd3` sur `main`
   (Ed25519 réel, VERIFY, PLACE, BRIDGE, FaceDetector, PRESS).
@@ -234,10 +264,10 @@ incompatible. Mitigations dans le plan.
   (après le commit initial du dépôt `ecda614c661131e2ea87354a2331dc66adf8a55c`).
   Enregistrement de synchro :
   `~/workspace/projects/perimeter.muse-github-snapshot-sync.json`.
-- **Non poussée :** la v0.4 (reçus signés par le lieu, GATT,
-  SECURITY, CHANGELOG, CONTRIBUTING, EUDI, UniFFI `.udl`,
-  site FR/EN) — en local seulement, en attente d'une
-  décision d'Amadou pour le prochain push.
+- **Non poussée :** la v0.5 (SDK Web `honour.js`, échange simulé
+  de bout en bout, kit pilote, spec lunettes, feuille de route
+  v1.0) — en local seulement, en attente d'une décision
+  d'Amadou pour le prochain push.
 - **Manifeste utilisé pour le push :** `/tmp/perimeter-push-manifest.bin`
   (NUL-delimited, hors du dossier source, vérifié le 2026-12-07).
   Commande utilisée :

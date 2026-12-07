@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDK Web PERIMETER — tests dans le navigateur</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eef7;line-height:1.6}
+  main{max-width:720px;margin:0 auto;padding:24px}
+  h1{font-size:24px} h1 span{color:#7dd3a8}
+  .ok{color:#86efac}.bad{color:#fca5a5}
+  pre{background:#020617;border:1px solid #1e293b;border-radius:12px;padding:14px;font-size:13px;white-space:pre-wrap;word-break:break-word;color:#a5f3c0}
+  .note{font-size:13px;color:#9fb0cc}
+  a{color:#7dd3a8}
+</style>
+</head>
+<body>
+<main>
+  <h1>SDK Web PERIMETER <span>— tests dans le navigateur</span></h1>
+  <p>Cette page charge <code>honour.js</code> et lance les mêmes contrôles que <code>node honour.test.js</code>, dans ton navigateur. Tout est local : rien n'est envoyé.</p>
+  <pre id="out">Tests en cours…</pre>
+  <p class="note">Le test complet (avec la vérification croisée du hash contre la crate Rust) se lance en Node : <code>node sdk-web/honour.test.js</code>. Voir <a href="README.md">sdk-web/README.md</a>.</p>
+</main>
+<script src="honour.js"></script>
+<script>
+(function () {
+  var out = [];
+  function check(name, fn) {
+    try { fn(); out.push('ok — ' + name); }
+    catch (e) { out.push('ÉCHEC — ' + name + ' : ' + e.message); }
+  }
+  function eq(a, b) { if (a !== b) throw new Error('attendu ' + JSON.stringify(b) + ', reçu ' + JSON.stringify(a)); }
+  function deepEq(a, b) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error('attendu ' + JSON.stringify(b) + ', reçu ' + JSON.stringify(a)); }
+
+  var NOW = 1798761600;
+  var sample = JSON.stringify({ version: 'PERIMETER-1', subject: 'ephemeral-abc123',
+    flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+    allow: [{ scope: 'doctor', until: NOW + 3600 }], expires_at: NOW + 3600 });
+
+  check('sha256("") = vecteur connu', function () {
+    eq(Perimeter.sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  });
+  check('sha256("abc") = vecteur connu', function () {
+    eq(Perimeter.sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  });
+  check('chaîne canonique = spec §3.2', function () {
+    var s = Perimeter.parseSignal(sample);
+    eq(Perimeter.canonicalString(s), 'PERIMETER-1|ephemeral-abc123|1|1|1|1|1798765200|doctor:1798765200');
+  });
+  check('signal_hash = celui de perimeter-core', function () {
+    var s = Perimeter.parseSignal(sample);
+    eq(Perimeter.signalHash(s), '5ba013e13b85f6091d93dedf103a92ec50521aa0ce2bfd97a1ebfd06e3256fdf');
+  });
+  check('decide : no-face frais → flouter', function () {
+    var s = Perimeter.parseSignal(sample);
+    var d = Perimeter.decide(s, NOW, [{ x: 1, y: 1, w: 2, h: 2 }]);
+    eq(d.blur, true);
+    deepEq(d.regions, [{ x: 1, y: 1, w: 2, h: 2 }]);
+  });
+  check('decide : signal expiré → rien', function () {
+    var s = Perimeter.parseSignal(sample);
+    eq(Perimeter.decide(s, NOW + 7200, [{ x: 1, y: 1, w: 2, h: 2 }]).blur, false);
+  });
+  check('reçu valide → vérifié', function () {
+    var s = Perimeter.parseSignal(sample);
+    var receipt = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple' });
+    eq(Perimeter.verifyReceipt(receipt, s, NOW).ok, true);
+  });
+  check('reçu qui a stocké → non vérifié', function () {
+    var s = Perimeter.parseSignal(sample);
+    var receipt = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 1, timestamp: NOW });
+    eq(Perimeter.verifyReceipt(receipt, s, NOW).ok, false);
+  });
+
+  var fails = out.filter(function (l) { return l.indexOf('ÉCHEC') === 0; }).length;
+  document.getElementById('out').textContent =
+    out.join('\n') + '\n\n' + (out.length - fails) + ' tests passés, ' + fails + ' échec(s).';
+})();
+</script>
+</body>
+</html>
