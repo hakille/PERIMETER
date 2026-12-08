@@ -1,4 +1,4 @@
-//! PERIMETER-2 — cœur de référence modulaire et durci (v0.6.0).
+//! PERIMETER-2 — cœur de référence modulaire et durci (v0.7.0).
 //!
 //! Zéro dépendance externe par défaut (`unsafe_code = "forbid"`). Tout est local :
 //! aucune donnée n'est envoyée, aucun visage n'est uploadé, l'appariement est éphémère.
@@ -21,7 +21,13 @@
 //!   et signée, et chaîne d'audit inviolable + arbre de Merkle ([`ReceiptChain`]).
 //! - [`policy`] : [`honour`], [`honour_with_scope`], [`PolicyEngine`], politique
 //!   spatiale OpenXR ([`evaluate_openxr_frame`]) et masquage pixel sécurisé.
-//! - [`vectors`] : générateur déterministe de vecteurs dorés inter-langages.
+//! - [`commitment`] : engagements de présence salés non reliables
+//!   ([`PresenceCommitment`], [`CommitmentOpening`]) et divulgation sélective.
+//! - [`mesh`] : coordinateur de maillage spatial multi-capteurs
+//!   ([`SpatialMeshCoordinator`]) et journal de transparence de lieu
+//!   ([`VenueAuditBundle`], [`verify_venue_bundle`]).
+//! - [`vectors`] : générateur déterministe de vecteurs dorés inter-langages
+//!   et auto-audit des 9 invariants ([`run_security_audit`]).
 //!
 //! Spécifications : `../../docs/specs/SPEC.md`, `../../docs/specs/SPEC-V2.md`,
 //! `../../docs/specs/SPEC-GATT.md`, `../../docs/specs/SPEC-OPENXR.md`.
@@ -29,10 +35,12 @@
 #![forbid(unsafe_code)]
 
 pub mod ble;
+pub mod commitment;
 pub mod crypto;
 pub mod error;
 pub mod gatt;
 pub mod json;
+pub mod mesh;
 pub mod policy;
 pub mod receipt;
 pub mod signal;
@@ -42,12 +50,16 @@ pub mod vectors;
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // ---------------------------------------------------------------------------
-// Ré-exports racine (compatibilité v0.1–v0.5 + surface publique v0.6)
+// Ré-exports racine (compatibilité v0.1–v0.6 + surface publique v0.7)
 // ---------------------------------------------------------------------------
 
 pub use ble::{
     BleAdvertisement, EphemeralIdRotator, ReplayCache, BLE_ADVERTISEMENT_LEN,
     BLE_ADVERTISEMENT_VERSION, EPHEMERAL_ID_ROTATION_SECS, PERIMETER_BLE_SERVICE_UUID,
+};
+pub use commitment::{
+    create_presence_commitment, verify_presence_commitment, CommitmentOpening, PresenceCommitment,
+    COMMITMENT_DOMAIN, COMMITMENT_EPOCH_SECS, NULLIFIER_DOMAIN,
 };
 pub use crypto::{
     ct_eq, ed25519_available, hex_decode, hex_encode, hkdf_expand, hkdf_extract, hkdf_sha256,
@@ -64,6 +76,10 @@ pub use gatt::{
     GATT_SESSION_TIMEOUT_SECS, PERIMETER_GATT_RECEIPT_CHAR_UUID, PERIMETER_GATT_SIGNAL_CHAR_UUID,
 };
 pub use json::{escape_json_str, parse_json, to_json_string, JsonValue, MAX_JSON_DEPTH};
+pub use mesh::{
+    verify_venue_bundle, MeshBystander, MeshSensor, SensorEvaluation, SensorKind,
+    SpatialMeshCoordinator, VenueAuditBundle, VenueBundleVerification,
+};
 pub use policy::{
     blur_region, blur_region_rgba, evaluate_openxr_frame, honour, honour_with_scope,
     pixelate_region, redact_region, BoundingBox3D, BystanderObservation, OpenXrFrameDirective,
@@ -76,5 +92,6 @@ pub use receipt::{
 };
 pub use signal::{sign_ed25519, verify_ed25519, AllowEntry, Flags, Signal};
 pub use vectors::{
-    generate_golden_vectors_json, GOLDEN_EPHEMERAL_ID, GOLDEN_EXPIRES_AT, GOLDEN_NOW_UNIX,
+    generate_golden_vectors_json, run_security_audit, AuditCheck, GOLDEN_COMMITMENT_SALT,
+    GOLDEN_EPHEMERAL_ID, GOLDEN_EXPIRES_AT, GOLDEN_NOW_UNIX,
 };

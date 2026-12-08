@@ -1,7 +1,7 @@
 {
   "name": "@perimeter-protocol/sdk-web",
-  "version": "0.6.0",
-  "description": "Zero-dependency PERIMETER Protocol Web, Edge, and Node SDK with 100% Rust perimeter-core parity (Signals, BLE, GATT, WebCrypto Ed25519, Receipts, Redaction, Web Bluetooth).",
+  "version": "0.7.0",
+  "description": "Zero-dependency PERIMETER Protocol Web, Edge, and Node SDK with 100% Rust perimeter-core parity (Signals, BLE, GATT, WebCrypto Ed25519, Receipts, Merkle Trees, Unlinkable Commitments, OpenXR Spatial Policy, Redaction, Web Bluetooth, Rust WASM Bridge).",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./honour.cjs",
@@ -40,9 +40,21 @@
       "types": "./index.d.ts",
       "import": "./src/gatt.js"
     },
+    "./merkle": {
+      "types": "./index.d.ts",
+      "import": "./src/merkle.js"
+    },
+    "./commitment": {
+      "types": "./index.d.ts",
+      "import": "./src/commitment.js"
+    },
     "./policy": {
       "types": "./index.d.ts",
       "import": "./src/policy.js"
+    },
+    "./spatial": {
+      "types": "./index.d.ts",
+      "import": "./src/spatial.js"
     },
     "./receipt": {
       "types": "./index.d.ts",
@@ -56,6 +68,10 @@
       "types": "./index.d.ts",
       "import": "./src/bluetooth.js"
     },
+    "./wasm": {
+      "types": "./index.d.ts",
+      "import": "./src/wasm-bridge.js"
+    },
     "./honour.js": "./honour.js"
   },
   "files": [
@@ -68,7 +84,7 @@
   "scripts": {
     "build:umd": "node scripts/build-umd.mjs",
     "test": "node honour.test.js && node --test test/sdk.test.mjs",
-    "check": "node --check honour.js && node --check honour.cjs && node --check src/index.js"
+    "check": "node --check honour.js && node --check honour.cjs && node --check src/index.js && node --check src/merkle.js && node --check src/commitment.js && node --check src/spatial.js && node --check src/wasm-bridge.js"
   },
   "engines": {
     "node": ">=18.0.0"
@@ -79,6 +95,10 @@
     "ble",
     "gatt",
     "ed25519",
+    "merkle",
+    "commitment",
+    "openxr",
+    "wasm",
     "camera",
     "redaction",
     "web-bluetooth",

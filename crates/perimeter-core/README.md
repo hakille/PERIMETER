@@ -1,4 +1,4 @@
-# perimeter-core — cœur de référence PERIMETER-1/2 (v0.6.0)
+# perimeter-core — cœur de référence PERIMETER-1/2 (v0.7.0)
 
 Crate Rust **zéro dépendance externe par défaut** (`unsafe_code = "forbid"`).
 Elle implémente la partie vérifiable des spécifications
@@ -7,7 +7,7 @@ Elle implémente la partie vérifiable des spécifications
 [`SPEC-GATT`](../../docs/specs/SPEC-GATT.md) et
 [`SPEC-OPENXR`](../../docs/specs/SPEC-OPENXR.md).
 
-## Architecture modulaire (v0.6.0)
+## Architecture modulaire (v0.7.0)
 
 | Module | Rôle |
 |---|---|
@@ -19,7 +19,9 @@ Elle implémente la partie vérifiable des spécifications
 | `src/gatt.rs` | Framing GATT 512 octets, découpage/réassemblage ATT MTU 23 (`chunk_att_payload` / `AttReassembler`), machine à états sans-I/O `GattSession` (timeouts 3 s / 2 s / 5 s, repli `FailSafeAction::BlurOnDoubt`). |
 | `src/receipt.rs` | `Receipt`, `ReceiptV2` (`u32::try_from` strict), vérification locale et signée (`verify_receipt_v2_signed`), et chaîne d'audit liée par hachage + arbre de Merkle SHA-256 (`ReceiptChain`, `MerkleProof`). |
 | `src/policy.rs` | `honour`, `honour_with_scope`, `PolicyEngine` multi-signaux, moteur spatial OpenXR (`evaluate_openxr_frame`) et redaction pixel sécurisée (`blur_region`, `pixelate_region`, `blur_region_rgba`). |
-| `src/vectors.rs` | Générateur déterministe de vecteurs dorés inter-langages (`generate_golden_vectors_json`). |
+| `src/commitment.rs` | Engagements de présence salés non reliables (`PresenceCommitment`, `CommitmentOpening` zéroïsé sur `Drop` et `Debug` masqué), nullifier par époque de 15 minutes et vérification temps constant (`verify_presence_commitment`). |
+| `src/mesh.rs` | Coordinateur de maillage spatial multi-capteurs (`SpatialMeshCoordinator`, `SensorKind`: `ArGlasses`, `FixedCamera`, `DeliveryRobot`, `MedicalDevice`) et journal de transparence de lieu (`VenueAuditBundle`, `verify_venue_bundle`). |
+| `src/vectors.rs` | Générateur déterministe de vecteurs dorés inter-langages (`generate_golden_vectors_json`, inclut `commitment`) et auto-audit des 9 invariants (`run_security_audit`). |
 
 ## Tester & auditer
 
@@ -43,14 +45,16 @@ cargo run --features ed25519 -- place-keygen
 cargo run --features ed25519 -- place-keygen-from-seed <seed-hex-64>
 echo "<place-secret-hex-64>" | cargo run --features ed25519 -- place-sign-receipt '<receipt-json>' -
 
-# Simulations & diagnostics v0.6 :
+# Simulations & diagnostics v0.7 :
 cargo run -- exchange
 cargo run --features ed25519 -- exchange
-cargo run -- audit [--json]
-cargo run -- vectors
+cargo run -- audit [--json]          # 9/9 invariants de sécurité
+cargo run -- vectors                 # vecteurs dorés v0.7 (inclut commitment)
 cargo run -- gatt-sim [--json]
 cargo run -- openxr-sim [--json]
 cargo run -- chain-sim [--json]
+cargo run -- mesh-sim [--json]
+cargo run -- commitment-sim [--json]
 ```
 
 Aucune donnée n'est envoyée nulle part : tout est local, les visages ne sont jamais uploadés, l'appariement est éphémère (voir [`SPEC.md` §7](../../docs/specs/SPEC.md)).

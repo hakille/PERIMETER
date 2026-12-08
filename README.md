@@ -119,6 +119,8 @@ pour les gens.
 | [`docs/specs/SPEC-V2.md`](docs/specs/SPEC-V2.md) | Spec PERIMETER-2 : annonce BLE exacte (10 octets), Ed25519 en option, rotation des clés, reçu v2 et signature du lieu (§5.1) |
 | [`docs/specs/SPEC-GATT.md`](docs/specs/SPEC-GATT.md) | Lecture GATT du signal complet : service et caractéristiques, charge de 512 octets max, flux en 7 étapes, délai de session 5 s |
 | [`docs/specs/SPEC-OPENXR.md`](docs/specs/SPEC-OPENXR.md) | Brouillon de mapping PERIMETER × OpenXR (EN, KhronosGroup/OpenXR-Docs #216 — discussion, aucun accord fabricant) |
+| [`docs/specs/SPEC-WASM.md`](docs/specs/SPEC-WASM.md) | Interface binaire WebAssembly (`perimeter-wasm` v0.7) : ABI mémoire linéaire brute sans `wasm-bindgen`, 11 exports, bac à sable déterministe sans horloge ambiante |
+| [`docs/specs/SPEC-TRANSPARENCY.md`](docs/specs/SPEC-TRANSPARENCY.md) | Couche de transparence cryptographique sans PII (v0.7) : `ReceiptChain`, arbre de Merkle SHA-256, engagements de présence salés + nullifiers 15 min, `VenueAuditBundle` |
 | [`docs/specs/GLASSES.md`](docs/specs/GLASSES.md) | Spec lunettes connectées : ce que Ray-Ban Meta, Vision Pro, Android XR devraient faire — aucun accord, aucun partenariat inventé |
 | [`docs/specs/EUDI.md`](docs/specs/EUDI.md) | Note de design : comment l'EUDI Wallet pourrait porter le signal un jour — non intégré |
 | [`docs/guides/PLACE.md`](docs/guides/PLACE.md) | Guide pour un lieu qui respecte PERIMETER (`.well-known/perimeter` du lieu, panneau, reçus signés et clé publique) |
@@ -138,67 +140,71 @@ pour les gens.
 
 | Dossier / fichier | Quoi |
 |---|---|
-| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence **v0.6.0** (architecture modulaire, parseur JSON strict RFC 8259, HMAC-SHA-256, Ed25519 réel `verify_strict` + zéroïsation derrière `--features ed25519`, `KeyRing` & rotation, `ReceiptChain` + preuves Merkle, session GATT sans-I/O & découpage ATT MTU, moteur de politique OpenXR, vecteurs d'or, CLI complète, `perimeter.udl` enrichi `[Throws]`) — **62 tests** (**65** avec `--features ed25519`) |
-| [`sdk-web/`](sdk-web/) | SDK Web **v0.6.0** pour caméras : `honour.js` zéro-dépendance (UMD) + modules ESM & définitions TypeScript (parse, BLE, GATT, Ed25519, rédaction, Web Bluetooth, vérification), **36 tests Node** (`14` UMD/CJS + `22` ESM) & parité Rust |
+| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence **v0.7.0** (parseur JSON strict RFC 8259, HMAC-SHA-256, Ed25519 réel `verify_strict` + zéroïsation derrière `--features ed25519`, `KeyRing` & rotation, `ReceiptChain` + preuves Merkle $O(\log N)$, engagements de présence salés + nullifiers 15 min + `VenueAuditBundle`, session GATT sans-I/O & découpage ATT MTU, moteur de politique OpenXR, vecteurs d'or, CLI complète dont `mesh-sim` et `commitment-sim`, `perimeter.udl` enrichi `[Throws]`) |
+| [`crates/perimeter-wasm/`](crates/perimeter-wasm/) | Module WebAssembly **v0.7.0** (`wasm32-unknown-unknown`, zéro `wasm-bindgen`, ABI mémoire linéaire brute `(ptr << 32) \| len` UTF-8 JSON) : exécute le vrai cœur Rust + Ed25519 en navigateur, Node.js et Edge ([`SPEC-WASM.md`](docs/specs/SPEC-WASM.md)) |
+| [`sdk-web/`](sdk-web/) | SDK Web **v0.7.0** pour caméras : `honour.js` zéro-dépendance (UMD) + modules ESM & définitions TypeScript (parse, BLE, GATT, Ed25519, rédaction, Web Bluetooth, vérification, Merkle & engagements de présence) & parité Rust vérifiée en CI |
 | [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé** (mode caméra réelle locale optionnel + FaceDetector si supporté), vérificateur de reçu local, icônes PWA et Service Worker |
-| [`apps/site/`](apps/site/) | Site vitrine statique FR / EN (`index.html`), Simulateur de terrain interactif, page lieu (`place.html`), kit pilote imprimable (`pilot.html`) avec QR SVG hors-ligne |
+| [`apps/site/`](apps/site/) | Site vitrine statique FR / EN (`index.html`), **Laboratoire Spatial 3D AR** ([`spatial.html`](apps/site/spatial.html)), Simulateur de terrain interactif, page lieu (`place.html`), kit pilote imprimable (`pilot.html`) avec QR SVG hors-ligne |
 | [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system (`DESIGN.md`) + pont UniFFI (`BRIDGE.md`) — modules BLE câblés, non testés sur matériel physique |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI GitHub Actions : Rust (`fmt`, `clippy`, `test` avec/sans `ed25519`), SDK Web, parité Rust ↔ JS, vérifications specs / liens / Web |
-| [`SECURITY.md`](SECURITY.md) | Modèle de menaces v0.6.0, durcissements appliqués, risques ouverts, signalement (aucun audit externe) |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI GitHub Actions (5 jobs parallèles) : Workspace Rust (`fmt`, `clippy`, `test` avec/sans `ed25519`, smoke tests CLI), WebAssembly (`perimeter-wasm`), SDK Web, parité Rust ↔ JS, vérifications specs / liens / Web |
+| [`SECURITY.md`](SECURITY.md) | Modèle de menaces v0.7.0 (incluant bac à sable WASM et zéroïsation du sel d'engagement), durcissements appliqués, risques ouverts, signalement (aucun audit externe) |
 | [`PRIVACY.md`](PRIVACY.md) | Politique de confidentialité : aucune donnée collectée (FR + EN) |
-| [`CHANGELOG.md`](CHANGELOG.md) | Historique complet des versions v0.1.0 → v0.6.0 |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Comment contribuer : tests, CI, spec, style, code de conduite |
+| [`CHANGELOG.md`](CHANGELOG.md) | Historique complet des versions v0.1.0 → v0.7.0 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Comment contribuer : tests Rust / WASM / Web, CI, spec, style, code de conduite |
 | [`.well-known/perimeter`](.well-known/perimeter) | Exemple de signal PERIMETER-1 au format `.well-known/perimeter` |
 
 ## Démarrer en 2 minutes
 
 ```sh
-# Tests et CLI Rust (v0.6.0)
-cd crates/perimeter-core
-cargo test
-cargo test --features ed25519     # Ed25519 réel (verify_strict, rotation, reçus signés)
-cargo run -- example              # signal d'exemple signé et vérifié
-cargo run -- exchange             # échange complet simulé (personne → BLE → GATT → reçu)
-cargo run -- audit                # auto-audit sécurité & durcissements locaux
-cargo run -- vectors              # vecteurs d'or inter-langages (Rust ↔ SDK Web)
-cargo run -- gatt-sim             # simulation session GATT sans-I/O & découpage ATT MTU
-cargo run -- openxr-sim           # simulation moteur de politique OpenXR (passthrough)
-cargo run -- chain-sim            # simulation chaîne de reçus & preuve d'inclusion Merkle
-cargo run -- verify-receipt '<receipt-json>' '<signal-json>'
-cargo run --features ed25519 -- place-keygen-from-seed <seed-hex-64>
-cargo run --features ed25519 -- place-sign-receipt '<receipt-json>' <place-secret-hex-64>
+# Tests et CLI Rust (workspace v0.7.0, depuis la racine du dépôt)
+cargo test --workspace
+cargo test --workspace --features ed25519     # Ed25519 réel (verify_strict, rotation, reçus signés)
+cargo run -p perimeter-core -- example        # signal d'exemple signé et vérifié
+cargo run -p perimeter-core -- exchange       # échange complet simulé (personne → BLE → GATT → reçu)
+cargo run -p perimeter-core -- audit          # auto-audit sécurité & durcissements locaux
+cargo run -p perimeter-core -- vectors        # vecteurs d'or inter-langages (Rust ↔ WASM ↔ SDK Web)
+cargo run -p perimeter-core -- gatt-sim       # simulation session GATT sans-I/O & découpage ATT MTU
+cargo run -p perimeter-core -- openxr-sim     # simulation moteur de politique OpenXR (passthrough)
+cargo run -p perimeter-core -- chain-sim      # simulation chaîne de reçus & preuve d'inclusion Merkle
+cargo run -p perimeter-core -- mesh-sim       # simulation maillage multi-caméras & VenueAuditBundle
+cargo run -p perimeter-core -- commitment-sim # simulation engagement de présence salé & nullifier 15 min
+cargo run -p perimeter-core -- verify "$(cat .well-known/perimeter)" --now 1798761600
+cargo run -p perimeter-core -- verify-receipt '<receipt-json>' '<signal-json>'
+cargo run -p perimeter-core --features ed25519 -- place-keygen-from-seed <seed-hex-64>
+cargo run -p perimeter-core --features ed25519 -- place-sign-receipt '<receipt-json>' <place-secret-hex-64>
+
+# Compilation & test WebAssembly (perimeter-wasm v0.7.0)
+rustup target add wasm32-unknown-unknown
+cargo build -p perimeter-wasm --target wasm32-unknown-unknown --release --features ed25519
+cp target/wasm32-unknown-unknown/release/perimeter_wasm.wasm crates/perimeter-wasm/pkg/perimeter_wasm.wasm
+node crates/perimeter-wasm/tests/wasm_smoke.mjs
 
 # Tests SDK Web (caméras)
-cd ../../sdk-web
-node honour.test.js               # tests UMD zéro-dépendance
-node --test test/sdk.test.mjs     # suite ESM / BLE / GATT / rédaction / Ed25519
+node sdk-web/honour.test.js                   # tests UMD zéro-dépendance
+node --test sdk-web/test/sdk.test.mjs         # suite ESM / BLE / GATT / rédaction / Ed25519 / transparence
 
-# Démo (navigateur, sans installation)
-cd ../apps/demo
-python3 -m http.server 8000
+# Démo & Site + Spatial 3D AR Lab (navigateur, sans installation)
+python3 -m http.server 8000 --directory apps/demo
 # ouvrir http://localhost:8000
-
-# Site
-cd ../site
-python3 -m http.server 8001
-# ouvrir http://localhost:8001
+python3 -m http.server 8001 --directory apps/site
+# ouvrir http://localhost:8001 et http://localhost:8001/spatial.html
 ```
 
 ## Statut
 
-**En cours — v0.6.0 construite (2026-12-08).** Restructuration complète
-de la documentation (`docs/`), durcissement sécurité et modularisation
-du cœur Rust (`perimeter-core` v0.6.0 : parseur JSON RFC 8259 contre la
-contrebande de champs, protection contre l'injection de délimiteurs,
-bornes `u32`, `verify_strict` Ed25519 + zéroïsation de clé secrète,
-`place-keygen` corrigé, `KeyRing` avec preuves de rotation,
-`ReceiptChain` + preuves Merkle, session GATT sans-I/O + découpage ATT
-MTU, moteur de politique OpenXR, vecteurs d'or, UDL validé avec
-`uniffi`), SDK Web v0.6.0 (ESM/UMD/TypeScript + BLE/GATT/Ed25519/
-rédaction), refonte de `apps/site` et `apps/demo` (Simulateur de
-terrain, QR SVG hors-ligne, icônes PWA & Service Worker corrigés),
-correctifs des apps natives (Windows/Android/iOS/macOS) et pipeline CI
-GitHub Actions complet (Rust, SDK Web, parité Rust ↔ JS, specs, liens).
+**En cours — v0.7.0 construite (2026-12-08).** Ajout du moteur
+WebAssembly pur Rust sans `wasm-bindgen` (`crates/perimeter-wasm`,
+cible `wasm32-unknown-unknown` avec Ed25519 réel `verify_strict` en
+navigateur / Node.js / Edge), de la couche de transparence
+cryptographique sans PII (engagements de présence salés
+`PERIMETER-COMMIT-V1\0`, nullifiers d'époque 15 min
+`PERIMETER-NULLIFIER-V1\0`, `VenueAuditBundle`, simulations CLI
+`mesh-sim` et `commitment-sim`), du **Laboratoire Spatial 3D AR**
+(`apps/site/spatial.html`), des spécifications [`SPEC-WASM.md`](docs/specs/SPEC-WASM.md)
+et [`SPEC-TRANSPARENCY.md`](docs/specs/SPEC-TRANSPARENCY.md), et du
+pipeline CI GitHub Actions à **5 jobs parallèles** (correctif
+`verify --now 1798761600`, job dédié `wasm`, et parité Rust ↔ JS
+étendue aux vecteurs de transparence).
 
 La ville choisie pour les premiers lieux est **Paris**
 ([`docs/outreach/PARIS.md`](docs/outreach/PARIS.md)), mais **aucun lieu
@@ -206,25 +212,31 @@ n'a encore été contacté**, **la vidéo 60 secondes réelle n'est pas
 encore tournée**, et **aucun test BLE/GATT sur deux téléphones réels
 n'a encore été exécuté** (voir [`docs/vision/ROADMAP.md`](docs/vision/ROADMAP.md)).
 
-**Réel vs simulé en v0.6.0 :**
+**Réel vs simulé en v0.7.0 :**
 
 - **Réel (testé en local et en CI) :** parseur JSON RFC 8259 /
   validation stricte, HMAC-SHA-256, format BLE (10 octets), Ed25519
   réel (`verify_strict`, clés zéroïsées derrière `--features ed25519`),
   rotation de clés (`KeyRing`), reçu v2 + signature du lieu +
-  vérification (5/6 contrôles), chaîne de reçus + preuves Merkle,
-  format GATT + machine à états `GattSession` sans-I/O + découpage ATT
-  MTU, moteur de politique OpenXR simulé en Rust, vecteurs d'or et
-  tests de parité Rust ↔ SDK Web (`sdk-web`), détection de visage
-  `FaceDetector` quand le navigateur la propose (locale, sans modèle
-  téléchargé), `perimeter.udl` validé par `uniffi`.
-- **Simulé / câblé non testé sur matériel physique :** diffusion BLE et
-  lecture GATT sur iOS / Android / macOS / Windows (code natif corrigé
-  et câblé, jamais compilé ni testé sur de vrais téléphones / lunettes),
+  vérification (5/6 contrôles), chaîne de reçus `ReceiptChain` +
+  preuves d'inclusion Merkle $O(\log N)$, engagements de présence
+  salés + nullifiers 15 min + `VenueAuditBundle`, module WebAssembly
+  `perimeter-wasm` compilé en `wasm32-unknown-unknown` avec Ed25519
+  réel exécuté sous Node.js et navigateur, format GATT + machine à
+  états `GattSession` sans-I/O + découpage ATT MTU, moteur de politique
+  OpenXR en Rust, vecteurs d'or et parité Rust ↔ SDK Web (`sdk-web`),
+  détection de visage `FaceDetector` quand le navigateur la propose
+  (locale, sans modèle téléchargé), `perimeter.udl` validé par `uniffi`.
+- **Simulé / câblé non testé sur matériel physique :** Laboratoire
+  Spatial 3D AR (`apps/site/spatial.html` : rendu 3D navigateur avec
+  primitives protocole/WASM réelles, sans lunettes AR/XR physiques),
+  diffusion BLE et lecture GATT sur iOS / Android / macOS / Windows
+  (code natif câblé, jamais compilé ni testé sur de vrais téléphones /
+  lunettes ; WebAssembly n'accorde aucun accès BLE périphérique),
   mode caméra réelle de la démo Web (cadre entier flouté quand
   `FaceDetector` est absent), simulations CLI (`exchange`, `gatt-sim`,
-  `openxr-sim`, `chain-sim`, sans radio).
-- **Pas encore réalisé / hors v0.6.0 :** tests BLE/GATT entre deux
+  `openxr-sim`, `chain-sim`, `mesh-sim`, `commitment-sim`, sans radio).
+- **Pas encore réalisé / hors v0.7.0 :** tests BLE/GATT entre deux
   appareils physiques, premier lieu pilote réel à Paris, liaisons
   UniFFI générées et embarquées (XCFramework / `.so`, voir
   [`apps-native/BRIDGE.md`](apps-native/BRIDGE.md)), soumissions aux

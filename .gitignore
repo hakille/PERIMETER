@@ -17,6 +17,10 @@ apps-native/android/local.properties
 *.xcworkspace/xcuserdata/
 .build/
 
+# Python
+__pycache__/
+*.pyc
+
 # OS & Editors
 .DS_Store
 Thumbs.db

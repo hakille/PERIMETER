@@ -489,6 +489,10 @@ fn golden_vectors_json_is_parseable_and_consistent() {
     let raw = generate_golden_vectors_json();
     let parsed = parse_json(&raw).expect("JSON RFC 8259 valide");
     assert_eq!(
+        parsed.get("schema").and_then(|v| v.as_str()),
+        Some("perimeter-golden-vectors-v0.7")
+    );
+    assert_eq!(
         parsed
             .get("ble")
             .and_then(|b| b.get("packet_hex"))
@@ -501,5 +505,127 @@ fn golden_vectors_json_is_parseable_and_consistent() {
         .and_then(|v| v.as_str())
         .unwrap();
     assert_eq!(root_hex.len(), 64);
+    let commit_hex = parsed
+        .get("commitment")
+        .and_then(|c| c.get("commitment_hex"))
+        .and_then(|v| v.as_str())
+        .unwrap();
+    assert_eq!(commit_hex.len(), 64);
     assert_eq!(hex_encode(&[0x02, 0x0f]), "020f");
+}
+
+#[test]
+fn presence_commitment_unlinkability_and_tamper_resistance() {
+    use perimeter_core::{
+        create_presence_commitment, verify_presence_commitment, PresenceCommitment,
+        GOLDEN_COMMITMENT_SALT,
+    };
+
+    let sig = full_signal();
+    let sh = signal_hash(&sig);
+    let (commit, opening) =
+        create_presence_commitment(GOLDEN_COMMITMENT_SALT, sh.clone(), "cafe-lexemple", NOW);
+    assert!(verify_presence_commitment(&commit, &opening));
+
+    let json = commit.to_json();
+    let parsed = PresenceCommitment::from_json(&json).expect("round-trip");
+    assert_eq!(parsed, commit);
+
+    // Non-reliabilité sur l'époque suivante et autre lieu
+    let (next_epoch, _) = create_presence_commitment(
+        GOLDEN_COMMITMENT_SALT,
+        sh.clone(),
+        "cafe-lexemple",
+        NOW + 900,
+    );
+    assert_ne!(commit.commitment, next_epoch.commitment);
+    assert_ne!(commit.nullifier, next_epoch.nullifier);
+
+    let (other_venue, _) =
+        create_presence_commitment(GOLDEN_COMMITMENT_SALT, sh, "musee-nord", NOW);
+    assert_ne!(commit.commitment, other_venue.commitment);
+
+    // Rejet d'altération et Debug masqué
+    let mut bad = opening.clone();
+    bad.timestamp += 1;
+    assert!(!verify_presence_commitment(&commit, &bad));
+    assert!(format!("{opening:?}").contains("[REDACTED]"));
+}
+
+#[test]
+fn spatial_mesh_coordinator_and_venue_bundle_end_to_end() {
+    use perimeter_core::{
+        verify_venue_bundle, MeshBystander, MeshSensor, SensorKind, SpatialMeshCoordinator,
+    };
+
+    let mut mesh = SpatialMeshCoordinator::new("clinique-integration").unwrap();
+    mesh.register_sensor(MeshSensor::new(
+        "ar-1",
+        SensorKind::ArGlasses,
+        None,
+        Pose3D::new(0.0, 1.7, 0.0),
+    ));
+    mesh.register_sensor(MeshSensor::new(
+        "cam-2",
+        SensorKind::FixedCamera,
+        None,
+        Pose3D::new(2.5, 2.6, -1.0),
+    ));
+    mesh.register_sensor(MeshSensor::new(
+        "bot-3",
+        SensorKind::DeliveryRobot,
+        None,
+        Pose3D::new(-2.0, 0.9, -1.5),
+    ));
+    mesh.register_sensor(MeshSensor::new(
+        "med-4",
+        SensorKind::MedicalDevice,
+        Some("doctor".to_string()),
+        Pose3D::new(0.5, 1.5, -0.5),
+    ));
+
+    let sig = full_signal();
+    let adv = BleAdvertisement::from_signal(&sig, 0xFACE_0001);
+    let bystander = MeshBystander {
+        ephemeral_id: 0xFACE_0001,
+        signal: Some(sig),
+        advertisement: Some(adv),
+        face_region_2d: Some(Rect {
+            x: 16,
+            y: 16,
+            w: 64,
+            h: 64,
+        }),
+        volume_3d: Some(BoundingBox3D::new(
+            Pose3D::new(0.0, 1.6, -2.0),
+            Pose3D::new(0.35, 0.9, 0.35),
+        )),
+        pose: Pose3D::new(0.0, 1.6, -2.0),
+    };
+
+    #[cfg(feature = "ed25519")]
+    let (sk_opt, pk_opt) = {
+        let sk = Ed25519SecretKey::from_bytes([9u8; 32]);
+        let pk = sk.public_key().unwrap();
+        (Some(sk), Some(pk))
+    };
+    #[cfg(not(feature = "ed25519"))]
+    let (sk_opt, pk_opt): (Option<Ed25519SecretKey>, Option<Ed25519PublicKey>) = (None, None);
+
+    let evals = mesh
+        .process_frame(&[bystander.clone(), bystander], NOW, sk_opt.as_ref())
+        .unwrap();
+    assert_eq!(mesh.deduplicated_count(), 1);
+    assert_eq!(evals.len(), 4);
+    assert_eq!(evals[0].faces_blurred, 1);
+    assert_eq!(evals[1].faces_blurred, 1);
+    assert_eq!(evals[2].faces_blurred, 1);
+    assert_eq!(evals[3].faces_blurred, 0);
+    assert_eq!(evals[3].scope_exempted_signals, 1);
+
+    let bundle = mesh.build_audit_bundle();
+    let verdict = verify_venue_bundle(&bundle, NOW, pk_opt.as_ref());
+    assert!(verdict.ok());
+    #[cfg(feature = "ed25519")]
+    assert!(verdict.fully_verified_with_signatures());
 }

@@ -1,16 +1,19 @@
 /**
- * PERIMETER Protocol constants (v0.6.0).
+ * PERIMETER Protocol constants (v0.7.0).
  * Parity with `crates/perimeter-core/src/lib.rs`, `docs/specs/SPEC.md`,
- * `docs/specs/SPEC-V2.md`, and `docs/specs/SPEC-GATT.md`.
+ * `docs/specs/SPEC-V2.md`, `docs/specs/SPEC-GATT.md`, and `docs/specs/SPEC-OPENXR.md`.
  */
 
-export const SDK_VERSION = '0.6.0';
+export const SDK_VERSION = '0.7.0';
 
 /** PERIMETER-1 signal version string (docs/specs/SPEC.md §3.1). */
 export const VERSION = 'PERIMETER-1';
 
 /** PERIMETER-2 receipt & Ed25519 canonical version string (docs/specs/SPEC-V2.md §4.2, §5). */
 export const VERSION_V2 = 'PERIMETER-2';
+
+/** Unlinkable salted presence commitment version string (v0.7.0). */
+export const COMMITMENT_VERSION = 'PERIMETER-COMMIT-V1';
 
 /** Provisional BLE service UUID (ASCII "PERIMETER" + 0x00 + ...0001; docs/specs/SPEC-V2.md §2.1). */
 export const PERIMETER_BLE_SERVICE_UUID = '50455249-4D45-5445-5200-000000000001';

@@ -1,8 +1,8 @@
 [package]
 name = "perimeter-core"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
-description = "PERIMETER-2 — cœur de référence modulaire et durci (v0.6) : parser JSON RFC 8259 strict, SHA-256/HMAC/HKDF, Ed25519 strict (ed25519-dalek 2.x optionnel), BLE/ReplayCache, GATT/ATT MTU/session sans-I/O, chaîne Merkle de reçus, politique OpenXR et générateur de vecteurs. Zéro dépendance par défaut."
+description = "PERIMETER-2 — cœur de référence modulaire et durci (v0.7) : parser JSON RFC 8259 strict, SHA-256/HMAC/HKDF, Ed25519 strict (ed25519-dalek 2.x optionnel), BLE/ReplayCache, GATT/ATT MTU/session sans-I/O, chaîne Merkle de reçus, politique OpenXR, engagements de présence salés, coordinateur de maillage spatial multi-capteurs et générateur de vecteurs. Zéro dépendance par défaut."
 license = "Apache-2.0"
 
 [lib]

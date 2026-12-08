@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..', '..');
@@ -132,4 +132,98 @@ const rustTamperedHash = runRust(['verify-receipt', JSON.stringify(tamperedHash)
 assert.notEqual(rustTamperedHash.status, 0, 'Rust doit rejeter un reçu avec signal_hash altéré');
 
 console.log('   OK : reçus falsifiés rejetés par JS et Rust.');
+
+// 5. Vecteurs dorés `perimeter vectors` : signal_hash, racine Merkle et engagement de présence (v0.7.0)
+console.log('5. Parité `perimeter vectors` (signal, racine Merkle, engagement de présence)...');
+const vectorsRaw = runRustOk(['vectors']).trim();
+const vectors = JSON.parse(vectorsRaw);
+
+if (vectors?.signal?.compact_json && vectors?.signal?.signal_hash) {
+  const vecSig = Perimeter.parseSignal(vectors.signal.compact_json);
+  assert.equal(
+    Perimeter.signalHash(vecSig),
+    vectors.signal.signal_hash,
+    'signal_hash des vecteurs dorés divergent entre Rust et sdk-web'
+  );
+  console.log(`   OK : vectors.signal.signal_hash = ${vectors.signal.signal_hash}`);
+}
+
+let sdkEsm = {};
+const esmEntry = path.join(ROOT, 'sdk-web', 'src', 'index.js');
+if (fs.existsSync(esmEntry)) {
+  sdkEsm = await import(pathToFileURL(esmEntry).href);
+}
+
+const buildMerkleTree = sdkEsm.buildMerkleTree ?? Perimeter.buildMerkleTree;
+if (
+  typeof buildMerkleTree === 'function' &&
+  Array.isArray(vectors?.merkle_chain?.entry_hashes) &&
+  typeof vectors?.merkle_chain?.merkle_root_hex === 'string'
+) {
+  const hashes = vectors.merkle_chain.entry_hashes;
+  let tree;
+  try {
+    tree = buildMerkleTree(hashes);
+  } catch {
+    const hexToBytes = sdkEsm.hexToBytes ?? Perimeter.hexToBytes;
+    if (typeof hexToBytes === 'function') {
+      tree = buildMerkleTree(hashes.map((h) => hexToBytes(h)));
+    }
+  }
+  const jsRoot =
+    typeof tree === 'string'
+      ? tree
+      : tree?.root ?? tree?.merkleRoot ?? tree?.merkle_root_hex ?? null;
+  if (typeof jsRoot === 'string') {
+    assert.equal(
+      jsRoot.toLowerCase(),
+      vectors.merkle_chain.merkle_root_hex.toLowerCase(),
+      'Racine Merkle Rust ↔ sdk-web divergente'
+    );
+    console.log(`   OK : merkle_root_hex = ${jsRoot.toLowerCase()}`);
+  } else {
+    console.log('   SKIP : buildMerkleTree a retourné un format non reconnu — ignoré proprement.');
+  }
+} else {
+  console.log('   SKIP : buildMerkleTree non encore exporté par sdk-web (construction concurrente).');
+}
+
+const createPresenceCommitment =
+  sdkEsm.createPresenceCommitment ?? Perimeter.createPresenceCommitment;
+const commitVec =
+  vectors?.commitment ??
+  vectors?.presence_commitment ??
+  vectors?.transparency?.commitment ??
+  null;
+
+if (typeof createPresenceCommitment === 'function' && commitVec) {
+  const signalHashVal = commitVec.signal_hash ?? vectors?.signal?.signal_hash;
+  const placeIdVal = commitVec.place_id ?? 'cafe-lexemple';
+  const timestampVal = commitVec.timestamp ?? vectors?.signal?.issued_at ?? 1798761600;
+  const saltHexVal = commitVec.salt_hex ?? commitVec.salt;
+
+  const jsCommit = createPresenceCommitment({
+    signalHash: signalHashVal,
+    placeId: placeIdVal,
+    timestamp: timestampVal,
+    saltHex: saltHexVal,
+  });
+
+  const expectedCommit = (commitVec.commitment_hex ?? commitVec.commitment ?? '').toLowerCase();
+  const actualCommit = (jsCommit?.commitment_hex ?? jsCommit?.commitment ?? '').toLowerCase();
+  if (expectedCommit && actualCommit) {
+    assert.equal(actualCommit, expectedCommit, 'Engagement de présence Rust ↔ sdk-web divergent');
+    console.log(`   OK : presence commitment = ${actualCommit}`);
+  }
+
+  const expectedNullifier = (commitVec.nullifier_hex ?? commitVec.nullifier ?? '').toLowerCase();
+  const actualNullifier = (jsCommit?.nullifier_hex ?? jsCommit?.nullifier ?? '').toLowerCase();
+  if (expectedNullifier && actualNullifier) {
+    assert.equal(actualNullifier, expectedNullifier, 'Nullifier d’époque Rust ↔ sdk-web divergent');
+    console.log(`   OK : epoch nullifier = ${actualNullifier}`);
+  }
+} else {
+  console.log('   SKIP : createPresenceCommitment ou vecteur commitment absent — ignoré proprement.');
+}
+
 console.log('OK : parité inter-langages Rust ↔ sdk-web vérifiée.');

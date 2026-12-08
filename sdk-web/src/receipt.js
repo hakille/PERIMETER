@@ -9,14 +9,16 @@
 import { VERSION_V2 } from './constants.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import {
-  bytesToHex,
   constantTimeEqual,
-  sha256Bytes,
   sha256Hex,
   signEd25519,
-  utf8Bytes,
   verifyEd25519,
 } from './crypto.js';
+import {
+  GENESIS_PREV_HASH_HEX,
+  buildMerkleTree,
+  computeChainedEntryHash,
+} from './merkle.js';
 import {
   FORBIDDEN_CANONICAL_RE,
   isHexString,
@@ -309,11 +311,13 @@ export async function verifyReceiptSigned(receipt, signal, placePublicKey, now, 
 }
 
 /**
- * Compute a deterministic RFC 6962-style domain-separated SHA-256 Merkle root over
- * an ordered list of PERIMETER-2 receipts:
- * - Empty list: `sha256Hex('')`
- * - Leaf: `sha256(0x00 || utf8(receiptCanonicalString(r)))`
- * - Node: `sha256(0x01 || left || right)` (duplicating the last node on odd levels)
+ * Compute the deterministic domain-separated SHA-256 Merkle root over an ordered
+ * list of PERIMETER-2 receipts with 100% bit-for-bit parity with Rust
+ * `ReceiptChain::merkle_root()` (`crates/perimeter-core/src/receipt.rs`):
+ * - Empty list: `sha256Hex('')` (backwards-compatible sentinel)
+ * - Entry `i`: `computeChainedEntryHash(i, prevHash, receipts[i])` starting from 32 zero bytes
+ * - Leaf: `SHA-256("PERIMETER-MERKLE-LEAF\0" || entryHash)`
+ * - Node: `SHA-256("PERIMETER-MERKLE-NODE\0" || left || right)` (duplicating trailing node on odd levels)
  *
  * @param {Array<string | Record<string, unknown>>} receipts
  * @returns {string} 64-char lowercase hex Merkle root
@@ -326,29 +330,15 @@ export function computeReceiptMerkleRoot(receipts) {
     return sha256Hex('');
   }
 
-  let level = receipts.map((item) => {
-    const canonBytes = utf8Bytes(receiptCanonicalString(item));
-    const leafInput = new Uint8Array(1 + canonBytes.length);
-    leafInput[0] = 0x00;
-    leafInput.set(canonBytes, 1);
-    return sha256Bytes(leafInput);
-  });
-
-  while (level.length > 1) {
-    const next = [];
-    for (let i = 0; i < level.length; i += 2) {
-      const left = level[i];
-      const right = i + 1 < level.length ? level[i + 1] : left;
-      const nodeInput = new Uint8Array(1 + 32 + 32);
-      nodeInput[0] = 0x01;
-      nodeInput.set(left, 1);
-      nodeInput.set(right, 33);
-      next.push(sha256Bytes(nodeInput));
-    }
-    level = next;
+  let prevHash = GENESIS_PREV_HASH_HEX;
+  const entryHashes = [];
+  for (let i = 0; i < receipts.length; i++) {
+    const entryHash = computeChainedEntryHash(i, prevHash, receipts[i]);
+    entryHashes.push(entryHash);
+    prevHash = entryHash;
   }
 
-  return bytesToHex(level[0]);
+  return buildMerkleTree(entryHashes).root;
 }
 
 /**

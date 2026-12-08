@@ -87,8 +87,9 @@ for (const dir of htmlRoots) {
       const attrs = match[1] || '';
       const body = match[2] || '';
       if (/\bsrc\s*=/i.test(attrs)) continue;
-      const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
-      const scriptType = typeMatch ? typeMatch[1].trim().toLowerCase() : '';
+      const typeMatch = attrs.match(/\btype\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+      const rawType = typeMatch ? (typeMatch[1] || typeMatch[2] || typeMatch[3] || '') : '';
+      const scriptType = rawType.trim().toLowerCase();
       if (scriptType && !['text/javascript', 'application/javascript', 'module'].includes(scriptType)) {
         continue;
       }
@@ -108,6 +109,8 @@ const explicitJsFiles = [
   'sdk-web/honour.js',
   'sdk-web/honour.cjs',
   'apps-native/windows/src/main.js',
+  'crates/perimeter-wasm/pkg/perimeter_wasm.mjs',
+  'crates/perimeter-wasm/tests/wasm_smoke.mjs',
 ];
 
 const jsSet = new Set();
@@ -115,7 +118,12 @@ for (const f of explicitJsFiles) {
   const full = path.join(ROOT, f);
   if (fs.existsSync(full)) jsSet.add(full);
 }
-for (const dir of [path.join(ROOT, 'apps'), path.join(ROOT, 'sdk-web')]) {
+for (const dir of [
+  path.join(ROOT, 'apps'),
+  path.join(ROOT, 'sdk-web'),
+  path.join(ROOT, 'crates', 'perimeter-wasm', 'pkg'),
+  path.join(ROOT, 'crates', 'perimeter-wasm', 'tests'),
+]) {
   for (const f of collectFiles(dir, (p) => p.endsWith('.js') || p.endsWith('.mjs') || p.endsWith('.cjs'))) {
     jsSet.add(f);
   }
@@ -133,6 +141,7 @@ const jsonTargets = [
   'apps-native/windows/package.json',
   'apps-native/windows/src-tauri/tauri.conf.json',
   'sdk-web/package.json',
+  'crates/perimeter-wasm/pkg/package.json',
 ];
 
 let jsonChecked = 0;

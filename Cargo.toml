@@ -1,7 +1,13 @@
 [workspace]
 resolver = "2"
-members = ["crates/perimeter-core"]
+members = ["crates/perimeter-core", "crates/perimeter-wasm"]
 exclude = ["apps-native/windows/src-tauri"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

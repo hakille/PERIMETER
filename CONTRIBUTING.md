@@ -39,23 +39,38 @@ fait gagner une couche »).
 
 ## Tester avant de proposer
 
-### 1. Cœur Rust (`crates/perimeter-core`)
+### 1. Workspace Rust (`crates/perimeter-core` + `crates/perimeter-wasm`)
+
+Depuis la racine du dépôt :
 
 ```sh
-cd crates/perimeter-core
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo clippy --features ed25519 --all-targets -- -D warnings
-cargo test
-cargo test --features ed25519
-cargo run -- example
-cargo run -- exchange
-cargo run -- audit
-cargo run -- vectors
-cargo run --features ed25519 -- place-keygen-from-seed 0909090909090909090909090909090909090909090909090909090909090909
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --features ed25519 --all-targets -- -D warnings
+cargo test --workspace
+cargo test --workspace --features ed25519
+cargo run -p perimeter-core -- example
+cargo run -p perimeter-core -- exchange
+cargo run -p perimeter-core -- audit
+cargo run -p perimeter-core -- vectors
+cargo run -p perimeter-core -- mesh-sim
+cargo run -p perimeter-core -- commitment-sim
+cargo run -p perimeter-core -- verify "$(cat .well-known/perimeter)" --now 1798761600
+cargo run -p perimeter-core --features ed25519 -- place-keygen-from-seed 0909090909090909090909090909090909090909090909090909090909090909
 ```
 
-### 2. SDK Web (`sdk-web`)
+### 2. WebAssembly (`crates/perimeter-wasm`)
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build -p perimeter-wasm --target wasm32-unknown-unknown --release --features ed25519
+mkdir -p crates/perimeter-wasm/pkg
+cp target/wasm32-unknown-unknown/release/perimeter_wasm.wasm crates/perimeter-wasm/pkg/perimeter_wasm.wasm
+node --check crates/perimeter-wasm/pkg/perimeter_wasm.mjs
+node crates/perimeter-wasm/tests/wasm_smoke.mjs
+```
+
+### 3. SDK Web (`sdk-web`)
 
 ```sh
 node --check sdk-web/honour.js
@@ -63,7 +78,7 @@ node sdk-web/honour.test.js
 node --test sdk-web/test/sdk.test.mjs
 ```
 
-### 3. Scripts CI locaux (parité, specs, liens, Web)
+### 4. Scripts CI locaux (parité, specs, liens, Web)
 
 Depuis la racine du dépôt :
 
@@ -74,16 +89,17 @@ node .github/scripts/check_web.mjs
 node .github/scripts/check_parity.mjs
 ```
 
-### 4. Démo et site (sans build)
+### 5. Démo, site et Spatial 3D AR Lab (sans build)
 
 ```sh
-cd apps/demo && python3 -m http.server 8000   # http://localhost:8000
-cd apps/site && python3 -m http.server 8001   # http://localhost:8001
+python3 -m http.server 8000 --directory apps/demo   # http://localhost:8000
+python3 -m http.server 8001 --directory apps/site   # http://localhost:8001 et /spatial.html
 ```
 
 La CI GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
-exécute automatiquement les 4 jobs (`rust`, `web-sdk`, `parity`,
-`docs-and-web-checks`) sur chaque `push` et `pull_request`.
+exécute automatiquement les **5 jobs parallèles** (`rust`, `wasm`,
+`web-sdk`, `parity`, `docs-and-web-checks`) sur chaque `push` et
+`pull_request`.
 
 ## Proposer un changement de spec
 
@@ -98,10 +114,12 @@ exécute automatiquement les 4 jobs (`rust`, `web-sdk`, `parity`,
    ([`docs/specs/SPEC.md`](docs/specs/SPEC.md) /
    [`docs/specs/SPEC-V2.md`](docs/specs/SPEC-V2.md) /
    [`docs/specs/SPEC-GATT.md`](docs/specs/SPEC-GATT.md) /
-   [`docs/specs/SPEC-OPENXR.md`](docs/specs/SPEC-OPENXR.md)),
-   le code de référence (`perimeter-core` + `sdk-web`) et les
-   tests ensemble — jamais la spec seule, jamais le code seul.
-   Mettre à jour [`CHANGELOG.md`](CHANGELOG.md).
+   [`docs/specs/SPEC-OPENXR.md`](docs/specs/SPEC-OPENXR.md) /
+   [`docs/specs/SPEC-WASM.md`](docs/specs/SPEC-WASM.md) /
+   [`docs/specs/SPEC-TRANSPARENCY.md`](docs/specs/SPEC-TRANSPARENCY.md)),
+   le code de référence (`perimeter-core` + `perimeter-wasm` +
+   `sdk-web`) et les tests ensemble — jamais la spec seule,
+   jamais le code seul. Mettre à jour [`CHANGELOG.md`](CHANGELOG.md).
 4. Compatibilité : un émetteur PERIMETER-1 doit rester compris
    par les versions ultérieures (les champs inconnus sont ignorés,
    les 4 drapeaux sont toujours respectés).

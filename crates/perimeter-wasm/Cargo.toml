@@ -1,0 +1,20 @@
+[package]
+name = "perimeter-wasm"
+version = "0.7.0"
+edition = "2021"
+description = "PERIMETER-2 — moteur WebAssembly zéro-wasm-bindgen compilé depuis perimeter-core (v0.7.0) avec Ed25519 verify_strict."
+license = "Apache-2.0"
+
+[lib]
+name = "perimeter_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["ed25519"]
+ed25519 = ["perimeter-core/ed25519"]
+
+[dependencies]
+perimeter-core = { path = "../perimeter-core" }
+
+[lints.rust]
+unsafe_code = "allow"

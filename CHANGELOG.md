@@ -1,8 +1,36 @@
 # CHANGELOG — PERIMETER
 
-Historique des versions **v0.1.0 → v0.6.0** (2026-12-07 → 2026-12-08).
+Historique des versions **v0.1.0 → v0.7.0** (2026-12-07 → 2026-12-08).
 Les entrées disent ce qui est réel, ce qui est simulé et ce qui
 reste à tester sur matériel physique — pas de marketing.
+
+## v0.7.0 — 2026-12-08
+
+**Réel (v0.7.0) :**
+
+- **Moteur WebAssembly `crates/perimeter-wasm` (cible `wasm32-unknown-unknown`) :**
+  - ABI mémoire linéaire brute **sans `wasm-bindgen`** : 11 exports (`perimeter_alloc`, `perimeter_dealloc`, `perimeter_wasm_info`, `perimeter_wasm_audit`, `perimeter_wasm_vectors`, `perimeter_wasm_verify_signal`, `perimeter_wasm_verify_receipt`, `perimeter_wasm_encode_ble`, `perimeter_wasm_decode_ble`, `perimeter_wasm_openxr_eval`, `perimeter_wasm_commitment_create`) avec convention `u64` empaquetée `(ptr << 32) | len` UTF-8 JSON.
+  - Exécution déterministe en bac à sable (zéro réseau, zéro système de fichiers, zéro horloge ambiante — `now_unix` fourni par l'appelant) avec Ed25519 réel `verify_strict` derrière `--features ed25519`, wrapper ESM `crates/perimeter-wasm/pkg/perimeter_wasm.mjs` et test de fumée `crates/perimeter-wasm/tests/wasm_smoke.mjs`.
+- **Couche de transparence cryptographique sans PII (`perimeter-core` + `sdk-web` + `perimeter-wasm`) :**
+  - Engagements de présence salés non corrélables (`PERIMETER-COMMIT-V1\0`) + nullifiers d'époque 15 minutes (`PERIMETER-NULLIFIER-V1\0`) permettant la divulgation sélective *post-hoc* sans identifiant ni corrélation inter-visites.
+  - Journal d'audit multi-caméras (`VenueAuditBundle`) combinant `ReceiptChain`, racine et preuves d'inclusion Merkle $O(\log N)$ et signatures Ed25519 du lieu (zéro donnée biométrique, zéro GPS, zéro identifiant permanent).
+  - Nouvelles commandes CLI : `perimeter mesh-sim` et `perimeter commitment-sim`.
+- **Spécifications protocolaires v0.7.0 :**
+  - [`docs/specs/SPEC-WASM.md`](docs/specs/SPEC-WASM.md) (ABI mémoire linéaire, bac à sable, périmètre honnête).
+  - [`docs/specs/SPEC-TRANSPARENCY.md`](docs/specs/SPEC-TRANSPARENCY.md) (`ReceiptChain`, Merkle binaire SHA-256, engagements salés, nullifiers 15 min, `VenueAuditBundle`).
+- **Laboratoire Spatial 3D AR (`apps/site/spatial.html`) :**
+  - Page interactive dans le navigateur visualisant un maillage multi-caméras / passthrough OpenXR relié aux primitives PERIMETER et au module WASM.
+- **CI/CD GitHub Actions corrigée et étendue (5 jobs parallèles) :**
+  - Correctif du job `rust` : `perimeter verify "$(cat .well-known/perimeter)" --now 1798761600` (horodatage statique `issued_at: 1798761600` = 2027-01-01), checks `--workspace` (`fmt`, `clippy`, `test` avec et sans `--features ed25519`) et smoke tests CLI complets (`mesh-sim`, `commitment-sim`).
+  - Ajout du 5e job parallèle `wasm` (compilation `wasm32-unknown-unknown --release --features ed25519`, vérification de l'artefact `.wasm` et exécution de `wasm_smoke.mjs`).
+  - Mise à jour des scripts CI (`check_web.mjs`, `check_links.py`, `check_parity.mjs` avec parité vecteurs Merkle / engagement de présence).
+
+**Simulé / non testé sur matériel physique :**
+
+- Laboratoire Spatial 3D AR (`apps/site/spatial.html`) : simulateur visuel navigateur (aucun casque AR/XR ni lunettes connectées physiques).
+- WebAssembly (`perimeter-wasm`) : exécute la vraie cryptographie Rust/Ed25519 en navigateur/Node/Edge, mais n'accorde **aucun accès BLE périphérique** (annonce ou serveur GATT).
+- Simulations CLI (`exchange`, `gatt-sim`, `openxr-sim`, `chain-sim`, `mesh-sim`, `commitment-sim`) : exécution locale en mémoire, sans radio ni caméras physiques.
+- Diffusion BLE et lecture GATT sur appareils réels (iOS, Android, macOS, Windows), pont UniFFI compilé, premier lieu pilote à Paris, vidéo 60 secondes réelle et audit de sécurité externe indépendant : toujours à réaliser.
 
 ## v0.6.0 — 2026-12-08
 

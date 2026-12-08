@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "now": 1798761600,
   "sha256": [
     {
@@ -103,5 +103,56 @@
       { "scope": "\ue000", "until": 100 }
     ],
     "expectedAllowCanonical": "\ue000:100,\ud83d\ude00:100"
+  },
+  "merkleChain": {
+    "signalSubject": "ephemeral-golden-01",
+    "signalHash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+    "receipts": [
+      {
+        "version": "PERIMETER-2",
+        "cameras_seen": 2,
+        "honoured": 2,
+        "stored": 0,
+        "timestamp": 1798761600,
+        "place_id": "cafe-zone-1",
+        "signal_hash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+        "camera_signature": null
+      },
+      {
+        "version": "PERIMETER-2",
+        "cameras_seen": 2,
+        "honoured": 2,
+        "stored": 0,
+        "timestamp": 1798761660,
+        "place_id": "cafe-zone-2",
+        "signal_hash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+        "camera_signature": null
+      },
+      {
+        "version": "PERIMETER-2",
+        "cameras_seen": 2,
+        "honoured": 2,
+        "stored": 0,
+        "timestamp": 1798761720,
+        "place_id": "cafe-zone-3",
+        "signal_hash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+        "camera_signature": null
+      }
+    ],
+    "entryHashes": [
+      "f18128595c0840c2a28b5d7c3e302bb97e945e2b7e0aa87a0d46b9381162022f",
+      "4084e245e9dca501c4b36034cc8436b0f157a30135d37dd690ff235f4bb9ace2",
+      "d26cbf03e1f90e873a10dabf2ea5d7b17a8b4eda0747c7ac446815d9611dde7f"
+    ],
+    "merkleRootHex": "7f13eba573cb7780cb17d8b0bacec581a96821a4207dcf0b15a03232ad67f16f"
+  },
+  "commitment": {
+    "saltHex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signalHash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+    "placeId": "cafe-lexemple",
+    "timestamp": 1798761600,
+    "epoch15m": 1998624,
+    "commitmentHex": "2ef35938ba5dbedac7d1f93733cf13d89c1bbd88f72a6d23fd129461e225223f",
+    "nullifierHex": "00cdbe31fdd27b9effbe5afc7a70bfcdc8b0e4f22f8248ad34021e808627d85c"
   }
 }

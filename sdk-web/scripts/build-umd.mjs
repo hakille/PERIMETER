@@ -25,11 +25,15 @@ const MODULES_IN_ORDER = [
   'crypto.js',
   'signal.js',
   'ble.js',
+  'merkle.js',
+  'commitment.js',
   'policy.js',
+  'spatial.js',
   'receipt.js',
   'gatt.js',
   'redaction.js',
   'bluetooth.js',
+  'wasm-bridge.js',
 ];
 
 function stripEsmModuleSyntax(source) {
@@ -72,7 +76,7 @@ const sections = MODULES_IN_ORDER.map((filename) => {
     .join('\n')}`;
 });
 
-const bundle = `// honour.js — PERIMETER Web SDK (v0.6.0)
+const bundle = `// honour.js — PERIMETER Web SDK (v0.7.0)
 //
 // GENERATED FROM sdk-web/src/*.js via \`node sdk-web/scripts/build-umd.mjs\`.
 // Do NOT hand-edit — edit files in sdk-web/src/ and re-run build-umd.mjs.
@@ -83,7 +87,8 @@ const bundle = `// honour.js — PERIMETER Web SDK (v0.6.0)
 //   - ESM: import from '@perimeter-protocol/sdk-web' (sdk-web/src/index.js)
 //
 // 100% parity with Rust \`crates/perimeter-core\`, \`docs/specs/SPEC.md\`,
-// \`docs/specs/SPEC-V2.md\`, \`docs/specs/SPEC-GATT.md\`, and \`docs/guides/VERIFY.md\`.
+// \`docs/specs/SPEC-V2.md\`, \`docs/specs/SPEC-GATT.md\`, \`docs/specs/SPEC-OPENXR.md\`,
+// and \`docs/guides/VERIFY.md\`.
 // Zero face detection, zero biometrics, zero network calls.
 // License: Apache-2.0.
 

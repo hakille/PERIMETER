@@ -15,11 +15,8 @@ concurrency:
 
 jobs:
   rust:
-    name: Rust (perimeter-core)
+    name: Rust Workspace (perimeter-core + perimeter-wasm)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: crates/perimeter-core
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,32 +28,72 @@ jobs:
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates/perimeter-core
 
       - name: Check formatting
-        run: cargo fmt --check
+        run: cargo fmt --all -- --check
 
-      - name: Clippy (default features)
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Clippy (workspace, default features)
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Clippy (ed25519 feature)
-        run: cargo clippy --features ed25519 --all-targets -- -D warnings
+      - name: Clippy (workspace, ed25519 feature)
+        run: cargo clippy --workspace --features ed25519 --all-targets -- -D warnings
 
-      - name: Test (default features)
-        run: cargo test
+      - name: Test (workspace, default features)
+        run: cargo test --workspace
 
-      - name: Test (ed25519 feature)
-        run: cargo test --features ed25519
+      - name: Test (workspace, ed25519 feature)
+        run: cargo test --workspace --features ed25519
 
       - name: CLI smoke tests
         run: |
-          cargo run -- example
-          cargo run -- exchange
-          cargo run --features ed25519 -- exchange
-          cargo run -- audit
-          cargo run -- vectors
-          cargo run -- verify "$(cat ../../.well-known/perimeter)"
+          cargo run -p perimeter-core -- example
+          cargo run -p perimeter-core -- exchange
+          cargo run -p perimeter-core --features ed25519 -- exchange
+          cargo run -p perimeter-core -- audit
+          cargo run -p perimeter-core -- vectors
+          cargo run -p perimeter-core -- gatt-sim
+          cargo run -p perimeter-core -- openxr-sim
+          cargo run -p perimeter-core -- chain-sim
+          cargo run -p perimeter-core -- mesh-sim
+          cargo run -p perimeter-core -- commitment-sim
+          cargo run -p perimeter-core -- verify "$(cat .well-known/perimeter)" --now 1798761600
+
+  wasm:
+    name: Rust WebAssembly (perimeter-wasm)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (wasm32-unknown-unknown)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build perimeter-wasm (release + ed25519)
+        run: cargo build -p perimeter-wasm --target wasm32-unknown-unknown --release --features ed25519
+
+      - name: Stage and verify WASM artifact
+        run: |
+          mkdir -p crates/perimeter-wasm/pkg
+          cp target/wasm32-unknown-unknown/release/perimeter_wasm.wasm crates/perimeter-wasm/pkg/perimeter_wasm.wasm
+          test -s crates/perimeter-wasm/pkg/perimeter_wasm.wasm
+          ls -lh crates/perimeter-wasm/pkg/perimeter_wasm.wasm
+
+      - name: Run WASM smoke tests
+        run: |
+          if [ -f crates/perimeter-wasm/pkg/perimeter_wasm.mjs ]; then
+            node --check crates/perimeter-wasm/pkg/perimeter_wasm.mjs
+          fi
+          node crates/perimeter-wasm/tests/wasm_smoke.mjs
 
   web-sdk:
     name: Web SDK (sdk-web)
@@ -91,8 +128,6 @@ jobs:
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates/perimeter-core
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4

@@ -1,5 +1,5 @@
 /**
- * @perimeter-protocol/sdk-web (v0.6.0)
+ * @perimeter-protocol/sdk-web (v0.7.0)
  * Zero-dependency Browser + Edge + Node SDK with 100% Rust `perimeter-core` parity.
  */
 
@@ -7,6 +7,7 @@ export {
   SDK_VERSION,
   VERSION,
   VERSION_V2,
+  COMMITMENT_VERSION,
   PERIMETER_BLE_SERVICE_UUID,
   PERIMETER_GATT_SIGNAL_CHAR_UUID,
   PERIMETER_GATT_RECEIPT_CHAR_UUID,
@@ -70,7 +71,29 @@ export {
   isBleExpired,
 } from './ble.js';
 
+export {
+  GENESIS_PREV_HASH_HEX,
+  merkleLeafHash,
+  merkleNodeHash,
+  computeChainedEntryHash,
+  buildMerkleTree,
+  getMerkleProof,
+  verifyMerkleProof,
+} from './merkle.js';
+
+export {
+  randomSaltHex,
+  createPresenceCommitment,
+  verifyPresenceCommitment,
+} from './commitment.js';
+
 export { decide, mergeSignals } from './policy.js';
+
+export {
+  distance3D,
+  boundingBoxContains,
+  evaluateOpenXrFrame,
+} from './spatial.js';
 
 export {
   parseReceipt,
@@ -99,3 +122,5 @@ export {
 export { createRedactionPipeline } from './redaction.js';
 
 export { getWebBluetoothCapabilities, createBleScanner } from './bluetooth.js';
+
+export { loadPerimeterWasm } from './wasm-bridge.js';

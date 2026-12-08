@@ -65,7 +65,7 @@ await check('ESM, CJS (honour.cjs), and Browser UMD (honour.js) export identical
   const umdKeys = Object.keys(Perimeter).sort();
   assert.deepEqual(umdKeys, esmKeys);
   assert.deepEqual(cjsKeys, esmKeys);
-  assert.equal(Perimeter.SDK_VERSION, '0.6.0');
+  assert.equal(Perimeter.SDK_VERSION, '0.7.0');
   assert.equal(Perimeter.VERSION, 'PERIMETER-1');
   assert.equal(Perimeter.VERSION_V2, 'PERIMETER-2');
 });

@@ -1,0 +1,3007 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070a10">
+<title>PERIMETER — Lab 3D Spatial AR &amp; OpenXR (v0.7)</title>
+<meta name="description" content="Laboratoire interactif 3D Spatial AR / OpenXR PERIMETER : pièce simulée, frustum optique mobile, exception sélective allow: doctor, arbre de Merkle SHA-256 en direct et flux GATT 20 B.">
+<style>
+  :root {
+    --bg: #070a10;
+    --surface: #0d121c;
+    --surface-2: #131a28;
+    --surface-3: #182234;
+    --border: rgba(226, 232, 240, 0.10);
+    --border-strong: rgba(226, 232, 240, 0.18);
+    --ink: #eef2f8;
+    --muted: #94a3b8;
+    --emerald: #10b981;
+    --emerald-hi: #34d399;
+    --emerald-bg: rgba(16, 185, 129, 0.11);
+    --emerald-bd: rgba(16, 185, 129, 0.36);
+    --crimson: #ef4444;
+    --crimson-hi: #f87171;
+    --crimson-bg: rgba(239, 68, 68, 0.11);
+    --crimson-bd: rgba(239, 68, 68, 0.36);
+    --amber: #f59e0b;
+    --amber-hi: #fbbf24;
+    --amber-bg: rgba(245, 158, 11, 0.10);
+    --amber-bd: rgba(245, 158, 11, 0.32);
+    --cyan: #38bdf8;
+    --cyan-bg: rgba(56, 189, 248, 0.10);
+    --cyan-bd: rgba(56, 189, 248, 0.34);
+    --mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --radius: 14px;
+    --radius-sm: 10px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; color-scheme: dark; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  a { color: var(--emerald-hi); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--emerald-hi); outline-offset: 2px; }
+
+  /* Sticky Topbar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(7, 10, 16, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1340px;
+    margin: 0 auto;
+    padding: 0 20px;
+    min-height: 62px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-size: 15px;
+    text-decoration: none;
+  }
+  .brand:hover { text-decoration: none; }
+  .brand-ver {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-weight: 500;
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .nav-links a {
+    color: var(--muted);
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 10px 11px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 8px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .nav-links a:hover,
+  .nav-links a[aria-current="page"] {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.05);
+    text-decoration: none;
+  }
+  .lang-switch {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .lang-switch button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 38px;
+    min-width: 40px;
+    padding: 0 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .lang-switch button[aria-pressed="true"] {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
+
+  /* Page Wrapper */
+  .wrap {
+    max-width: 1340px;
+    margin: 0 auto;
+    padding: 24px 20px 52px;
+  }
+
+  /* Header */
+  .lab-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: clamp(26px, 3.6vw, 40px);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .lab-sub {
+    margin: 0;
+    color: var(--muted);
+    font-size: 15px;
+    max-width: 72ch;
+  }
+  .engine-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--cyan);
+  }
+  .engine-status.wasm {
+    background: var(--emerald-bg);
+    border-color: var(--emerald-bd);
+    color: var(--emerald-hi);
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    flex: none;
+  }
+
+  .honesty-bar {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-bd);
+    color: var(--amber-hi);
+    font-size: 12.5px;
+    margin-bottom: 18px;
+  }
+
+  /* Buttons & Segmented Controls */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 13px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    text-decoration: none;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: var(--surface-3); text-decoration: none; }
+  .btn-sm { min-height: 36px; padding: 0 11px; font-size: 12px; }
+  .btn-primary {
+    background: var(--emerald);
+    border-color: var(--emerald);
+    color: #04130c;
+  }
+  .btn-primary:hover { background: var(--emerald-hi); border-color: var(--emerald-hi); }
+  .btn-danger {
+    background: var(--crimson-bg);
+    border-color: var(--crimson-bd);
+    color: var(--crimson-hi);
+  }
+  .btn-danger:hover { background: rgba(239, 68, 68, 0.20); }
+  .btn-cyan {
+    background: var(--cyan-bg);
+    border-color: var(--cyan-bd);
+    color: var(--cyan);
+  }
+  .btn[aria-pressed="true"] {
+    background: var(--emerald-bg);
+    border-color: var(--emerald-bd);
+    color: var(--emerald-hi);
+  }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  .seg-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .seg-group button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 36px;
+    padding: 0 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s, color 0.15s;
+  }
+  .seg-group button:hover { color: var(--ink); }
+  .seg-group button[aria-pressed="true"] {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
+  .seg-group button.medical-active[aria-pressed="true"] {
+    background: var(--cyan-bg);
+    color: var(--cyan);
+  }
+
+  /* Panels & Grids */
+  .main-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.22fr) minmax(340px, 0.88fr);
+    gap: 18px;
+    align-items: start;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 1080px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+  .lower-grid {
+    display: grid;
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .lower-grid { grid-template-columns: 1fr; }
+  }
+
+  .stack { display: grid; gap: 18px; }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .mono-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 3D Room Canvas & Toolbar */
+  .sensor-profile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .profile-desc {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin: 0 0 12px;
+    padding: 8px 11px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .profile-desc strong { color: var(--ink); }
+  .profile-scope-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--surface-3);
+    color: var(--muted);
+  }
+  .profile-scope-tag.doctor {
+    background: var(--cyan-bg);
+    border: 1px solid var(--cyan-bd);
+    color: var(--cyan);
+  }
+
+  .canvas-shell {
+    position: relative;
+    background: #05080e;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  canvas#roomCanvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10.4;
+    cursor: grab;
+    touch-action: none;
+  }
+  canvas#roomCanvas:active { cursor: grabbing; }
+
+  .stage-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .kbd {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+
+  /* Subject Roster & Inspector */
+  .roster-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 14px 0 12px;
+  }
+  @media (max-width: 620px) {
+    .roster-bar { grid-template-columns: repeat(2, 1fr); }
+  }
+  .roster-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    min-height: 46px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .roster-btn:hover { border-color: var(--border-strong); }
+  .roster-btn[aria-pressed="true"] {
+    border-color: var(--emerald-bd);
+    background: var(--surface-3);
+  }
+  .roster-name { font-size: 13px; font-weight: 600; display: block; line-height: 1.2; }
+  .roster-meta { font-family: var(--mono); font-size: 10.5px; color: var(--muted); display: block; margin-top: 2px; }
+  .state-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--crimson);
+  }
+  .state-dot.prot { background: var(--emerald-hi); }
+  .state-dot.doc { background: var(--cyan); }
+
+  .subject-controls {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 14px;
+  }
+  .subject-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .subject-top h3 {
+    margin: 0;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .flag-switches {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 720px) {
+    .flag-switches { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 440px) {
+    .flag-switches { grid-template-columns: 1fr; }
+  }
+  .sw-tile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+  }
+  .sw-tile.master { border-color: var(--emerald-bd); }
+  .sw-tile.doctor { border-color: var(--cyan-bd); }
+  .sw-lbl strong { display: block; font-size: 12.5px; color: var(--ink); line-height: 1.2; }
+  .sw-lbl code { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+
+  .switch {
+    position: relative;
+    width: 44px;
+    height: 26px;
+    flex: none;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: #070b12;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.16s, border-color 0.16s;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.16s, background 0.16s;
+  }
+  .switch[aria-checked="true"] {
+    background: var(--emerald);
+    border-color: var(--emerald);
+  }
+  .switch[aria-checked="true"]::after {
+    transform: translateX(18px);
+    background: #04130c;
+  }
+  .switch.cyan-sw[aria-checked="true"] {
+    background: var(--cyan);
+    border-color: var(--cyan);
+  }
+  .switch-wrap {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .decision-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: #060910;
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .decision-strip.prot { border-color: var(--emerald-bd); color: var(--emerald-hi); }
+  .decision-strip.doc { border-color: var(--cyan-bd); color: var(--cyan); }
+  .decision-strip.exp { border-color: var(--crimson-bd); color: var(--crimson-hi); }
+
+  /* First-Person Passthrough Mini-Visor */
+  canvas#visorCanvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  .openxr-hud-strip {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--emerald-bd);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--emerald-hi);
+  }
+  .openxr-hud-strip.warn {
+    border-color: var(--amber-bd);
+    color: var(--amber-hi);
+  }
+  .openxr-hud-strip.clear {
+    border-color: var(--border);
+    color: var(--muted);
+  }
+
+  /* Interactive Merkle Transparency Tree */
+  .merkle-svg-box {
+    background: #05080f;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 8px;
+    overflow-x: auto;
+    margin: 10px 0;
+  }
+  .merkle-svg-box svg {
+    display: block;
+    width: 100%;
+    min-width: 400px;
+    height: auto;
+  }
+  .merkle-node-btn { cursor: pointer; }
+  .merkle-root-box {
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: #060910;
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    word-break: break-all;
+    margin-bottom: 10px;
+  }
+  .merkle-root-box.ok { border-color: var(--emerald-bd); }
+  .merkle-root-box.tampered { border-color: var(--crimson-bd); background: var(--crimson-bg); }
+  .merkle-node-detail {
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    word-break: break-all;
+    line-height: 1.5;
+  }
+  .merkle-node-detail strong { color: var(--ink); }
+
+  /* GATT 7-Step Handshake & ATT MTU 20B */
+  .gatt-steps {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .gatt-step {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+  }
+  .gatt-step.done { border-color: var(--emerald-bd); }
+  .gatt-step.active { border-color: var(--cyan-bd); background: var(--cyan-bg); }
+  .gatt-step-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--cyan);
+    text-align: center;
+  }
+  .gatt-step.done .gatt-step-num { color: var(--emerald-hi); }
+  .gatt-step-ms {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .att-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .att-stream {
+    background: #05080f;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.5;
+    max-height: 170px;
+    overflow-y: auto;
+    color: var(--cyan);
+  }
+  .att-row {
+    display: flex;
+    gap: 8px;
+    padding: 2px 0;
+    border-bottom: 1px solid rgba(226, 232, 240, 0.04);
+  }
+  .att-row:last-child { border-bottom: 0; }
+  .att-idx { color: var(--muted); flex: none; min-width: 58px; }
+  .att-bytes { word-break: break-all; }
+
+  /* Unlinkable Presence Commitment */
+  .commit-grid {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .commit-field {
+    background: #05080f;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    word-break: break-all;
+  }
+  .commit-field span {
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .commit-field strong { color: var(--emerald-hi); font-weight: 600; }
+  .commit-field.cyan strong { color: var(--cyan); }
+  .commit-note {
+    margin: 10px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  footer {
+    max-width: 1340px;
+    margin: 0 auto;
+    padding: 20px 20px 44px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="topbar" id="mainNav" aria-label="Navigation principale">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#0d121c" stroke="rgba(226,232,240,0.16)"/>
+        <circle cx="16" cy="16" r="10.5" stroke="#10b981" stroke-width="1.6"/>
+        <path d="M16 8.5l5.5 2.2v4.8c0 3.7-2.4 6.6-5.5 7.9-3.1-1.3-5.5-4.2-5.5-7.9v-4.8L16 8.5z" stroke="#34d399" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M13 19l6-6" stroke="#eef2f8" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span>PERIMETER</span>
+      <span class="brand-ver">v0.7</span>
+    </a>
+
+    <div class="nav-links">
+      <a href="index.html" data-i18n="navHome">Accueil</a>
+      <a href="spatial.html" aria-current="page" data-i18n="navSpatial">Lab 3D Spatial</a>
+      <a href="../demo/index.html" data-i18n="navDemo">Démo PWA</a>
+      <a href="place.html" data-i18n="navPlace">Studio Lieu</a>
+      <a href="pilot.html" data-i18n="navPilot">Kit Pilote</a>
+      <a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC-OPENXR.md" target="_blank" rel="noopener">SPEC-OPENXR.md</a>
+      <a href="https://github.com/hakille/PERIMETER/blob/main/docs/README.md" target="_blank" rel="noopener" data-i18n="navDocs">Docs</a>
+    </div>
+
+    <div class="lang-switch" id="langGroup" role="group" aria-label="Langue / Language">
+      <button id="langFr" type="button" aria-pressed="true">FR</button>
+      <button id="langEn" type="button" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div class="lab-header">
+    <div>
+      <h1 data-i18n="h1">Lab 3D Spatial AR &amp; OpenXR</h1>
+      <p class="lab-sub" data-i18n="sub">Explorez un café spatial 3D en temps réel : déplacez le capteur et son frustum optique, basculez entre 4 profils (dont un dispositif médical <code style="font-family:var(--mono);color:var(--cyan)">scope: doctor</code>) et vérifiez les reçus dans un arbre de Merkle SHA-256 en direct.</p>
+    </div>
+    <div class="engine-status" id="engineStatus" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="engineLabel">PURE-JS ENGINE (sdk-web/honour.js)</span>
+    </div>
+  </div>
+
+  <div class="honesty-bar">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="flex:none;margin-top:2px" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    <span data-i18n="honesty"><strong>Transparence technique :</strong> la pièce 3D, les ondes BLE et le viseur OpenXR sont simulés localement dans votre navigateur (zéro caméra réelle, zéro serveur). Les décisions <code style="font-family:var(--mono)">Perimeter.decide()</code>, les reçus SHA-256, l'arbre de Merkle (<code style="font-family:var(--mono)">PERIMETER-MERKLE-LEAF\0</code> / <code style="font-family:var(--mono)">NODE\0</code>), la fragmentation GATT ATT 20 B et les engagements de présence sont réellement calculés localement.</span>
+  </div>
+
+  <!-- Primary 2-Column Workspace -->
+  <div class="main-grid">
+    <!-- Left Column: Interactive 3D Spatial Room + Person Controls -->
+    <section class="panel" id="stageSection" aria-label="Scène spatiale 3D interactive">
+      <div class="panel-head">
+        <h2 class="panel-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.7" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span data-i18n="roomTitle">Café L'Exemple — Scène 3D Spatiale (10 m × 8 m)</span>
+        </h2>
+        <div class="btn-row">
+          <button class="btn btn-sm" id="btnAutoOrbit" type="button" aria-pressed="true" data-i18n="btnOrbit">Orbite auto</button>
+          <button class="btn btn-sm" id="btnResetRig" type="button" data-i18n="btnReset">Réinitialiser</button>
+        </div>
+      </div>
+
+      <!-- 4 Switchable Sensor Profiles -->
+      <div class="sensor-profile-bar">
+        <div class="seg-group" id="profileGroup" role="group" aria-label="Profils de capteur spatial">
+          <button type="button" data-profile="ar-glasses" aria-pressed="true" data-i18n="profAr">Lunettes AR (OpenXR)</button>
+          <button type="button" data-profile="venue-cctv" aria-pressed="false" data-i18n="profCctv">Caméra Lieu (CCTV)</button>
+          <button type="button" data-profile="delivery-robot" aria-pressed="false" data-i18n="profRobot">Robot Livreur (LiDAR)</button>
+          <button type="button" class="medical-active" data-profile="medical-device" aria-pressed="false" data-i18n="profMed">Dispositif Médical (doctor)</button>
+        </div>
+      </div>
+
+      <div class="profile-desc" aria-live="polite">
+        <span id="profileDescText"></span>
+        <span class="profile-scope-tag" id="profileScopeTag">scope: none</span>
+      </div>
+
+      <div class="canvas-shell">
+        <canvas id="roomCanvas" width="800" height="520" tabindex="0" role="img" aria-label="Salle de café 3D interactive avec 4 personnes (Léa, Maya, Sam, Dr. Chen) et un capteur mobile projetant un frustum optique et un anneau BLE de 10 mètres."></canvas>
+      </div>
+
+      <div class="stage-footer">
+        <span data-i18n="stageHint">Glisser : viser / orienter le capteur · <span class="kbd">WASD</span> / <span class="kbd">Flèches</span> : déplacer · Cliquer une personne : inspecter</span>
+        <span class="mono-pill" id="rigCoords">POS (0.0, 2.8) · YAW -90°</span>
+      </div>
+
+      <!-- Quick Roster Bar -->
+      <div class="roster-bar" id="rosterGroup" role="group" aria-label="Personnes dans la salle">
+        <button type="button" class="roster-btn" data-person="lea" aria-pressed="true">
+          <div><span class="roster-name">Léa</span><span class="roster-meta" id="rm-lea">BLE ON</span></div>
+          <span class="state-dot prot" id="rd-lea" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="roster-btn" data-person="maya" aria-pressed="false">
+          <div><span class="roster-name">Maya</span><span class="roster-meta" id="rm-maya">allow: doctor</span></div>
+          <span class="state-dot prot" id="rd-maya" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="roster-btn" data-person="sam" aria-pressed="false">
+          <div><span class="roster-name">Sam</span><span class="roster-meta" id="rm-sam">BLE OFF</span></div>
+          <span class="state-dot" id="rd-sam" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="roster-btn" data-person="chen" aria-pressed="false">
+          <div><span class="roster-name">Dr. Chen</span><span class="roster-meta" id="rm-chen">BLE ON</span></div>
+          <span class="state-dot prot" id="rd-chen" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <!-- Selected Subject PERIMETER Controls -->
+      <div class="subject-controls" aria-live="polite">
+        <div class="subject-top">
+          <div>
+            <h3 id="selSubjectTitle">Sujet sélectionné · Léa</h3>
+            <span style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">
+              ephemeral_id: <strong style="color:var(--cyan)" id="selEphemHex">0x7F3A19C4</strong>
+            </span>
+          </div>
+          <button class="btn btn-sm" id="btnRotateSubject" type="button" data-i18n="btnRotate">Tourner ID</button>
+        </div>
+
+        <div class="flag-switches">
+          <div class="sw-tile master">
+            <div class="sw-lbl" id="lbl-sw-active">
+              <strong data-i18n="swShield">Bouclier PERIMETER</strong>
+              <code>BLE 10B TX</code>
+            </div>
+            <div class="switch-wrap">
+              <button class="switch" id="sw-active" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-sw-active"></button>
+            </div>
+          </div>
+
+          <div class="sw-tile">
+            <div class="sw-lbl" id="lbl-sw-face">
+              <strong data-i18n="swFace">Flouter visage</strong>
+              <code>no-face · bit 0</code>
+            </div>
+            <div class="switch-wrap">
+              <button class="switch" data-pflag="no-face" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-sw-face"></button>
+            </div>
+          </div>
+
+          <div class="sw-tile">
+            <div class="sw-lbl" id="lbl-sw-voice">
+              <strong data-i18n="swVoice">Couper voix</strong>
+              <code>no-voice · bit 1</code>
+            </div>
+            <div class="switch-wrap">
+              <button class="switch" data-pflag="no-voice" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-sw-voice"></button>
+            </div>
+          </div>
+
+          <div class="sw-tile">
+            <div class="sw-lbl" id="lbl-sw-id">
+              <strong data-i18n="swId">Zéro ID</strong>
+              <code>no-identify · bit 2</code>
+            </div>
+            <div class="switch-wrap">
+              <button class="switch" data-pflag="no-identify" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-sw-id"></button>
+            </div>
+          </div>
+
+          <div class="sw-tile">
+            <div class="sw-lbl" id="lbl-sw-ret">
+              <strong data-i18n="swRet">Zéro rétention</strong>
+              <code>no-retain · bit 3</code>
+            </div>
+            <div class="switch-wrap">
+              <button class="switch" data-pflag="no-retain" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-sw-ret"></button>
+            </div>
+          </div>
+
+          <div class="sw-tile doctor">
+            <div class="sw-lbl" id="lbl-sw-doctor">
+              <strong data-i18n="swDoctor">Exception médecin</strong>
+              <code>allow: doctor</code>
+            </div>
+            <div class="switch-wrap">
+              <button class="switch cyan-sw" id="sw-doctor" type="button" role="switch" aria-checked="false" aria-labelledby="lbl-sw-doctor"></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-strip prot" id="subjectDecision">
+          <span id="subjectDecisionText">Perimeter.decide() → blur: true</span>
+          <span id="subjectInFovTag">IN FOV</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: First-Person OpenXR Visor + Live Merkle Tree -->
+    <div class="stack">
+      <!-- First-Person AR Passthrough Mini-Visor -->
+      <section class="panel" id="visorSection" aria-label="Viseur passthrough OpenXR première personne">
+        <div class="panel-head">
+          <h2 class="panel-title">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.7" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="3"/><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="12" r="2.2"/></svg>
+            <span data-i18n="visorTitle">Viseur Passthrough OpenXR (1re pers.)</span>
+          </h2>
+          <div class="seg-group" id="shaderGroup" role="group" aria-label="Mode de masquage optique">
+            <button type="button" data-shader="blur" aria-pressed="true" data-i18n="shBlur">Flou</button>
+            <button type="button" data-shader="mosaic" aria-pressed="false" data-i18n="shMosaic">Mosaïque</button>
+            <button type="button" data-shader="silhouette" aria-pressed="false" data-i18n="shSil">Silhouette</button>
+          </div>
+        </div>
+
+        <div class="canvas-shell">
+          <canvas id="visorCanvas" width="640" height="360" role="img" aria-label="Vue première personne simulée du capteur montrant les personnes dans son champ de vision avec masquage optique local PERIMETER."></canvas>
+        </div>
+
+        <div class="openxr-hud-strip" id="openxrHudStrip" aria-live="polite">
+          <span id="openxrHudText">2 personne(s) protégée(s) — floutées, rien stocké</span>
+          <span id="openxrMeshTag">MESH 0 B · RAM</span>
+        </div>
+      </section>
+
+      <!-- Live Multi-Sensor Merkle Transparency Tree -->
+      <section class="panel" id="merkleSection" aria-label="Arbre de transparence Merkle SHA-256">
+        <div class="panel-head">
+          <h2 class="panel-title">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M12 7.5V12M12 12L6 16.5M12 12L18 16.5"/></svg>
+            <span data-i18n="merkleTitle">Arbre de Merkle Multi-Capteurs (SHA-256)</span>
+          </h2>
+          <span class="mono-pill" id="merkleCountTag">4 leaves</span>
+        </div>
+
+        <div class="btn-row" style="margin-bottom:10px">
+          <button class="btn btn-sm btn-primary" id="btnAppendReceipt" type="button" data-i18n="btnAppend">+ Ajouter reçu actif</button>
+          <button class="btn btn-sm btn-danger" id="btnTamperLeaf0" type="button" data-i18n="btnTamper">Falsifier Feuille #0</button>
+          <button class="btn btn-sm" id="btnResetMerkle" type="button" data-i18n="btnResetMerkle">Réinitialiser &amp; Vérifier</button>
+        </div>
+
+        <div class="merkle-svg-box" id="merkleSvgMount" aria-live="polite"></div>
+
+        <div class="merkle-root-box ok" id="merkleRootBox" aria-live="polite">
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+            <strong id="merkleStatusBadge" style="color:var(--emerald-hi)">MERKLE CHAIN VERIFIED</strong>
+            <span style="color:var(--muted)">PERIMETER-MERKLE-LEAF\0 · NODE\0</span>
+          </div>
+          <div style="color:var(--muted)">ROOT: <span id="merkleRootHex" style="color:var(--ink)">—</span></div>
+          <div id="merkleCompareRow" hidden style="color:var(--crimson-hi);margin-top:4px"></div>
+        </div>
+
+        <div class="merkle-node-detail" id="merkleNodeDetail" aria-live="polite"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Lower Telemetry Row: GATT 7-Step Handshake & Unlinkable Presence Commitment -->
+  <div class="lower-grid">
+    <!-- GATT 7-Step Handshake & ATT MTU 20B Packet Stream -->
+    <section class="panel" id="gattSection" aria-label="Séquence GATT en 7 étapes et flux de paquets ATT MTU 20 octets">
+      <div class="panel-head">
+        <h2 class="panel-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.7" aria-hidden="true"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/></svg>
+          <span data-i18n="gattTitle">Handshake GATT (7 étapes) &amp; Flux ATT MTU 20 B</span>
+        </h2>
+        <div class="btn-row">
+          <span class="mono-pill" id="gattTotalTime">412 ms / 5000 ms</span>
+          <button class="btn btn-sm btn-cyan" id="btnReplayGatt" type="button" data-i18n="btnReplay">Rejouer handshake</button>
+        </div>
+      </div>
+
+      <div class="gatt-steps" id="gattStepsList" aria-live="polite"></div>
+
+      <div class="att-meta">
+        <span data-i18n="attLbl">Fragmentation réelle Perimeter.chunkAttPayload(payload, 23) → 20 B/paquet</span>
+        <strong style="color:var(--cyan)" id="attSummary">0 B · 0 paquets</strong>
+      </div>
+      <div class="att-stream" id="attStream" aria-live="polite"></div>
+    </section>
+
+    <!-- Live Unlinkable Presence Commitment Generator -->
+    <section class="panel" id="commitSection" aria-label="Générateur d'engagement de présence non corrélable">
+      <div class="panel-head">
+        <h2 class="panel-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.7" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span data-i18n="commitTitle">Engagement de Présence Non Corrélable (SHA-256)</span>
+        </h2>
+        <span class="mono-pill" id="commitEpochTag">EPOCH 0</span>
+      </div>
+
+      <p style="margin:0 0 12px;font-size:13px;color:var(--muted)" data-i18n="commitLead">Prouve qu'un sujet protégé a été honoré dans ce lieu sur une fenêtre de 15 minutes sans jamais révéler son nom, son visage, son adresse MAC ni corréler deux visites.</p>
+
+      <div class="btn-row">
+        <button class="btn btn-sm btn-primary" id="btnGenCommit" type="button" data-i18n="btnGenCommit">Générer un engagement</button>
+        <button class="btn btn-sm" id="btnNextEpoch" type="button" data-i18n="btnNextEpoch">Époque suivante (+15 min)</button>
+      </div>
+
+      <div class="commit-grid" aria-live="polite">
+        <div class="commit-field">
+          <span data-i18n="cSubjLbl">SUJET ÉPHÉMÈRE &amp; LIEU (ZÉRO PII)</span>
+          <strong id="cSubjVal" style="color:var(--ink)">—</strong>
+        </div>
+        <div class="commit-field cyan">
+          <span data-i18n="cSaltLbl">SEL ALÉATOIRE CSPRNG (128 BITS)</span>
+          <strong id="cSaltVal">—</strong>
+        </div>
+        <div class="commit-field">
+          <span data-i18n="cHashLbl">ENGAGEMENT SHA-256 (PERIMETER-PRESENCE-COMMIT\0)</span>
+          <strong id="cHashVal">—</strong>
+        </div>
+        <div class="commit-field cyan">
+          <span data-i18n="cNullLbl">NULLIFIER D'ÉPOQUE 15 MIN (PERIMETER-EPOCH-NULLIFIER\0)</span>
+          <strong id="cNullVal">—</strong>
+        </div>
+      </div>
+
+      <p class="commit-note" data-i18n="commitHonesty">Note d'honnêteté : cet engagement est calculé localement via SHA-256 pur JS. À la fenêtre de 15 min suivante, le nullifier change intégralement — aucune corrélation entre visites n'est possible.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div data-i18n="footLeft">PERIMETER Spatial 3D Lab v0.6 — licence Apache-2.0, zéro serveur, zéro télémétrie. Signal technique ouvert (<a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md" target="_blank" rel="noopener">SPEC.md §8</a>), pas un droit légal.</div>
+  <div style="display:flex;gap:14px;flex-wrap:wrap">
+    <a href="index.html" data-i18n="navHome">Accueil</a>
+    <a href="../demo/index.html" data-i18n="navDemo">Démo PWA</a>
+    <a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC-OPENXR.md" target="_blank" rel="noopener">SPEC-OPENXR.md</a>
+    <a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC-GATT.md" target="_blank" rel="noopener">SPEC-GATT.md</a>
+  </div>
+</footer>
+
+<script src="../../sdk-web/honour.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var I18N = {
+    fr: {
+      pageTitle: 'PERIMETER — Lab 3D Spatial AR & OpenXR (v0.7)',
+      pageDesc: 'Laboratoire interactif 3D Spatial AR / OpenXR PERIMETER : pièce simulée, frustum optique mobile, exception sélective allow: doctor, arbre de Merkle SHA-256 en direct et flux GATT 20 B.',
+      navHome: 'Accueil',
+      navSpatial: 'Lab 3D Spatial',
+      navDemo: 'Démo PWA',
+      navPlace: 'Studio Lieu',
+      navPilot: 'Kit Pilote',
+      navDocs: 'Docs',
+      h1: 'Lab 3D Spatial AR &amp; OpenXR',
+      sub: 'Explorez un café spatial 3D en temps réel : déplacez le capteur et son frustum optique, basculez entre 4 profils (dont un dispositif médical <code style="font-family:var(--mono);color:var(--cyan)">scope: doctor</code>) et vérifiez les reçus dans un arbre de Merkle SHA-256 en direct.',
+      honesty: '<strong>Transparence technique :</strong> la pièce 3D, les ondes BLE et le viseur OpenXR sont simulés localement dans votre navigateur (zéro caméra réelle, zéro serveur). Les décisions <code style="font-family:var(--mono)">Perimeter.decide()</code>, les reçus SHA-256, l\'arbre de Merkle (<code style="font-family:var(--mono)">PERIMETER-MERKLE-LEAF\\0</code> / <code style="font-family:var(--mono)">NODE\\0</code>), la fragmentation GATT ATT 20 B et les engagements de présence sont réellement calculés localement.',
+      roomTitle: 'Café L\'Exemple — Scène 3D Spatiale (10 m × 8 m)',
+      btnOrbit: 'Orbite auto',
+      btnReset: 'Réinitialiser',
+      profAr: 'Lunettes AR (OpenXR)',
+      profCctv: 'Caméra Lieu (CCTV)',
+      profRobot: 'Robot Livreur (LiDAR)',
+      profMed: 'Dispositif Médical (doctor)',
+      stageHint: 'Glisser : viser / orienter le capteur · <span class="kbd">WASD</span> / <span class="kbd">Flèches</span> : déplacer · Cliquer une personne : inspecter',
+      btnRotate: 'Tourner ID',
+      swShield: 'Bouclier PERIMETER',
+      swFace: 'Flouter visage',
+      swVoice: 'Couper voix',
+      swId: 'Zéro ID',
+      swRet: 'Zéro rétention',
+      swDoctor: 'Exception médecin',
+      visorTitle: 'Viseur Passthrough OpenXR (1re pers.)',
+      shBlur: 'Flou',
+      shMosaic: 'Mosaïque',
+      shSil: 'Silhouette',
+      merkleTitle: 'Arbre de Merkle Multi-Capteurs (SHA-256)',
+      btnAppend: '+ Ajouter reçu actif',
+      btnTamper: 'Falsifier Feuille #0',
+      btnResetMerkle: 'Réinitialiser &amp; Vérifier',
+      gattTitle: 'Handshake GATT (7 étapes) &amp; Flux ATT MTU 20 B',
+      btnReplay: 'Rejouer handshake',
+      attLbl: 'Fragmentation réelle Perimeter.chunkAttPayload(payload, 23) → 20 B/paquet',
+      commitTitle: 'Engagement de Présence Non Corrélable (SHA-256)',
+      commitLead: 'Prouve qu\'un sujet protégé a été honoré dans ce lieu sur une fenêtre de 15 minutes sans jamais révéler son nom, son visage, son adresse MAC ni corréler deux visites.',
+      btnGenCommit: 'Générer un engagement',
+      btnNextEpoch: 'Époque suivante (+15 min)',
+      cSubjLbl: 'SUJET ÉPHÉMÈRE & LIEU (ZÉRO PII)',
+      cSaltLbl: 'SEL ALÉATOIRE CSPRNG (128 BITS)',
+      cHashLbl: 'ENGAGEMENT SHA-256 (PERIMETER-PRESENCE-COMMIT\\0)',
+      cNullLbl: 'NULLIFIER D\'ÉPOQUE 15 MIN (PERIMETER-EPOCH-NULLIFIER\\0)',
+      commitHonesty: 'Note d\'honnêteté : cet engagement est calculé localement via SHA-256 pur JS. À la fenêtre de 15 min suivante, le nullifier change intégralement — aucune corrélation entre visites n\'est possible.',
+      footLeft: 'PERIMETER Spatial 3D Lab v0.6 — licence Apache-2.0, zéro serveur, zéro télémétrie. Signal technique ouvert (<a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md" target="_blank" rel="noopener">SPEC.md §8</a>), pas un droit légal.',
+      engineJs: 'MOTEUR JS PUR (sdk-web/honour.js · SHA-256)',
+      engineWasm: 'RUST WASM ENGINE ACTIVE (ed25519)',
+      selPrefix: 'Sujet sélectionné · ',
+      inFov: 'DANS LE FOV',
+      outFov: 'HORS FOV',
+      bleRange: 'BLE 10 m',
+      profiles: {
+        'ar-glasses': {
+          name: 'Lunettes AR (OpenXR)',
+          desc: '<strong>OpenXR Passthrough :</strong> respecte no-face, no-voice, no-identify et no-retain directement dans le compositeur avant l\'affichage.',
+          scopeTag: 'scope: null (général)'
+        },
+        'venue-cctv': {
+          name: 'Caméra Lieu (CCTV)',
+          desc: '<strong>Caméra fixe du lieu :</strong> floute localement sur l\'appareil et émet un reçu PERIMETER-2 lié au lieu <code style="font-family:var(--mono)">cafe-lexemple</code>.',
+          scopeTag: 'scope: null · place_id'
+        },
+        'delivery-robot': {
+          name: 'Robot Livreur (LiDAR/RGB)',
+          desc: '<strong>Robot autonome :</strong> respecte les drapeaux optiques et bloque toute rétention du maillage spatial 3D quand <code style="font-family:var(--mono)">no-retain</code> est actif.',
+          scopeTag: 'scope: null · mesh-guard'
+        },
+        'medical-device': {
+          name: 'Dispositif Médical',
+          desc: '<strong>Exception sélective :</strong> transmet <code style="font-family:var(--mono)">{ scope: "doctor" }</code> à <code style="font-family:var(--mono)">Perimeter.decide()</code>. Seules les personnes autorisant <code style="font-family:var(--mono)">allow: doctor</code> (ex. Maya) apparaissent nettes.',
+          scopeTag: 'scope: "doctor"'
+        }
+      },
+      hudProtected: function (p, d) {
+        if (p === 0 && d === 0) return '0 personne protégée dans le champ — passthrough libre';
+        if (d > 0) return p + ' personne(s) protégée(s) — floutées, rien stocké · ' + d + ' autorisée(s) (scope: doctor)';
+        return p + ' personne(s) protégée(s) — floutées, rien stocké';
+      },
+      meshBlocked: 'MAILLAGE 0 B · RAM',
+      meshAllowed: 'MAILLAGE CACHE ACTIF',
+      merkleOk: 'CHAÎNE MERKLE VÉRIFIÉE (SHA-256)',
+      merkleBad: 'FALSIFICATION DÉTECTÉE SUR FEUILLE #0',
+      merkleLeaves: function (n) { return n + ' feuille' + (n > 1 ? 's' : ''); },
+      merkleCompare: function (orig, curr) {
+        return 'Racine attendue : ' + orig.slice(0, 16) + '… ≠ Racine falsifiée : ' + curr.slice(0, 16) + '… (stored=1 détecté)';
+      },
+      merkleInspectHint: 'Cliquez sur un nœud de l\'arbre ci-dessus (L0..Ln, N.. ou ROOT) pour inspecter son hash SHA-256 complet.',
+      gattSteps: [
+        'Scan annonce BLE 10 octets (0x02 · drapeaux · exp · eid)',
+        'Connexion GATT sans appairage ni code PIN (délai ≤ 3 s)',
+        'Découverte service ...0001 et caractéristique signal ...0002',
+        'Lecture ...0002 fragmentée par paquets ATT MTU 20 B (≤ 512 B)',
+        'Vérification locale du signal (format + SHA-256 / Ed25519)',
+        'Application Perimeter.decide() avant tout stockage sur disque',
+        'Déconnexion immédiate (session ≤ 5 s) + lecture reçu ...0003'
+      ],
+      attUnits: function (bytes, chunks) { return bytes + ' / 512 B · ' + chunks + ' paquets ATT (20 B)'; },
+      visorLabels: {
+        anon: 'ANON · MASQUÉ',
+        docAllow: 'AUTORISÉ · DOCTOR',
+        noSig: 'SANS SIGNAL',
+        muted: 'VOIX COUPÉE',
+        audioOn: 'AUDIO ACTIF',
+        empty: 'AUCUN SUJET DANS LE FRUSTUM — DÉPLACEZ LE CAPTEUR'
+      },
+      aria: {
+        mainNav: 'Navigation principale',
+        langGroup: 'Sélection de la langue',
+        stageSection: 'Scène spatiale 3D interactive',
+        profileGroup: 'Profils de capteur spatial',
+        roomCanvas: 'Salle de café 3D interactive avec 4 personnes (Léa, Maya, Sam, Dr. Chen) et un capteur mobile projetant un frustum optique et un anneau BLE de 10 mètres.',
+        rosterGroup: 'Personnes dans la salle',
+        visorSection: 'Viseur passthrough OpenXR première personne',
+        shaderGroup: 'Mode de masquage optique',
+        visorCanvas: 'Vue première personne simulée du capteur montrant les personnes dans son champ de vision avec masquage optique local PERIMETER.',
+        merkleSection: 'Arbre de transparence Merkle SHA-256',
+        gattSection: 'Séquence GATT en 7 étapes et flux de paquets ATT MTU 20 octets',
+        commitSection: 'Générateur d\'engagement de présence non corrélable'
+      }
+    },
+    en: {
+      pageTitle: 'PERIMETER — 3D Spatial AR & OpenXR Privacy Lab (v0.7)',
+      pageDesc: 'Interactive PERIMETER 3D Spatial AR & OpenXR Privacy Lab: simulated room, movable optical frustum, selective allow: doctor exception, live SHA-256 Merkle tree, and 20B GATT stream.',
+      navHome: 'Home',
+      navSpatial: 'Spatial 3D Lab',
+      navDemo: 'Demo PWA',
+      navPlace: 'Place Studio',
+      navPilot: 'Pilot Kit',
+      navDocs: 'Docs',
+      h1: '3D Spatial AR &amp; OpenXR Privacy Lab',
+      sub: 'Explore a live 3D spatial café: move the sensor and its optical frustum, switch across 4 device profiles (including a <code style="font-family:var(--mono);color:var(--cyan)">scope: doctor</code> medical rig), and audit receipts in a live SHA-256 Merkle tree.',
+      honesty: '<strong>Technical honesty:</strong> the 3D room, BLE radio arcs, and OpenXR passthrough are simulated locally in your browser (zero real camera, zero server). All <code style="font-family:var(--mono)">Perimeter.decide()</code> decisions, SHA-256 receipts, Merkle tree hashes (<code style="font-family:var(--mono)">PERIMETER-MERKLE-LEAF\\0</code> / <code style="font-family:var(--mono)">NODE\\0</code>), 20B ATT GATT chunking, and presence commitments are genuine local computations.',
+      roomTitle: 'Café L\'Exemple — 3D Spatial Room (10 m × 8 m)',
+      btnOrbit: 'Auto-Orbit',
+      btnReset: 'Reset Rig',
+      profAr: 'AR Glasses (OpenXR)',
+      profCctv: 'Venue Camera (CCTV)',
+      profRobot: 'Delivery Robot (LiDAR)',
+      profMed: 'Medical Device (doctor)',
+      stageHint: 'Drag: aim sensor · <span class="kbd">WASD</span> / <span class="kbd">Arrows</span>: move &amp; turn · Click any person: inspect',
+      btnRotate: 'Rotate ID',
+      swShield: 'PERIMETER Shield',
+      swFace: 'Redact face',
+      swVoice: 'Mute voice',
+      swId: 'No identify',
+      swRet: 'Zero retain',
+      swDoctor: 'Allow: doctor',
+      visorTitle: 'First-Person OpenXR Passthrough Visor',
+      shBlur: 'Blur',
+      shMosaic: 'Mosaic',
+      shSil: 'Silhouette',
+      merkleTitle: 'Multi-Sensor Merkle Transparency Tree (SHA-256)',
+      btnAppend: '+ Append Live Receipt',
+      btnTamper: 'Simulate Tamper on Leaf #0',
+      btnResetMerkle: 'Reset &amp; Re-verify',
+      gattTitle: '7-Step GATT Handshake &amp; ATT MTU 20B Stream',
+      btnReplay: 'Replay Handshake',
+      attLbl: 'Live Perimeter.chunkAttPayload(payload, 23) → 20 B ATT chunks',
+      commitTitle: 'Unlinkable Presence Commitment (SHA-256)',
+      commitLead: 'Proves a protected subject was honoured in this venue during a 15-minute epoch without exposing any name, face, MAC address, or cross-visit linkability.',
+      btnGenCommit: 'Generate Commitment',
+      btnNextEpoch: 'Next 15-Min Epoch (+900s)',
+      cSubjLbl: 'EPHEMERAL SUBJECT & VENUE (ZERO PII)',
+      cSaltLbl: 'CSPRNG RANDOM SALT (128-BIT)',
+      cHashLbl: 'SHA-256 COMMITMENT (PERIMETER-PRESENCE-COMMIT\\0)',
+      cNullLbl: '15-MIN EPOCH NULLIFIER (PERIMETER-EPOCH-NULLIFIER\\0)',
+      commitHonesty: 'Honesty note: computed locally via pure-JS SHA-256. In the next 15-minute epoch window, the nullifier rotates completely — preventing visit correlation.',
+      footLeft: 'PERIMETER Spatial 3D Lab v0.6 — Apache-2.0 license, zero server, zero telemetry. Open technical signal (<a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md" target="_blank" rel="noopener">SPEC.md §8</a>), not a legal right.',
+      engineJs: 'PURE-JS ENGINE (sdk-web/honour.js · SHA-256)',
+      engineWasm: 'RUST WASM ENGINE ACTIVE (ed25519)',
+      selPrefix: 'Selected subject · ',
+      inFov: 'IN FOV',
+      outFov: 'OUT OF FOV',
+      bleRange: 'BLE 10 m',
+      profiles: {
+        'ar-glasses': {
+          name: 'AR Glasses (OpenXR)',
+          desc: '<strong>OpenXR Passthrough:</strong> enforces no-face, no-voice, no-identify, and no-retain inside the runtime compositor before frames reach apps.',
+          scopeTag: 'scope: null (general)'
+        },
+        'venue-cctv': {
+          name: 'Venue Camera (CCTV)',
+          desc: '<strong>Fixed Venue CCTV:</strong> redacts locally on-device and emits a verifiable PERIMETER-2 receipt bound to <code style="font-family:var(--mono)">cafe-lexemple</code>.',
+          scopeTag: 'scope: null · place_id'
+        },
+        'delivery-robot': {
+          name: 'Delivery Robot (LiDAR/RGB)',
+          desc: '<strong>Autonomous Robot:</strong> enforces visual redaction and blocks 3D spatial mesh retention whenever <code style="font-family:var(--mono)">no-retain</code> is active.',
+          scopeTag: 'scope: null · mesh-guard'
+        },
+        'medical-device': {
+          name: 'Medical Device',
+          desc: '<strong>Selective Exception:</strong> passes <code style="font-family:var(--mono)">{ scope: "doctor" }</code> to <code style="font-family:var(--mono)">Perimeter.decide()</code>. Only people with <code style="font-family:var(--mono)">allow: doctor</code> (e.g. Maya) render unredacted.',
+          scopeTag: 'scope: "doctor"'
+        }
+      },
+      hudProtected: function (p, d) {
+        if (p === 0 && d === 0) return '0 person(s) protected in view — passthrough clear';
+        if (d > 0) return p + ' person(s) protected — blurred, nothing stored · ' + d + ' allowed (scope: doctor)';
+        return p + ' person(s) protected — blurred, nothing stored';
+      },
+      meshBlocked: 'MESH 0 B · RAM ONLY',
+      meshAllowed: 'MESH CACHE ACTIVE',
+      merkleOk: 'MERKLE CHAIN VERIFIED (SHA-256)',
+      merkleBad: 'TAMPER DETECTED ON LEAF #0',
+      merkleLeaves: function (n) { return n + ' leaf' + (n === 1 ? '' : 's'); },
+      merkleCompare: function (orig, curr) {
+        return 'Committed root: ' + orig.slice(0, 16) + '… ≠ Tampered root: ' + curr.slice(0, 16) + '… (stored=1 detected)';
+      },
+      merkleInspectHint: 'Click any node in the tree above (L0..Ln, N.., or ROOT) to inspect its full 64-char SHA-256 hash.',
+      gattSteps: [
+        'Scan 10-byte BLE hint (0x02 · flags · exp · eid)',
+        'Connect GATT with zero pairing / zero PIN (timeout ≤ 3 s)',
+        'Discover PERIMETER service ...0001 & signal char ...0002',
+        'Read ...0002 in 20B ATT MTU chunks (max 512 B payload)',
+        'Verify full signal locally (schema + SHA-256 / Ed25519)',
+        'Enforce Perimeter.decide() before any frame hits storage',
+        'Disconnect immediately (session ≤ 5 s) + read receipt ...0003'
+      ],
+      attUnits: function (bytes, chunks) { return bytes + ' / 512 B · ' + chunks + ' ATT chunks (20 B)'; },
+      visorLabels: {
+        anon: 'ANON · MASKED',
+        docAllow: 'ALLOWED · DOCTOR',
+        noSig: 'NO SIGNAL',
+        muted: 'VOICE MUTED',
+        audioOn: 'AUDIO LIVE',
+        empty: 'NO SUBJECT IN FOV FRUSTUM — MOVE OR AIM SENSOR'
+      },
+      aria: {
+        mainNav: 'Primary navigation',
+        langGroup: 'Language selection',
+        stageSection: 'Interactive 3D spatial room',
+        profileGroup: 'Spatial sensor profiles',
+        roomCanvas: 'Interactive 3D café room with 4 people (Léa, Maya, Sam, Dr. Chen) and a movable sensor rig projecting an optical FOV frustum and 10-meter BLE discovery ring.',
+        rosterGroup: 'People in the room',
+        visorSection: 'First-person OpenXR passthrough visor',
+        shaderGroup: 'Optical redaction mode',
+        visorCanvas: 'Simulated first-person sensor passthrough view showing subjects inside the FOV frustum with local PERIMETER optical redaction.',
+        merkleSection: 'SHA-256 Merkle transparency tree',
+        gattSection: '7-step GATT handshake and 20-byte ATT MTU packet stream',
+        commitSection: 'Unlinkable presence commitment generator'
+      }
+    }
+  };
+
+  // ------------------------------------------------------------------
+  // Utilities & Optional Raw Rust WASM Engine Bridge
+  // ------------------------------------------------------------------
+  function randomU32() {
+    if (window.crypto && crypto.getRandomValues) {
+      var a = new Uint32Array(1);
+      crypto.getRandomValues(a);
+      return a[0] >>> 0;
+    }
+    return (Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  }
+  function randomHex(byteLen) {
+    var arr = new Uint8Array(byteLen);
+    if (window.crypto && crypto.getRandomValues) {
+      crypto.getRandomValues(arr);
+    } else {
+      for (var i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return window.Perimeter ? window.Perimeter.bytesToHex(arr) : Array.from(arr).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function hex2(n) { return ('0' + (n & 0xff).toString(16).toUpperCase()).slice(-2); }
+  function hex8(n) { return ('00000000' + (n >>> 0).toString(16).toUpperCase()).slice(-8); }
+
+  function concatBytes(parts) {
+    var total = 0;
+    for (var i = 0; i < parts.length; i++) total += parts[i].length;
+    var out = new Uint8Array(total);
+    var off = 0;
+    for (var j = 0; j < parts.length; j++) {
+      out.set(parts[j], off);
+      off += parts[j].length;
+    }
+    return out;
+  }
+
+  function sha256Raw(bytes) {
+    return window.Perimeter.sha256Bytes(bytes);
+  }
+  function sha256Str(str) {
+    return window.Perimeter.sha256Hex(str);
+  }
+
+  var wasmEngine = {
+    active: false,
+    info: null,
+    exports: null,
+    readCString: function (ptr, lenHint) {
+      var ex = wasmEngine.exports;
+      if (!ex || !ex.memory) return null;
+      var mem = new Uint8Array(ex.memory.buffer);
+      var p = Number(ptr) >>> 0;
+      if (p >= mem.length) return null;
+      if (lenHint && lenHint > 0 && p + lenHint <= mem.length) {
+        return new TextDecoder('utf-8').decode(mem.subarray(p, p + lenHint));
+      }
+      var end = p;
+      while (end < mem.length && mem[end] !== 0 && (end - p) < 65536) end++;
+      return new TextDecoder('utf-8').decode(mem.subarray(p, end));
+    },
+    callJsonFn: function (fnName, strArg1, strArg2) {
+      var ex = wasmEngine.exports;
+      if (!ex || typeof ex[fnName] !== 'function') return null;
+      try {
+        var alloc = ex.perimeter_wasm_alloc || ex.alloc;
+        var dealloc = ex.perimeter_wasm_free || ex.dealloc;
+        var args = [];
+        var allocs = [];
+        if (strArg1 !== undefined) {
+          if (!alloc || !ex.memory) return null;
+          var b1 = new TextEncoder().encode(strArg1);
+          var p1 = alloc(b1.length);
+          new Uint8Array(ex.memory.buffer, p1, b1.length).set(b1);
+          args.push(p1, b1.length);
+          allocs.push([p1, b1.length]);
+        }
+        if (strArg2 !== undefined) {
+          var b2 = new TextEncoder().encode(strArg2);
+          var p2 = alloc(b2.length);
+          new Uint8Array(ex.memory.buffer, p2, b2.length).set(b2);
+          args.push(p2, b2.length);
+          allocs.push([p2, b2.length]);
+        }
+        var ret = ex[fnName].apply(null, args);
+        for (var i = 0; i < allocs.length; i++) {
+          if (dealloc) { try { dealloc(allocs[i][0], allocs[i][1]); } catch (e) {} }
+        }
+        if (typeof ret === 'bigint') {
+          var hi = Number((ret >> 32n) & 0xffffffffn);
+          var lo = Number(ret & 0xffffffffn);
+          var memLen = ex.memory ? ex.memory.buffer.byteLength : 0;
+          if (hi > 0 && hi + lo <= memLen) return wasmEngine.readCString(hi, lo);
+          if (lo > 0 && lo + hi <= memLen) return wasmEngine.readCString(lo, hi);
+          return String(ret);
+        }
+        if (typeof ret === 'number' && ret > 0) {
+          var lenFn = ex.perimeter_wasm_last_len || ex.perimeter_wasm_result_len;
+          var ln = typeof lenFn === 'function' ? lenFn() : 0;
+          return wasmEngine.readCString(ret, ln);
+        }
+        return ret;
+      } catch (e) {
+        return null;
+      }
+    }
+  };
+
+  function probeRustWasm() {
+    if (typeof WebAssembly === 'undefined') return;
+    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    fetch('../../crates/perimeter-wasm/pkg/perimeter_wasm.wasm')
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('not found');
+        return resp.arrayBuffer();
+      })
+      .then(function (buf) {
+        return WebAssembly.instantiate(buf, { env: {} }).catch(function () {
+          return WebAssembly.instantiate(buf, {});
+        });
+      })
+      .then(function (res) {
+        var ex = res && res.instance ? res.instance.exports : null;
+        if (!ex) return;
+        if (typeof ex.perimeter_wasm_info === 'function' || typeof ex.perimeter_wasm_verify_receipt === 'function' || typeof ex.perimeter_wasm_audit === 'function') {
+          wasmEngine.exports = ex;
+          wasmEngine.active = true;
+          if (typeof ex.perimeter_wasm_info === 'function') {
+            wasmEngine.info = wasmEngine.callJsonFn('perimeter_wasm_info');
+          }
+          updateEngineBadge();
+        }
+      })
+      .catch(function () {
+        // Pure-JS window.Perimeter remains active seamlessly
+      });
+  }
+
+  function updateEngineBadge() {
+    var el = document.getElementById('engineStatus');
+    var lbl = document.getElementById('engineLabel');
+    var dict = I18N[state.lang];
+    el.classList.toggle('wasm', wasmEngine.active);
+    lbl.textContent = wasmEngine.active ? dict.engineWasm : dict.engineJs;
+  }
+
+  // ------------------------------------------------------------------
+  // Domain State: Profiles, 4 People, Sensor Rig, Merkle Tree, GATT
+  // ------------------------------------------------------------------
+  var PROFILES = {
+    'ar-glasses': { id: 'ar-glasses', scope: null, fovDeg: 64, range: 6.8, rigHeight: 1.55, bleRange: 4.4 },
+    'venue-cctv': { id: 'venue-cctv', scope: null, fovDeg: 78, range: 8.6, rigHeight: 2.35, bleRange: 4.8 },
+    'delivery-robot': { id: 'delivery-robot', scope: null, fovDeg: 68, range: 6.4, rigHeight: 1.02, bleRange: 4.2 },
+    'medical-device': { id: 'medical-device', scope: 'doctor', fovDeg: 62, range: 7.0, rigHeight: 1.50, bleRange: 4.5 }
+  };
+
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var nowBase = Math.floor(Date.now() / 1000);
+
+  var people = [
+    {
+      id: 'lea', name: 'Léa',
+      x: -2.2, z: -1.1,
+      coat: '#1d3557', skin: '#dcb896', hair: '#1e293b',
+      active: true, doctor: false,
+      flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+      ephemeralId: 0x7f3a19c4, expiresAt: nowBase + 3600,
+      screenPos: null
+    },
+    {
+      id: 'maya', name: 'Maya',
+      x: 1.75, z: -1.35,
+      coat: '#1e3a3a', skin: '#c8956e', hair: '#18181b',
+      active: true, doctor: true,
+      flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+      ephemeralId: 0x4b92e108, expiresAt: nowBase + 3600,
+      screenPos: null
+    },
+    {
+      id: 'sam', name: 'Sam',
+      x: 2.55, z: 1.45,
+      coat: '#2a2438', skin: '#b58059', hair: '#171717',
+      active: false, doctor: false,
+      flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+      ephemeralId: 0x91c04a2d, expiresAt: nowBase + 3600,
+      screenPos: null
+    },
+    {
+      id: 'chen', name: 'Dr. Chen',
+      x: -1.7, z: 1.75,
+      coat: '#22303c', skin: '#e2c2a2', hair: '#27272a',
+      active: true, doctor: false,
+      flags: { 'no-face': true, 'no-voice': false, 'no-identify': true, 'no-retain': true },
+      ephemeralId: 0x22d8f051, expiresAt: nowBase + 3600,
+      screenPos: null
+    }
+  ];
+
+  var state = {
+    lang: 'fr',
+    profileId: 'ar-glasses',
+    selectedPersonId: 'lea',
+    shader: 'blur',
+    autoOrbit: !reducedMotion,
+    orbitAngle: 0.35,
+    rig: { x: 0.1, z: 2.85, yaw: -Math.PI / 2 },
+    keys: {},
+    dragging: false,
+    dragStart: null,
+    dragMoved: false,
+    // Merkle Transparency state
+    chain: [],
+    tampered: false,
+    committedRoot: '',
+    selectedMerkleNode: null,
+    // GATT replay state
+    gattStepIdx: 7,
+    gattTimer: null,
+    // Commitment state
+    epochOffset: 0,
+    lastSalt: randomHex(16)
+  };
+
+  function getPerson(id) {
+    for (var i = 0; i < people.length; i++) if (people[i].id === id) return people[i];
+    return people[0];
+  }
+
+  function buildPersonSignal(p) {
+    var now = Math.floor(Date.now() / 1000);
+    if (p.expiresAt < now + 600) p.expiresAt = now + 3600;
+    return {
+      version: 'PERIMETER-1',
+      subject: 'ephemeral-' + p.id + '-' + hex8(p.ephemeralId).toLowerCase().slice(0, 4),
+      flags: {
+        'no-face': !!p.flags['no-face'],
+        'no-voice': !!p.flags['no-voice'],
+        'no-identify': !!p.flags['no-identify'],
+        'no-retain': !!p.flags['no-retain']
+      },
+      allow: p.doctor ? [{ scope: 'doctor', until: now + 3600 }] : [],
+      expires_at: p.expiresAt
+    };
+  }
+
+  function evaluatePerson(p) {
+    var prof = PROFILES[state.profileId];
+    var dx = p.x - state.rig.x;
+    var dz = p.z - state.rig.z;
+    var dist = Math.hypot(dx, dz);
+    var inBle = dist <= prof.bleRange;
+
+    // Camera local frame: forward = (cos(yaw), sin(yaw)), right = (-sin(yaw), cos(yaw))
+    var fx = Math.cos(state.rig.yaw);
+    var fz = Math.sin(state.rig.yaw);
+    var rx = -fz;
+    var rz = fx;
+    var camForward = dx * fx + dz * fz;
+    var camRight = dx * rx + dz * rz;
+    var halfFov = (prof.fovDeg * Math.PI / 180) * 0.5;
+    var ang = Math.atan2(camRight, camForward);
+    var inFov = camForward > 0.55 && camForward <= prof.range && Math.abs(ang) <= halfFov;
+
+    var sig = buildPersonSignal(p);
+    var now = Math.floor(Date.now() / 1000);
+    var decision = { blur: false, regions: [], allowedScope: null, reason: 'no PERIMETER signal' };
+    if (p.active && window.Perimeter) {
+      var opts = prof.scope ? { scope: prof.scope } : {};
+      decision = window.Perimeter.decide(sig, now, [{ x: 0, y: 0, w: 64, h: 64 }], opts);
+    }
+
+    var doctorAllowed = Boolean(p.active && decision.allowedScope === 'doctor');
+    var redactedFace = Boolean(p.active && decision.blur);
+    var mutedVoice = Boolean(p.active && !doctorAllowed && p.flags['no-voice']);
+    var anonIdentity = Boolean(p.active && !doctorAllowed && p.flags['no-identify']);
+    var noRetain = Boolean(p.active && !doctorAllowed && p.flags['no-retain']);
+
+    return {
+      person: p,
+      signal: sig,
+      dist: dist,
+      inBle: inBle,
+      inFov: inFov,
+      camForward: camForward,
+      camRight: camRight,
+      decision: decision,
+      doctorAllowed: doctorAllowed,
+      redactedFace: redactedFace,
+      mutedVoice: mutedVoice,
+      anonIdentity: anonIdentity,
+      noRetain: noRetain
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // Domain-Separated Binary Merkle Tree (PERIMETER-MERKLE-LEAF\0 / NODE\0)
+  // ------------------------------------------------------------------
+  var LEAF_PREFIX = null;
+  var NODE_PREFIX = null;
+
+  function ensureMerklePrefixes() {
+    if (!LEAF_PREFIX && window.Perimeter) {
+      LEAF_PREFIX = window.Perimeter.utf8Bytes('PERIMETER-MERKLE-LEAF\0');
+      NODE_PREFIX = window.Perimeter.utf8Bytes('PERIMETER-MERKLE-NODE\0');
+    }
+  }
+
+  function hashMerkleLeaf(receipt) {
+    ensureMerklePrefixes();
+    var canon = window.Perimeter.receiptCanonicalString(receipt);
+    var payload = window.Perimeter.utf8Bytes(canon);
+    return sha256Raw(concatBytes([LEAF_PREFIX, payload]));
+  }
+
+  function hashMerkleNode(leftBytes, rightBytes) {
+    ensureMerklePrefixes();
+    return sha256Raw(concatBytes([NODE_PREFIX, leftBytes, rightBytes]));
+  }
+
+  function buildMerkleTree(entries) {
+    if (!entries.length) return { levels: [], rootHex: sha256Str('') };
+    var leafLevel = entries.map(function (entry, idx) {
+      var h = hashMerkleLeaf(entry.receipt);
+      return {
+        id: 'L' + idx,
+        level: 0,
+        index: idx,
+        bytes: h,
+        hex: window.Perimeter.bytesToHex(h),
+        entry: entry
+      };
+    });
+    var levels = [leafLevel];
+    var cur = leafLevel;
+    var lv = 1;
+    while (cur.length > 1) {
+      var next = [];
+      for (var i = 0; i < cur.length; i += 2) {
+        var left = cur[i];
+        var right = (i + 1 < cur.length) ? cur[i + 1] : left;
+        var h = hashMerkleNode(left.bytes, right.bytes);
+        next.push({
+          id: (cur.length <= 2) ? 'ROOT' : ('N' + lv + '_' + (i / 2)),
+          level: lv,
+          index: i / 2,
+          leftIdx: i,
+          rightIdx: (i + 1 < cur.length) ? i + 1 : i,
+          bytes: h,
+          hex: window.Perimeter.bytesToHex(h)
+        });
+      }
+      levels.push(next);
+      cur = next;
+      lv++;
+    }
+    if (levels.length === 1) {
+      levels[0][0].isRoot = true;
+    } else {
+      levels[levels.length - 1][0].id = 'ROOT';
+      levels[levels.length - 1][0].isRoot = true;
+    }
+    return { levels: levels, rootHex: levels[levels.length - 1][0].hex };
+  }
+
+  function createLiveReceiptEntry(profileId, person, tsOffset) {
+    var sig = buildPersonSignal(person);
+    var parsed = window.Perimeter.parseSignal(sig);
+    var ev = evaluatePerson(person);
+    var honoured = (person.active || ev.doctorAllowed) ? 1 : 0;
+    var stored = (person.active && person.flags['no-retain']) ? 0 : 1;
+    var ts = Math.floor(Date.now() / 1000) + (tsOffset || 0);
+    var rec = window.Perimeter.buildReceipt(parsed, {
+      camerasSeen: 1,
+      honoured: honoured,
+      stored: stored,
+      timestamp: ts,
+      placeId: 'cafe-lexemple'
+    });
+    return {
+      sensor: profileId,
+      subjectName: person.name,
+      signal: sig,
+      receipt: rec,
+      origReceipt: JSON.parse(JSON.stringify(rec))
+    };
+  }
+
+  function seedMerkleChain() {
+    state.tampered = false;
+    state.chain = [
+      createLiveReceiptEntry('ar-glasses', people[0], -18),
+      createLiveReceiptEntry('venue-cctv', people[1], -12),
+      createLiveReceiptEntry('delivery-robot', people[3], -6),
+      createLiveReceiptEntry('medical-device', people[0], 0)
+    ];
+    var cleanTree = buildMerkleTree(state.chain);
+    state.committedRoot = cleanTree.rootHex;
+    state.selectedMerkleNode = null;
+    renderMerkleTree();
+  }
+
+  function appendLiveReceipt() {
+    if (state.tampered) resetMerkleChain();
+    var p = getPerson(state.selectedPersonId);
+    // Ensure a protected person for clean chain demonstration if selected is unprotected
+    var target = p.active ? p : people[0];
+    if (state.chain.length >= 8) state.chain.shift();
+    state.chain.push(createLiveReceiptEntry(state.profileId, target, 0));
+    var cleanTree = buildMerkleTree(state.chain);
+    state.committedRoot = cleanTree.rootHex;
+    state.selectedMerkleNode = null;
+    renderMerkleTree();
+  }
+
+  function tamperLeaf0() {
+    if (!state.chain.length) seedMerkleChain();
+    var cleanTree = buildMerkleTree(state.chain.map(function (c) {
+      return { sensor: c.sensor, subjectName: c.subjectName, signal: c.signal, receipt: c.origReceipt, origReceipt: c.origReceipt };
+    }));
+    state.committedRoot = cleanTree.rootHex;
+    state.tampered = true;
+    var corrupted = JSON.parse(JSON.stringify(state.chain[0].origReceipt));
+    corrupted.stored = 1;
+    corrupted.honoured = 0;
+    state.chain[0].receipt = corrupted;
+    state.selectedMerkleNode = 'L0';
+    renderMerkleTree();
+  }
+
+  function resetMerkleChain() {
+    state.tampered = false;
+    for (var i = 0; i < state.chain.length; i++) {
+      state.chain[i].receipt = JSON.parse(JSON.stringify(state.chain[i].origReceipt));
+    }
+    var cleanTree = buildMerkleTree(state.chain);
+    state.committedRoot = cleanTree.rootHex;
+    state.selectedMerkleNode = null;
+    renderMerkleTree();
+  }
+
+  function renderMerkleTree() {
+    var dict = I18N[state.lang];
+    var tree = buildMerkleTree(state.chain);
+    var cleanTree = buildMerkleTree(state.chain.map(function (c) {
+      return { sensor: c.sensor, subjectName: c.subjectName, signal: c.signal, receipt: c.origReceipt, origReceipt: c.origReceipt };
+    }));
+
+    // Optional WASM verification hook when active
+    var wasmVerifiedLabel = '';
+    if (wasmEngine.active && state.chain.length > 0) {
+      var vr = wasmEngine.callJsonFn(
+        'perimeter_wasm_verify_receipt',
+        JSON.stringify(state.chain[0].receipt),
+        JSON.stringify(state.chain[0].signal)
+      );
+      if (vr) wasmVerifiedLabel = ' · WASM';
+    }
+
+    var levels = tree.levels;
+    var numLevels = levels.length;
+    var svgW = 480;
+    var svgH = Math.max(150, numLevels * 66 + 26);
+
+    // Compute positions (root at top, leaves at bottom)
+    var nodeMap = {};
+    for (var lv = 0; lv < numLevels; lv++) {
+      var row = levels[lv];
+      var y = svgH - 32 - lv * 64;
+      var step = svgW / (row.length + 1);
+      for (var i = 0; i < row.length; i++) {
+        var n = row[i];
+        n.x = Math.round(step * (i + 1));
+        n.y = y;
+        var cleanNode = cleanTree.levels[lv] && cleanTree.levels[lv][i];
+        n.broken = Boolean(state.tampered && cleanNode && cleanNode.hex !== n.hex);
+        nodeMap[n.id] = n;
+      }
+    }
+
+    var svg = '<svg viewBox="0 0 ' + svgW + ' ' + svgH + '" role="img" aria-label="Binary Merkle Tree">';
+    // Edges
+    for (var lvE = 1; lvE < numLevels; lvE++) {
+      var parentRow = levels[lvE];
+      var childRow = levels[lvE - 1];
+      for (var pi = 0; pi < parentRow.length; pi++) {
+        var pNode = parentRow[pi];
+        var cLeft = childRow[pNode.leftIdx];
+        var cRight = childRow[pNode.rightIdx];
+        [cLeft, cRight].forEach(function (cNode) {
+          var isBroken = pNode.broken && cNode.broken;
+          svg += '<line x1="' + pNode.x + '" y1="' + (pNode.y + 15) + '" x2="' + cNode.x + '" y2="' + (cNode.y - 15) + '" stroke="' + (isBroken ? '#ef4444' : 'rgba(52,211,153,0.45)') + '" stroke-width="' + (isBroken ? '2.2' : '1.4') + '"' + (isBroken ? ' stroke-dasharray="4 3"' : '') + '/>';
+        });
+      }
+    }
+
+    // Nodes
+    for (var lvN = 0; lvN < numLevels; lvN++) {
+      var rNodes = levels[lvN];
+      for (var ni = 0; ni < rNodes.length; ni++) {
+        var nd = rNodes[ni];
+        var w = nd.id === 'ROOT' ? 112 : 84;
+        var h = 30;
+        var rx = nd.x - w / 2;
+        var ry = nd.y - h / 2;
+        var isSel = state.selectedMerkleNode === nd.id;
+        var fill = nd.broken ? 'rgba(239,68,68,0.18)' : (isSel ? 'rgba(56,189,248,0.18)' : 'rgba(16,185,129,0.12)');
+        var stroke = nd.broken ? '#ef4444' : (isSel ? '#38bdf8' : '#34d399');
+        svg += '<g class="merkle-node-btn" data-mnode="' + nd.id + '" tabindex="0" role="button" aria-label="' + nd.id + ' ' + nd.hex.slice(0, 12) + '">';
+        svg += '<rect x="' + rx + '" y="' + ry + '" width="' + w + '" height="' + h + '" rx="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isSel || nd.broken ? '1.8' : '1.2') + '"/>';
+        svg += '<text x="' + nd.x + '" y="' + (nd.y - 2) + '" text-anchor="middle" fill="' + (nd.broken ? '#f87171' : '#eef2f8') + '" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" font-weight="700">' + nd.id + '</text>';
+        svg += '<text x="' + nd.x + '" y="' + (nd.y + 9) + '" text-anchor="middle" fill="' + (nd.broken ? '#fca5a5' : '#94a3b8') + '" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.5">' + nd.hex.slice(0, 8) + '…</text>';
+        svg += '</g>';
+      }
+    }
+    svg += '</svg>';
+
+    var mount = document.getElementById('merkleSvgMount');
+    mount.innerHTML = svg;
+    mount.querySelectorAll('[data-mnode]').forEach(function (g) {
+      function pick() {
+        state.selectedMerkleNode = g.getAttribute('data-mnode');
+        renderMerkleTree();
+      }
+      g.addEventListener('click', pick);
+      g.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+      });
+    });
+
+    document.getElementById('merkleCountTag').textContent = dict.merkleLeaves(state.chain.length);
+    document.getElementById('merkleRootHex').textContent = tree.rootHex;
+
+    var rootBox = document.getElementById('merkleRootBox');
+    var badge = document.getElementById('merkleStatusBadge');
+    var cmp = document.getElementById('merkleCompareRow');
+    if (state.tampered) {
+      rootBox.className = 'merkle-root-box tampered';
+      badge.style.color = 'var(--crimson-hi)';
+      badge.textContent = dict.merkleBad + wasmVerifiedLabel;
+      cmp.hidden = false;
+      cmp.textContent = dict.merkleCompare(state.committedRoot, tree.rootHex);
+    } else {
+      rootBox.className = 'merkle-root-box ok';
+      badge.style.color = 'var(--emerald-hi)';
+      badge.textContent = dict.merkleOk + wasmVerifiedLabel;
+      cmp.hidden = true;
+    }
+
+    var detailEl = document.getElementById('merkleNodeDetail');
+    var selNode = state.selectedMerkleNode ? nodeMap[state.selectedMerkleNode] : null;
+    if (!selNode) {
+      detailEl.textContent = dict.merkleInspectHint;
+    } else {
+      var extra = '';
+      if (selNode.entry) {
+        var chk = window.Perimeter.verifyReceipt(selNode.entry.receipt, selNode.entry.signal);
+        extra = ' | sensor=' + selNode.entry.sensor + ' · subject=' + selNode.entry.subjectName +
+                ' · honoured=' + selNode.entry.receipt.honoured + '/' + selNode.entry.receipt.cameras_seen +
+                ' · stored=' + selNode.entry.receipt.stored +
+                ' · verifyReceipt=' + (chk.ok ? 'PASS (5/5)' : 'FAIL (TAMPERED)');
+      }
+      detailEl.innerHTML = '<strong>' + selNode.id + '</strong> · SHA-256: <span style="color:' + (selNode.broken ? 'var(--crimson-hi)' : 'var(--cyan)') + '">' + selNode.hex + '</span>' + extra;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // GATT 7-Step Handshake & ATT MTU 20B Stream
+  // ------------------------------------------------------------------
+  var GATT_TIMINGS = [38, 124, 62, 118, 22, 14, 34];
+
+  function renderGattTelemetry() {
+    var dict = I18N[state.lang];
+    var p = getPerson(state.selectedPersonId);
+    var sig = buildPersonSignal(p);
+    var gattBytes = window.Perimeter.encodeGattSignal(sig);
+    var chunks = window.Perimeter.chunkAttPayload(gattBytes, 23); // ATT_MTU 23 => 20 B payload per packet
+
+    var listEl = document.getElementById('gattStepsList');
+    var totalMs = 0;
+    var html = '';
+    for (var i = 0; i < dict.gattSteps.length; i++) {
+      var isDone = i < state.gattStepIdx;
+      var isActive = i === state.gattStepIdx;
+      if (isDone || isActive) totalMs += GATT_TIMINGS[i];
+      html += '<div class="gatt-step' + (isDone ? ' done' : (isActive ? ' active' : '')) + '">';
+      html += '<span class="gatt-step-num">0' + (i + 1) + '</span>';
+      html += '<span>' + dict.gattSteps[i] + '</span>';
+      html += '<span class="gatt-step-ms">' + (isDone || isActive ? (GATT_TIMINGS[i] + ' ms') : '—') + '</span>';
+      html += '</div>';
+    }
+    listEl.innerHTML = html;
+    document.getElementById('gattTotalTime').textContent = totalMs + ' ms / 5000 ms';
+    document.getElementById('attSummary').textContent = dict.attUnits(gattBytes.length, chunks.length);
+
+    var streamEl = document.getElementById('attStream');
+    var sHtml = '';
+    for (var c = 0; c < chunks.length; c++) {
+      var hexRow = Array.from(chunks[c]).map(hex2).join(' ');
+      sHtml += '<div class="att-row"><span class="att-idx">PKT #' + ('0' + (c + 1)).slice(-2) + '</span><span class="att-bytes">' + hexRow + '</span></div>';
+    }
+    streamEl.innerHTML = sHtml;
+  }
+
+  function replayGattHandshake() {
+    if (state.gattTimer) { clearInterval(state.gattTimer); state.gattTimer = null; }
+    if (reducedMotion) {
+      state.gattStepIdx = 7;
+      renderGattTelemetry();
+      return;
+    }
+    state.gattStepIdx = 0;
+    renderGattTelemetry();
+    state.gattTimer = setInterval(function () {
+      state.gattStepIdx++;
+      renderGattTelemetry();
+      if (state.gattStepIdx >= 7) {
+        clearInterval(state.gattTimer);
+        state.gattTimer = null;
+      }
+    }, 240);
+  }
+
+  // ------------------------------------------------------------------
+  // Live Unlinkable Presence Commitment Generator
+  // ------------------------------------------------------------------
+  function renderPresenceCommitment() {
+    var p = getPerson(state.selectedPersonId);
+    var sig = buildPersonSignal(p);
+    var epoch = Math.floor(Date.now() / 1000 / 900) + state.epochOffset;
+    var placeId = 'cafe-lexemple';
+
+    var commitPre = 'PERIMETER-PRESENCE-COMMIT\0' + sig.subject + '|' + state.lastSalt + '|' + placeId;
+    var nullPre = 'PERIMETER-EPOCH-NULLIFIER\0' + state.lastSalt + '|' + epoch + '|' + placeId;
+
+    var commitHash = sha256Str(commitPre);
+    var nullHash = sha256Str(nullPre);
+
+    document.getElementById('commitEpochTag').textContent = 'EPOCH ' + epoch;
+    document.getElementById('cSubjVal').textContent = sig.subject + ' · ' + placeId + ' (' + p.name + ')';
+    document.getElementById('cSaltVal').textContent = state.lastSalt;
+    document.getElementById('cHashVal').textContent = commitHash;
+    document.getElementById('cNullVal').textContent = nullHash;
+  }
+
+  // ------------------------------------------------------------------
+  // 3D Isometric / Perspective Room Engine (Zero Three.js, Pure Canvas)
+  // ------------------------------------------------------------------
+  var roomCanvas = document.getElementById('roomCanvas');
+  var rctx = roomCanvas.getContext('2d');
+  var RW = 800, RH = 520;
+
+  var visorCanvas = document.getElementById('visorCanvas');
+  var vctx = visorCanvas.getContext('2d');
+  var VW = 640, VH = 360;
+
+  function resizeCanvases() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    roomCanvas.width = Math.round(RW * dpr);
+    roomCanvas.height = Math.round(RH * dpr);
+    rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    visorCanvas.width = Math.round(VW * dpr);
+    visorCanvas.height = Math.round(VH * dpr);
+    vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // Camera rig for 3D Room projection
+  var CAM_POS = { x: 0.0, y: 8.8, z: 10.2 };
+  var CAM_TARGET = { x: 0.0, y: 0.25, z: -0.35 };
+  var CAM_FOCAL = 700;
+
+  var camBasis = (function () {
+    var fx = CAM_TARGET.x - CAM_POS.x;
+    var fy = CAM_TARGET.y - CAM_POS.y;
+    var fz = CAM_TARGET.z - CAM_POS.z;
+    var fl = Math.hypot(fx, fy, fz);
+    fx /= fl; fy /= fl; fz /= fl;
+    // right = normalize(forward x worldUp(0,1,0))
+    var rx = -fz, ry = 0, rz = fx;
+    var rl = Math.hypot(rx, ry, rz);
+    rx /= rl; rz /= rl;
+    // up = right x forward
+    var ux = ry * fz - rz * fy;
+    var uy = rz * fx - rx * fz;
+    var uz = rx * fy - ry * fx;
+    return { f: [fx, fy, fz], r: [rx, ry, rz], u: [ux, uy, uz] };
+  })();
+
+  function project3D(wx, wy, wz) {
+    var dx = wx - CAM_POS.x;
+    var dy = wy - CAM_POS.y;
+    var dz = wz - CAM_POS.z;
+    var cx = dx * camBasis.r[0] + dy * camBasis.r[1] + dz * camBasis.r[2];
+    var cy = dx * camBasis.u[0] + dy * camBasis.u[1] + dz * camBasis.u[2];
+    var cz = dx * camBasis.f[0] + dy * camBasis.f[1] + dz * camBasis.f[2];
+    var inv = CAM_FOCAL / Math.max(0.5, cz);
+    return {
+      x: RW * 0.5 + cx * inv,
+      y: RH * 0.53 - cy * inv,
+      scale: inv,
+      depth: cz
+    };
+  }
+
+  function screenToFloor(sx, sy) {
+    var ndx = (sx - RW * 0.5) / CAM_FOCAL;
+    var ndy = (RH * 0.53 - sy) / CAM_FOCAL;
+    var dirX = camBasis.f[0] + ndx * camBasis.r[0] + ndy * camBasis.u[0];
+    var dirY = camBasis.f[1] + ndx * camBasis.r[1] + ndy * camBasis.u[1];
+    var dirZ = camBasis.f[2] + ndx * camBasis.r[2] + ndy * camBasis.u[2];
+    if (Math.abs(dirY) < 0.001) return { x: 0, z: 0 };
+    var t = -CAM_POS.y / dirY;
+    return {
+      x: Math.max(-4.6, Math.min(4.6, CAM_POS.x + dirX * t)),
+      z: Math.max(-3.6, Math.min(3.6, CAM_POS.z + dirZ * t))
+    };
+  }
+
+  function poly3D(c, pts, fill, stroke, lw) {
+    c.beginPath();
+    for (var i = 0; i < pts.length; i++) {
+      var p = project3D(pts[i][0], pts[i][1], pts[i][2]);
+      if (i === 0) c.moveTo(p.x, p.y);
+      else c.lineTo(p.x, p.y);
+    }
+    c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1; c.stroke(); }
+  }
+
+  function rrect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function drawFloorCircle3D(cx, cz, radius, stroke, lw, dash, fill) {
+    var segs = 44;
+    rctx.save();
+    rctx.beginPath();
+    for (var i = 0; i <= segs; i++) {
+      var a = (i / segs) * Math.PI * 2;
+      var p = project3D(cx + Math.cos(a) * radius, 0.02, cz + Math.sin(a) * radius);
+      if (i === 0) rctx.moveTo(p.x, p.y);
+      else rctx.lineTo(p.x, p.y);
+    }
+    rctx.closePath();
+    if (fill) { rctx.fillStyle = fill; rctx.fill(); }
+    if (stroke) {
+      if (dash) rctx.setLineDash(dash);
+      rctx.strokeStyle = stroke;
+      rctx.lineWidth = lw || 1.2;
+      rctx.stroke();
+    }
+    rctx.restore();
+  }
+
+  function drawTable3D(tx, tz) {
+    // Base pedestal
+    var baseP = project3D(tx, 0.02, tz);
+    var topP = project3D(tx, 0.76, tz);
+    rctx.strokeStyle = '#334155';
+    rctx.lineWidth = 4;
+    rctx.beginPath();
+    rctx.moveTo(baseP.x, baseP.y);
+    rctx.lineTo(topP.x, topP.y);
+    rctx.stroke();
+
+    // Tabletop disc
+    var segs = 24;
+    rctx.beginPath();
+    for (var i = 0; i <= segs; i++) {
+      var a = (i / segs) * Math.PI * 2;
+      var p = project3D(tx + Math.cos(a) * 0.56, 0.76, tz + Math.sin(a) * 0.56);
+      if (i === 0) rctx.moveTo(p.x, p.y);
+      else rctx.lineTo(p.x, p.y);
+    }
+    rctx.closePath();
+    rctx.fillStyle = '#192334';
+    rctx.fill();
+    rctx.strokeStyle = 'rgba(226, 232, 240, 0.16)';
+    rctx.lineWidth = 1.2;
+    rctx.stroke();
+  }
+
+  function drawPerson3D(ev, nowMs) {
+    var p = ev.person;
+    var isSel = p.id === state.selectedPersonId;
+    var foot = project3D(p.x, 0, p.z);
+    var hip = project3D(p.x, 0.78, p.z);
+    var sh = project3D(p.x, 1.32, p.z);
+    var head = project3D(p.x, 1.62, p.z);
+    var s = foot.scale / 58;
+
+    p.screenPos = { x: head.x, y: (foot.y + head.y) * 0.5, r: Math.max(24, 34 * s) };
+
+    // BLE radio wave arcs around protected subjects
+    if (p.active) {
+      var phase = reducedMotion ? 0.55 : ((nowMs * 0.00055) % 1);
+      for (var w = 0; w < 2; w++) {
+        var frac = (phase + w * 0.5) % 1;
+        var rad = 0.45 + frac * 1.15;
+        var alpha = (1 - frac) * 0.42;
+        var col = ev.doctorAllowed ? ('rgba(56,189,248,' + alpha.toFixed(2) + ')') : ('rgba(52,211,153,' + alpha.toFixed(2) + ')');
+        drawFloorCircle3D(p.x, p.z, rad, col, 1.3);
+      }
+    }
+
+    // Floor status ring
+    var ringColor = ev.doctorAllowed ? '#38bdf8' : (p.active ? '#34d399' : '#ef4444');
+    var ringFill = ev.doctorAllowed ? 'rgba(56,189,248,0.12)' : (p.active ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.10)');
+    drawFloorCircle3D(p.x, p.z, 0.44, ringColor, isSel ? 2.2 : 1.4, null, ringFill);
+    if (isSel) {
+      drawFloorCircle3D(p.x, p.z, 0.62, '#eef2f8', 1.4, [4, 4]);
+    }
+
+    // Legs / lower stance
+    rctx.save();
+    rctx.strokeStyle = '#0f172a';
+    rctx.lineWidth = Math.max(4, 6.5 * s);
+    rctx.lineCap = 'round';
+    rctx.beginPath();
+    rctx.moveTo(foot.x - 5 * s, foot.y);
+    rctx.lineTo(hip.x - 4 * s, hip.y);
+    rctx.moveTo(foot.x + 5 * s, foot.y);
+    rctx.lineTo(hip.x + 4 * s, hip.y);
+    rctx.stroke();
+
+    // Torso silhouette
+    rctx.fillStyle = p.coat;
+    rctx.beginPath();
+    rctx.moveTo(hip.x - 12 * s, hip.y + 4 * s);
+    rctx.lineTo(sh.x - 16 * s, sh.y + 3 * s);
+    rctx.quadraticCurveTo(sh.x, sh.y - 6 * s, sh.x + 16 * s, sh.y + 3 * s);
+    rctx.lineTo(hip.x + 12 * s, hip.y + 4 * s);
+    rctx.closePath();
+    rctx.fill();
+    rctx.strokeStyle = 'rgba(226, 232, 240, 0.18)';
+    rctx.lineWidth = 1;
+    rctx.stroke();
+
+    // Head sphere (redacted shield vs clear)
+    var hr = Math.max(8, 12.5 * s);
+    rctx.beginPath();
+    rctx.arc(head.x, head.y, hr, 0, Math.PI * 2);
+    if (ev.inFov && ev.redactedFace) {
+      var g = rctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, hr);
+      g.addColorStop(0, 'rgba(148,163,184,0.62)');
+      g.addColorStop(1, 'rgba(15,23,42,0.92)');
+      rctx.fillStyle = g;
+      rctx.fill();
+      rctx.strokeStyle = '#34d399';
+      rctx.lineWidth = 1.8;
+      rctx.stroke();
+    } else {
+      rctx.fillStyle = p.skin;
+      rctx.fill();
+      rctx.strokeStyle = ev.doctorAllowed ? '#38bdf8' : 'rgba(15,23,42,0.5)';
+      rctx.lineWidth = ev.doctorAllowed ? 1.8 : 1;
+      rctx.stroke();
+    }
+
+    // Floating Name / Status Tag
+    var tagTxt = (ev.inFov && ev.anonIdentity) ? 'ANON' : p.name.toUpperCase();
+    if (ev.doctorAllowed && ev.inFov) tagTxt = p.name.toUpperCase() + ' · DR';
+    var tw = Math.max(66, tagTxt.length * 7.2 + 16);
+    var th = 20;
+    var tx = head.x - tw / 2;
+    var ty = head.y - hr - 26;
+    rrect(rctx, tx, ty, tw, th, 5);
+    rctx.fillStyle = 'rgba(7, 10, 16, 0.88)';
+    rctx.fill();
+    rctx.strokeStyle = ev.doctorAllowed ? 'rgba(56,189,248,0.65)' : (p.active ? 'rgba(52,211,153,0.55)' : 'rgba(239,68,68,0.55)');
+    rctx.lineWidth = 1;
+    rctx.stroke();
+
+    rctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    rctx.fillStyle = ev.doctorAllowed ? '#38bdf8' : (p.active ? '#34d399' : '#f87171');
+    rctx.textAlign = 'center';
+    rctx.textBaseline = 'middle';
+    rctx.fillText(tagTxt, head.x, ty + th / 2 + 0.5);
+    rctx.restore();
+  }
+
+  function drawSensorRig3D(evals) {
+    var prof = PROFILES[state.profileId];
+    var sx = state.rig.x, sz = state.rig.z, sy = prof.rigHeight;
+    var yaw = state.rig.yaw;
+    var halfFov = (prof.fovDeg * Math.PI / 180) * 0.5;
+    var r = prof.range;
+
+    var anyProtInFov = evals.some(function (e) { return e.inFov && e.redactedFace; });
+    var anyDocInFov = evals.some(function (e) { return e.inFov && e.doctorAllowed; });
+    var anyExpInFov = evals.some(function (e) { return e.inFov && !e.person.active; });
+
+    var frustStroke = anyDocInFov ? 'rgba(56,189,248,0.72)' : (anyProtInFov ? 'rgba(52,211,153,0.68)' : (anyExpInFov ? 'rgba(245,158,11,0.55)' : 'rgba(148,163,184,0.40)'));
+    var frustFill = anyDocInFov ? 'rgba(56,189,248,0.11)' : (anyProtInFov ? 'rgba(16,185,129,0.10)' : (anyExpInFov ? 'rgba(245,158,11,0.08)' : 'rgba(148,163,184,0.05)'));
+
+    // 10m BLE Discovery Ring on floor
+    drawFloorCircle3D(sx, sz, prof.bleRange, 'rgba(56, 189, 248, 0.34)', 1.2, [6, 5]);
+
+    // Floor FOV coverage wedge
+    var leftA = yaw - halfFov;
+    var rightA = yaw + halfFov;
+    var flx = sx + Math.cos(leftA) * r, flz = sz + Math.sin(leftA) * r;
+    var frx = sx + Math.cos(rightA) * r, frz = sz + Math.sin(rightA) * r;
+
+    rctx.save();
+    rctx.beginPath();
+    var pOrigFloor = project3D(sx, 0.03, sz);
+    rctx.moveTo(pOrigFloor.x, pOrigFloor.y);
+    for (var s = 0; s <= 14; s++) {
+      var a = leftA + (s / 14) * (rightA - leftA);
+      var wp = project3D(sx + Math.cos(a) * r, 0.03, sz + Math.sin(a) * r);
+      rctx.lineTo(wp.x, wp.y);
+    }
+    rctx.closePath();
+    rctx.fillStyle = frustFill;
+    rctx.fill();
+    rctx.strokeStyle = frustStroke;
+    rctx.lineWidth = 1.2;
+    rctx.stroke();
+
+    // 3D Volumetric Frustum pyramid rays from lens height to far plane
+    var lensP = project3D(sx, sy, sz);
+    var farLowY = 0.25;
+    var farHighY = Math.min(2.65, sy + 0.95);
+    var c1 = project3D(flx, farLowY, flz);
+    var c2 = project3D(frx, farLowY, frz);
+    var c3 = project3D(frx, farHighY, frz);
+    var c4 = project3D(flx, farHighY, flz);
+
+    rctx.strokeStyle = frustStroke;
+    rctx.lineWidth = 1.1;
+    rctx.beginPath();
+    rctx.moveTo(lensP.x, lensP.y); rctx.lineTo(c1.x, c1.y);
+    rctx.moveTo(lensP.x, lensP.y); rctx.lineTo(c2.x, c2.y);
+    rctx.moveTo(lensP.x, lensP.y); rctx.lineTo(c3.x, c3.y);
+    rctx.moveTo(lensP.x, lensP.y); rctx.lineTo(c4.x, c4.y);
+    rctx.stroke();
+
+    // Far optical plane frame
+    rctx.strokeStyle = frustStroke;
+    rctx.setLineDash([4, 4]);
+    rctx.beginPath();
+    rctx.moveTo(c1.x, c1.y); rctx.lineTo(c2.x, c2.y); rctx.lineTo(c3.x, c3.y); rctx.lineTo(c4.x, c4.y); rctx.closePath();
+    rctx.stroke();
+    rctx.setLineDash([]);
+
+    // Sensor stand / chassis
+    rctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+    rctx.lineWidth = 2;
+    rctx.beginPath();
+    rctx.moveTo(pOrigFloor.x, pOrigFloor.y);
+    rctx.lineTo(lensP.x, lensP.y);
+    rctx.stroke();
+
+    // Floor anchor disc
+    drawFloorCircle3D(sx, sz, 0.34, '#38bdf8', 1.6, null, 'rgba(56,189,248,0.16)');
+
+    // Sensor head icon box
+    var bw = 28, bh = 16;
+    rrect(rctx, lensP.x - bw / 2, lensP.y - bh / 2, bw, bh, 5);
+    rctx.fillStyle = '#0d121c';
+    rctx.fill();
+    rctx.strokeStyle = state.profileId === 'medical-device' ? '#38bdf8' : '#eef2f8';
+    rctx.lineWidth = 1.6;
+    rctx.stroke();
+
+    // Twin optical lenses / cross indicator
+    if (state.profileId === 'medical-device') {
+      rctx.strokeStyle = '#38bdf8';
+      rctx.lineWidth = 1.8;
+      rctx.beginPath();
+      rctx.moveTo(lensP.x - 4, lensP.y); rctx.lineTo(lensP.x + 4, lensP.y);
+      rctx.moveTo(lensP.x, lensP.y - 4); rctx.lineTo(lensP.x, lensP.y + 4);
+      rctx.stroke();
+    } else if (state.profileId === 'delivery-robot') {
+      rctx.fillStyle = '#34d399';
+      rctx.beginPath();
+      rctx.arc(lensP.x, lensP.y, 4, 0, Math.PI * 2);
+      rctx.fill();
+    } else {
+      rctx.fillStyle = '#38bdf8';
+      rctx.beginPath();
+      rctx.arc(lensP.x - 5.5, lensP.y, 2.5, 0, Math.PI * 2);
+      rctx.arc(lensP.x + 5.5, lensP.y, 2.5, 0, Math.PI * 2);
+      rctx.fill();
+    }
+
+    // Rig label pill
+    var rLbl = I18N[state.lang].profiles[state.profileId].name.toUpperCase();
+    var rw = Math.max(94, rLbl.length * 6.4 + 16);
+    rrect(rctx, lensP.x - rw / 2, lensP.y - 30, rw, 18, 5);
+    rctx.fillStyle = 'rgba(7,10,16,0.9)';
+    rctx.fill();
+    rctx.strokeStyle = state.profileId === 'medical-device' ? 'rgba(56,189,248,0.6)' : 'rgba(226,232,240,0.22)';
+    rctx.lineWidth = 1;
+    rctx.stroke();
+    rctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    rctx.fillStyle = state.profileId === 'medical-device' ? '#38bdf8' : '#eef2f8';
+    rctx.textAlign = 'center';
+    rctx.textBaseline = 'middle';
+    rctx.fillText(rLbl, lensP.x, lensP.y - 20.5);
+    rctx.restore();
+  }
+
+  function drawRoomScene(evals, nowMs) {
+    rctx.clearRect(0, 0, RW, RH);
+
+    // Deep obsidian stage background
+    var bg = rctx.createLinearGradient(0, 0, 0, RH);
+    bg.addColorStop(0, '#070b12');
+    bg.addColorStop(1, '#0b111d');
+    rctx.fillStyle = bg;
+    rctx.fillRect(0, 0, RW, RH);
+
+    // Back wall (z = -4.0) & Left architectural wall (x = -5.0)
+    poly3D(rctx, [[-5.0, 0, -4.0], [5.0, 0, -4.0], [5.0, 2.75, -4.0], [-5.0, 2.75, -4.0]], '#0e1523', 'rgba(226,232,240,0.10)', 1);
+    poly3D(rctx, [[-5.0, 0, 4.0], [-5.0, 0, -4.0], [-5.0, 2.75, -4.0], [-5.0, 2.75, 4.0]], '#0b111c', 'rgba(226,232,240,0.08)', 1);
+
+    // Minimalist café window panels on back wall
+    [[-3.8, -1.6], [-0.9, 1.3], [2.0, 4.2]].forEach(function (w) {
+      poly3D(rctx, [[w[0], 0.85, -3.98], [w[1], 0.85, -3.98], [w[1], 2.45, -3.98], [w[0], 2.45, -3.98]], 'rgba(56,189,248,0.04)', 'rgba(226,232,240,0.09)', 1);
+    });
+
+    // Architectural room floor slab
+    poly3D(rctx, [[-5.0, 0, -4.0], [5.0, 0, -4.0], [5.0, 0, 4.0], [-5.0, 0, 4.0]], '#0c1320', 'rgba(226,232,240,0.16)', 1.2);
+    // Floor slab thickness edge
+    poly3D(rctx, [[-5.0, 0, 4.0], [5.0, 0, 4.0], [5.0, -0.22, 4.0], [-5.0, -0.22, 4.0]], '#060910', 'rgba(226,232,240,0.08)', 1);
+
+    // Architectural 1m slate floor tile seams
+    rctx.strokeStyle = 'rgba(148, 163, 184, 0.065)';
+    rctx.lineWidth = 1;
+    for (var gx = -4; gx <= 4; gx++) {
+      var a = project3D(gx, 0.005, -4.0);
+      var b = project3D(gx, 0.005, 4.0);
+      rctx.beginPath(); rctx.moveTo(a.x, a.y); rctx.lineTo(b.x, b.y); rctx.stroke();
+    }
+    for (var gz = -3; gz <= 3; gz++) {
+      var c = project3D(-5.0, 0.005, gz);
+      var d = project3D(5.0, 0.005, gz);
+      rctx.beginPath(); rctx.moveTo(c.x, c.y); rctx.lineTo(d.x, d.y); rctx.stroke();
+    }
+
+    // Minimalist espresso counter along back wall
+    poly3D(rctx, [[-3.4, 0, -2.85], [2.4, 0, -2.85], [2.4, 1.02, -2.85], [-3.4, 1.02, -2.85]], '#141e30', 'rgba(226,232,240,0.14)', 1);
+    poly3D(rctx, [[-3.4, 1.02, -3.55], [2.4, 1.02, -3.55], [2.4, 1.02, -2.85], [-3.4, 1.02, -2.85]], '#1c283d', 'rgba(226,232,240,0.18)', 1);
+    poly3D(rctx, [[2.4, 0, -2.85], [2.4, 0, -3.55], [2.4, 1.02, -3.55], [2.4, 1.02, -2.85]], '#0f1726', 'rgba(226,232,240,0.10)', 1);
+
+    // Painter-sorted 3D drawables (tables, people, sensor rig)
+    var drawables = [
+      { depth: project3D(-2.2, 0, 0.15).depth, draw: function () { drawTable3D(-2.2, 0.15); } },
+      { depth: project3D(1.85, 0, 0.15).depth, draw: function () { drawTable3D(1.85, 0.15); } },
+      { depth: project3D(state.rig.x, 0, state.rig.z).depth, draw: function () { drawSensorRig3D(evals); } }
+    ];
+    for (var i = 0; i < evals.length; i++) {
+      (function (ev) {
+        drawables.push({
+          depth: project3D(ev.person.x, 0, ev.person.z).depth,
+          draw: function () { drawPerson3D(ev, nowMs); }
+        });
+      })(evals[i]);
+    }
+    drawables.sort(function (u, v) { return v.depth - u.depth; });
+    for (var k = 0; k < drawables.length; k++) drawables[k].draw();
+
+    // Subtle corner legend inside room canvas
+    rctx.save();
+    rctx.fillStyle = 'rgba(7, 10, 16, 0.78)';
+    rrect(rctx, 14, 14, 212, 26, 6);
+    rctx.fill();
+    rctx.strokeStyle = 'rgba(226, 232, 240, 0.12)';
+    rctx.lineWidth = 1;
+    rctx.stroke();
+    rctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    rctx.fillStyle = '#94a3b8';
+    rctx.textAlign = 'left';
+    rctx.textBaseline = 'middle';
+    rctx.fillText('CAFÉ L\'EXEMPLE · BLE 10m + FOV', 24, 27.5);
+
+    var deg = Math.round(((state.rig.yaw * 180 / Math.PI) % 360 + 360) % 360);
+    document.getElementById('rigCoords').textContent =
+      'POS (' + state.rig.x.toFixed(1) + ', ' + state.rig.z.toFixed(1) + ') · YAW ' + deg + '°';
+    rctx.restore();
+  }
+
+  // ------------------------------------------------------------------
+  // First-Person OpenXR Passthrough Mini-Visor Renderer
+  // ------------------------------------------------------------------
+  function drawPassthroughVisor(evals, nowMs) {
+    var dict = I18N[state.lang];
+    var vLbl = dict.visorLabels;
+    var prof = PROFILES[state.profileId];
+    vctx.clearRect(0, 0, VW, VH);
+
+    // Interior café backdrop
+    var bg = vctx.createLinearGradient(0, 0, 0, VH);
+    bg.addColorStop(0, '#090f19');
+    bg.addColorStop(0.62, '#111a2b');
+    bg.addColorStop(1, '#070b12');
+    vctx.fillStyle = bg;
+    vctx.fillRect(0, 0, VW, VH);
+
+    // Perspective horizon counter bar
+    vctx.fillStyle = '#131d2f';
+    vctx.fillRect(0, VH * 0.66, VW, VH * 0.34);
+    vctx.fillStyle = 'rgba(226,232,240,0.09)';
+    vctx.fillRect(0, VH * 0.66, VW, 1.5);
+
+    // Filter and depth-sort people currently inside the sensor's FOV frustum
+    var visible = evals.filter(function (e) { return e.inFov; });
+    visible.sort(function (a, b) { return b.camForward - a.camForward; });
+
+    var halfFov = (prof.fovDeg * Math.PI / 180) * 0.5;
+    var visorFocal = (VW * 0.46) / Math.tan(halfFov);
+
+    var protectedCount = 0;
+    var doctorAllowedCount = 0;
+    var anyNoRetain = false;
+
+    if (!visible.length) {
+      vctx.font = '600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      vctx.fillStyle = 'rgba(148, 163, 184, 0.62)';
+      vctx.textAlign = 'center';
+      vctx.textBaseline = 'middle';
+      vctx.fillText(vLbl.empty, VW / 2, VH * 0.48);
+    }
+
+    for (var i = 0; i < visible.length; i++) {
+      var ev = visible[i];
+      if (ev.redactedFace || ev.mutedVoice || ev.anonIdentity || ev.noRetain) protectedCount++;
+      if (ev.doctorAllowed) doctorAllowedCount++;
+      if (ev.noRetain) anyNoRetain = true;
+
+      var sx = VW * 0.5 + (ev.camRight / ev.camForward) * visorFocal;
+      var sc = Math.max(0.58, Math.min(1.38, 3.05 / ev.camForward));
+      var baseY = VH * 0.72 + (1.0 - sc) * 18;
+      var headY = baseY - 122 * sc;
+      var hr = 24 * sc;
+
+      // Shoulders / Torso
+      vctx.save();
+      vctx.fillStyle = ev.person.coat;
+      vctx.beginPath();
+      vctx.moveTo(sx - 44 * sc, baseY);
+      vctx.quadraticCurveTo(sx - 40 * sc, baseY - 68 * sc, sx - 16 * sc, baseY - 76 * sc);
+      vctx.lineTo(sx + 16 * sc, baseY - 76 * sc);
+      vctx.quadraticCurveTo(sx + 40 * sc, baseY - 68 * sc, sx + 44 * sc, baseY);
+      vctx.closePath();
+      vctx.fill();
+      vctx.strokeStyle = 'rgba(226,232,240,0.12)';
+      vctx.lineWidth = 1;
+      vctx.stroke();
+
+      // Head: Redacted vs Clear
+      if (ev.redactedFace) {
+        if (state.shader === 'blur') {
+          vctx.save();
+          vctx.beginPath();
+          vctx.arc(sx, headY, hr + 3, 0, Math.PI * 2);
+          vctx.clip();
+          var g = vctx.createRadialGradient(sx, headY, 2, sx, headY, hr + 4);
+          g.addColorStop(0, 'rgba(148,163,184,0.58)');
+          g.addColorStop(0.65, 'rgba(51,65,85,0.78)');
+          g.addColorStop(1, 'rgba(15,23,42,0.92)');
+          vctx.fillStyle = g;
+          vctx.fillRect(sx - hr - 4, headY - hr - 4, (hr + 4) * 2, (hr + 4) * 2);
+          vctx.restore();
+          vctx.strokeStyle = '#34d399';
+          vctx.lineWidth = 1.5;
+          vctx.beginPath();
+          vctx.arc(sx, headY, hr + 3, 0, Math.PI * 2);
+          vctx.stroke();
+        } else if (state.shader === 'mosaic') {
+          var box = (hr + 3) * 2;
+          var fx = sx - hr - 3, fy = headY - hr - 3;
+          var cell = box / 6;
+          vctx.save();
+          rrect(vctx, fx, fy, box, box, 8);
+          vctx.clip();
+          for (var my = 0; my < 6; my++) {
+            for (var mx = 0; mx < 6; mx++) {
+              var sh = 26 + ((mx * 19 + my * 29) % 38);
+              vctx.fillStyle = 'rgb(' + sh + ',' + (sh + 12) + ',' + (sh + 18) + ')';
+              vctx.fillRect(fx + mx * cell, fy + my * cell, cell + 0.5, cell + 0.5);
+            }
+          }
+          vctx.restore();
+          vctx.strokeStyle = '#34d399';
+          vctx.lineWidth = 1.5;
+          rrect(vctx, fx, fy, box, box, 8);
+          vctx.stroke();
+        } else {
+          vctx.fillStyle = '#070a10';
+          vctx.beginPath();
+          vctx.arc(sx, headY, hr + 2, 0, Math.PI * 2);
+          vctx.fill();
+          vctx.strokeStyle = '#34d399';
+          vctx.lineWidth = 1.7;
+          vctx.stroke();
+          vctx.strokeStyle = '#eef2f8';
+          vctx.beginPath();
+          vctx.moveTo(sx - hr * 0.45, headY + hr * 0.45);
+          vctx.lineTo(sx + hr * 0.45, headY - hr * 0.45);
+          vctx.stroke();
+        }
+      } else {
+        vctx.fillStyle = ev.person.skin;
+        vctx.beginPath();
+        vctx.arc(sx, headY, hr, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.fillStyle = ev.person.hair;
+        vctx.beginPath();
+        vctx.arc(sx, headY - hr * 0.16, hr, Math.PI * 1.05, Math.PI * 1.95);
+        vctx.fill();
+        vctx.fillStyle = '#0d121c';
+        vctx.beginPath();
+        vctx.arc(sx - hr * 0.32, headY - hr * 0.05, Math.max(1.5, 2.2 * sc), 0, Math.PI * 2);
+        vctx.arc(sx + hr * 0.32, headY - hr * 0.05, Math.max(1.5, 2.2 * sc), 0, Math.PI * 2);
+        vctx.fill();
+      }
+
+      // Optical target corners
+      var pad = hr + 8;
+      var bx = sx - pad, by = headY - pad, bw = pad * 2, bh = pad * 2, cl = 8;
+      var bCol = ev.doctorAllowed ? '#38bdf8' : (ev.person.active ? '#34d399' : '#ef4444');
+      vctx.strokeStyle = bCol;
+      vctx.lineWidth = 1.5;
+      vctx.beginPath();
+      vctx.moveTo(bx, by + cl); vctx.lineTo(bx, by); vctx.lineTo(bx + cl, by);
+      vctx.moveTo(bx + bw - cl, by); vctx.lineTo(bx + bw, by); vctx.lineTo(bx + bw, by + cl);
+      vctx.moveTo(bx, by + bh - cl); vctx.lineTo(bx, by + bh); vctx.lineTo(bx + cl, by + bh);
+      vctx.moveTo(bx + bw - cl, by + bh); vctx.lineTo(bx + bw, by + bh); vctx.lineTo(bx + bw, by + bh - cl);
+      vctx.stroke();
+
+      // Label tag & acoustic bar below subject
+      var lbl = ev.doctorAllowed ? (ev.person.name.toUpperCase() + ' · ' + vLbl.docAllow) :
+                (ev.anonIdentity ? vLbl.anon : (ev.person.name.toUpperCase() + ' · ' + (ev.person.active ? 'ID' : vLbl.noSig)));
+      var tw = Math.min(180, Math.max(92, lbl.length * 6.4 + 14));
+      rrect(vctx, sx - tw / 2, baseY + 6, tw, 20, 5);
+      vctx.fillStyle = 'rgba(7,10,16,0.88)';
+      vctx.fill();
+      vctx.strokeStyle = ev.doctorAllowed ? 'rgba(56,189,248,0.6)' : (ev.person.active ? 'rgba(52,211,153,0.55)' : 'rgba(239,68,68,0.55)');
+      vctx.lineWidth = 1;
+      vctx.stroke();
+      vctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      vctx.fillStyle = bCol;
+      vctx.textAlign = 'center';
+      vctx.textBaseline = 'middle';
+      vctx.fillText(lbl, sx, baseY + 16.5);
+
+      // Mini acoustic waveform strip
+      var wy = baseY + 30;
+      for (var bi = 0; bi < 5; bi++) {
+        var barH = ev.mutedVoice ? 2 : (reducedMotion ? (4 + (bi % 2) * 4) : (3 + Math.abs(Math.sin(nowMs * 0.008 + bi * 1.1 + i)) * 9));
+        vctx.fillStyle = ev.mutedVoice ? '#34d399' : '#f87171';
+        vctx.fillRect(sx - 20 + bi * 5, wy + 5 - barH / 2, 3, barH);
+      }
+      vctx.font = '600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      vctx.textAlign = 'left';
+      vctx.fillStyle = ev.mutedVoice ? '#34d399' : '#f87171';
+      vctx.fillText(ev.mutedVoice ? vLbl.muted : vLbl.audioOn, sx + 8, wy + 5.5);
+
+      vctx.restore();
+    }
+
+    // OpenXR corner reticles & top bar
+    vctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+    vctx.lineWidth = 1.4;
+    var m = 12, l = 16;
+    vctx.beginPath();
+    vctx.moveTo(m, m + l); vctx.lineTo(m, m); vctx.lineTo(m + l, m);
+    vctx.moveTo(VW - m - l, m); vctx.lineTo(VW - m, m); vctx.lineTo(VW - m, m + l);
+    vctx.moveTo(m, VH - m - l); vctx.lineTo(m, VH - m); vctx.lineTo(m + l, VH - m);
+    vctx.moveTo(VW - m - l, VH - m); vctx.lineTo(VW - m, VH - m); vctx.lineTo(VW - m, VH - m - l);
+    vctx.stroke();
+
+    vctx.fillStyle = 'rgba(7, 10, 16, 0.80)';
+    rrect(vctx, 20, 18, 198, 22, 5); vctx.fill();
+    vctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    vctx.fillStyle = state.profileId === 'medical-device' ? '#38bdf8' : '#eef2f8';
+    vctx.textAlign = 'left';
+    vctx.textBaseline = 'middle';
+    vctx.fillText('OPENXR · ' + dict.profiles[state.profileId].name.toUpperCase(), 28, 29.5);
+
+    vctx.fillStyle = 'rgba(7, 10, 16, 0.80)';
+    rrect(vctx, VW - 144, 18, 124, 22, 5); vctx.fill();
+    vctx.textAlign = 'right';
+    vctx.fillStyle = '#94a3b8';
+    vctx.fillText('FOV ' + prof.fovDeg + '° · ' + visible.length + ' IN VIEW', VW - 28, 29.5);
+
+    // Update SPEC-OPENXR.md HUD strip below visor
+    var hudStrip = document.getElementById('openxrHudStrip');
+    document.getElementById('openxrHudText').textContent = dict.hudProtected(protectedCount, doctorAllowedCount);
+    hudStrip.className = 'openxr-hud-strip' + (protectedCount > 0 ? '' : (visible.length > 0 ? ' warn' : ' clear'));
+
+    var meshTag = document.getElementById('openxrMeshTag');
+    meshTag.textContent = (anyNoRetain || state.profileId === 'delivery-robot' && protectedCount > 0) ? dict.meshBlocked : dict.meshAllowed;
+  }
+
+  // ------------------------------------------------------------------
+  // UI Sync for Roster, Subject Controls, Profiles, and I18N
+  // ------------------------------------------------------------------
+  function updateControlsUI() {
+    var dict = I18N[state.lang];
+    var prof = dict.profiles[state.profileId];
+    document.getElementById('profileDescText').innerHTML = prof.desc;
+    var scopeTag = document.getElementById('profileScopeTag');
+    scopeTag.textContent = prof.scopeTag;
+    scopeTag.className = 'profile-scope-tag' + (state.profileId === 'medical-device' ? ' doctor' : '');
+
+    document.querySelectorAll('[data-profile]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-profile') === state.profileId ? 'true' : 'false');
+    });
+
+    // Roster dots & meta
+    var evals = people.map(evaluatePerson);
+    for (var i = 0; i < evals.length; i++) {
+      var ev = evals[i];
+      var p = ev.person;
+      var dot = document.getElementById('rd-' + p.id);
+      var meta = document.getElementById('rm-' + p.id);
+      dot.className = 'state-dot' + (ev.doctorAllowed ? ' doc' : (p.active ? ' prot' : ''));
+      meta.textContent = !p.active ? 'BLE OFF' : (p.doctor ? 'allow: doctor' : 'BLE ON');
+    }
+
+    document.querySelectorAll('[data-person]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-person') === state.selectedPersonId ? 'true' : 'false');
+    });
+
+    // Selected subject inspector
+    var sel = getPerson(state.selectedPersonId);
+    var selEv = evaluatePerson(sel);
+    document.getElementById('selSubjectTitle').textContent = dict.selPrefix + sel.name;
+    document.getElementById('selEphemHex').textContent = '0x' + hex8(sel.ephemeralId);
+    document.getElementById('sw-active').setAttribute('aria-checked', sel.active ? 'true' : 'false');
+    document.getElementById('sw-doctor').setAttribute('aria-checked', sel.doctor ? 'true' : 'false');
+    document.querySelectorAll('[data-pflag]').forEach(function (btn) {
+      var f = btn.getAttribute('data-pflag');
+      btn.setAttribute('aria-checked', sel.flags[f] ? 'true' : 'false');
+    });
+
+    var decStrip = document.getElementById('subjectDecision');
+    var decTxt = document.getElementById('subjectDecisionText');
+    var fovTag = document.getElementById('subjectInFovTag');
+    decStrip.className = 'decision-strip ' + (selEv.doctorAllowed ? 'doc' : (selEv.redactedFace ? 'prot' : 'exp'));
+    decTxt.textContent = 'Perimeter.decide() → blur: ' + selEv.decision.blur +
+      (selEv.decision.allowedScope ? ' · allowedScope: "' + selEv.decision.allowedScope + '"' : '') +
+      ' · ' + selEv.decision.reason;
+    fovTag.textContent = (selEv.inFov ? dict.inFov : dict.outFov) + ' · ' + selEv.dist.toFixed(1) + ' m';
+
+    renderGattTelemetry();
+    renderPresenceCommitment();
+    return evals;
+  }
+
+  function detectLang() {
+    try {
+      var q = new URLSearchParams(window.location.search).get('lang');
+      if (q === 'en' || q === 'fr') return q;
+      var saved = localStorage.getItem('perimeter_lang');
+      if (saved === 'en' || saved === 'fr') return saved;
+    } catch (e) {}
+    return 'fr';
+  }
+
+  function applyLang(lang) {
+    state.lang = lang === 'en' ? 'en' : 'fr';
+    document.documentElement.lang = state.lang;
+    try { localStorage.setItem('perimeter_lang', state.lang); } catch (e) {}
+    var dict = I18N[state.lang];
+    document.title = dict.pageTitle;
+    var md = document.querySelector('meta[name="description"]');
+    if (md) md.setAttribute('content', dict.pageDesc);
+
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (typeof dict[k] === 'string') el.innerHTML = dict[k];
+    });
+
+    // Dynamic aria-label updates on FR <-> EN toggle
+    var ariaMap = dict.aria;
+    Object.keys(ariaMap).forEach(function (id) {
+      var target = document.getElementById(id);
+      if (target) target.setAttribute('aria-label', ariaMap[id]);
+    });
+
+    document.getElementById('langFr').setAttribute('aria-pressed', state.lang === 'fr' ? 'true' : 'false');
+    document.getElementById('langEn').setAttribute('aria-pressed', state.lang === 'en' ? 'true' : 'false');
+    updateEngineBadge();
+    renderMerkleTree();
+    var evals = updateControlsUI();
+    drawRoomScene(evals, performance.now());
+    drawPassthroughVisor(evals, performance.now());
+  }
+
+  // ------------------------------------------------------------------
+  // Pointer Drag, Person Click Hit-Test & WASD / Arrow Navigation
+  // ------------------------------------------------------------------
+  function canvasCoords(ev) {
+    var rect = roomCanvas.getBoundingClientRect();
+    return {
+      x: (ev.clientX - rect.left) * (RW / rect.width),
+      y: (ev.clientY - rect.top) * (RH / rect.height)
+    };
+  }
+
+  roomCanvas.addEventListener('pointerdown', function (ev) {
+    roomCanvas.setPointerCapture(ev.pointerId);
+    state.dragging = true;
+    state.dragStart = canvasCoords(ev);
+    state.dragMoved = false;
+  });
+
+  roomCanvas.addEventListener('pointermove', function (ev) {
+    if (!state.dragging) return;
+    var pt = canvasCoords(ev);
+    var d = Math.hypot(pt.x - state.dragStart.x, pt.y - state.dragStart.y);
+    if (d > 5) {
+      state.dragMoved = true;
+      if (state.autoOrbit) {
+        state.autoOrbit = false;
+        document.getElementById('btnAutoOrbit').setAttribute('aria-pressed', 'false');
+      }
+      var fl = screenToFloor(pt.x, pt.y);
+      if (ev.shiftKey) {
+        state.rig.x = fl.x;
+        state.rig.z = fl.z;
+      } else {
+        state.rig.yaw = Math.atan2(fl.z - state.rig.z, fl.x - state.rig.x);
+      }
+      var evals = updateControlsUI();
+      drawRoomScene(evals, performance.now());
+      drawPassthroughVisor(evals, performance.now());
+    }
+  });
+
+  roomCanvas.addEventListener('pointerup', function (ev) {
+    if (!state.dragging) return;
+    state.dragging = false;
+    var pt = canvasCoords(ev);
+    if (!state.dragMoved) {
+      // Check hit-test on any of the 4 people
+      var hit = null;
+      var bestD = 999;
+      for (var i = 0; i < people.length; i++) {
+        var sp = people[i].screenPos;
+        if (!sp) continue;
+        var dist = Math.hypot(pt.x - sp.x, pt.y - sp.y);
+        if (dist <= sp.r && dist < bestD) {
+          bestD = dist;
+          hit = people[i];
+        }
+      }
+      if (hit) {
+        state.selectedPersonId = hit.id;
+        var evals = updateControlsUI();
+        drawRoomScene(evals, performance.now());
+        drawPassthroughVisor(evals, performance.now());
+      } else {
+        // Aim towards clicked floor point
+        if (state.autoOrbit) {
+          state.autoOrbit = false;
+          document.getElementById('btnAutoOrbit').setAttribute('aria-pressed', 'false');
+        }
+        var fl = screenToFloor(pt.x, pt.y);
+        state.rig.yaw = Math.atan2(fl.z - state.rig.z, fl.x - state.rig.x);
+        var evs = updateControlsUI();
+        drawRoomScene(evs, performance.now());
+        drawPassthroughVisor(evs, performance.now());
+      }
+    }
+  });
+
+  window.addEventListener('keydown', function (ev) {
+    if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
+    var k = ev.key.toLowerCase();
+    if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright') {
+      if (ev.key.indexOf('Arrow') === 0 && document.activeElement === roomCanvas) ev.preventDefault();
+      state.keys[k] = true;
+      if (state.autoOrbit) {
+        state.autoOrbit = false;
+        document.getElementById('btnAutoOrbit').setAttribute('aria-pressed', 'false');
+      }
+    }
+  });
+  window.addEventListener('keyup', function (ev) {
+    delete state.keys[ev.key.toLowerCase()];
+  });
+
+  // ------------------------------------------------------------------
+  // Event Wiring
+  // ------------------------------------------------------------------
+  document.getElementById('langFr').addEventListener('click', function () { applyLang('fr'); });
+  document.getElementById('langEn').addEventListener('click', function () { applyLang('en'); });
+
+  document.querySelectorAll('[data-profile]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.profileId = btn.getAttribute('data-profile');
+      if (state.profileId === 'venue-cctv') {
+        state.rig.x = -3.9;
+        state.rig.z = -2.6;
+        state.rig.yaw = 0.52;
+        state.autoOrbit = false;
+        document.getElementById('btnAutoOrbit').setAttribute('aria-pressed', 'false');
+      }
+      var evals = updateControlsUI();
+      drawRoomScene(evals, performance.now());
+      drawPassthroughVisor(evals, performance.now());
+    });
+  });
+
+  document.querySelectorAll('[data-person]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.selectedPersonId = btn.getAttribute('data-person');
+      var evals = updateControlsUI();
+      drawRoomScene(evals, performance.now());
+      drawPassthroughVisor(evals, performance.now());
+    });
+  });
+
+  document.getElementById('sw-active').addEventListener('click', function () {
+    var p = getPerson(state.selectedPersonId);
+    p.active = !p.active;
+    p.ephemeralId = randomU32();
+    var evals = updateControlsUI();
+    drawRoomScene(evals, performance.now());
+    drawPassthroughVisor(evals, performance.now());
+  });
+
+  document.getElementById('sw-doctor').addEventListener('click', function () {
+    var p = getPerson(state.selectedPersonId);
+    p.doctor = !p.doctor;
+    var evals = updateControlsUI();
+    drawRoomScene(evals, performance.now());
+    drawPassthroughVisor(evals, performance.now());
+  });
+
+  document.querySelectorAll('[data-pflag]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var p = getPerson(state.selectedPersonId);
+      var f = btn.getAttribute('data-pflag');
+      p.flags[f] = !p.flags[f];
+      p.ephemeralId = randomU32();
+      var evals = updateControlsUI();
+      drawRoomScene(evals, performance.now());
+      drawPassthroughVisor(evals, performance.now());
+    });
+  });
+
+  document.getElementById('btnRotateSubject').addEventListener('click', function () {
+    var p = getPerson(state.selectedPersonId);
+    p.ephemeralId = randomU32();
+    var evals = updateControlsUI();
+    drawRoomScene(evals, performance.now());
+    drawPassthroughVisor(evals, performance.now());
+  });
+
+  document.querySelectorAll('[data-shader]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.shader = btn.getAttribute('data-shader');
+      document.querySelectorAll('[data-shader]').forEach(function (b) {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      drawPassthroughVisor(people.map(evaluatePerson), performance.now());
+    });
+  });
+
+  document.getElementById('btnAutoOrbit').addEventListener('click', function () {
+    state.autoOrbit = !state.autoOrbit;
+    this.setAttribute('aria-pressed', state.autoOrbit ? 'true' : 'false');
+  });
+
+  document.getElementById('btnResetRig').addEventListener('click', function () {
+    state.rig = { x: 0.1, z: 2.85, yaw: -Math.PI / 2 };
+    state.orbitAngle = 0.35;
+    var evals = updateControlsUI();
+    drawRoomScene(evals, performance.now());
+    drawPassthroughVisor(evals, performance.now());
+  });
+
+  document.getElementById('btnAppendReceipt').addEventListener('click', appendLiveReceipt);
+  document.getElementById('btnTamperLeaf0').addEventListener('click', tamperLeaf0);
+  document.getElementById('btnResetMerkle').addEventListener('click', resetMerkleChain);
+  document.getElementById('btnReplayGatt').addEventListener('click', replayGattHandshake);
+
+  document.getElementById('btnGenCommit').addEventListener('click', function () {
+    state.lastSalt = randomHex(16);
+    renderPresenceCommitment();
+  });
+  document.getElementById('btnNextEpoch').addEventListener('click', function () {
+    state.epochOffset += 1;
+    renderPresenceCommitment();
+  });
+
+  // ------------------------------------------------------------------
+  // Animation Loop (respects prefers-reduced-motion)
+  // ------------------------------------------------------------------
+  var lastFrameMs = performance.now();
+  function tick(nowMs) {
+    var dt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
+    lastFrameMs = nowMs;
+    var moved = false;
+
+    if (state.autoOrbit && !reducedMotion) {
+      state.orbitAngle += dt * 0.28;
+      state.rig.x = Math.sin(state.orbitAngle) * 2.15;
+      state.rig.z = 2.45 + Math.cos(state.orbitAngle * 0.8) * 0.65;
+      state.rig.yaw = Math.atan2(-0.55 - state.rig.z, 0.0 - state.rig.x);
+      moved = true;
+    } else {
+      var speed = 2.4 * dt;
+      var turn = 1.8 * dt;
+      if (state.keys['w'] || state.keys['arrowup']) {
+        state.rig.x += Math.cos(state.rig.yaw) * speed;
+        state.rig.z += Math.sin(state.rig.yaw) * speed;
+        moved = true;
+      }
+      if (state.keys['s'] || state.keys['arrowdown']) {
+        state.rig.x -= Math.cos(state.rig.yaw) * speed;
+        state.rig.z -= Math.sin(state.rig.yaw) * speed;
+        moved = true;
+      }
+      if (state.keys['a'] || state.keys['arrowleft']) {
+        state.rig.yaw -= turn;
+        moved = true;
+      }
+      if (state.keys['d'] || state.keys['arrowright']) {
+        state.rig.yaw += turn;
+        moved = true;
+      }
+      state.rig.x = Math.max(-4.5, Math.min(4.5, state.rig.x));
+      state.rig.z = Math.max(-3.5, Math.min(3.6, state.rig.z));
+    }
+
+    var evals = moved ? updateControlsUI() : people.map(evaluatePerson);
+    drawRoomScene(evals, nowMs);
+    drawPassthroughVisor(evals, nowMs);
+
+    if (!reducedMotion) {
+      requestAnimationFrame(tick);
+    }
+  }
+
+  window.addEventListener('resize', function () {
+    resizeCanvases();
+    var evals = people.map(evaluatePerson);
+    drawRoomScene(evals, performance.now());
+    drawPassthroughVisor(evals, performance.now());
+  });
+
+  // Boot
+  resizeCanvases();
+  document.getElementById('btnAutoOrbit').setAttribute('aria-pressed', state.autoOrbit ? 'true' : 'false');
+  seedMerkleChain();
+  applyLang(detectLang());
+  probeRustWasm();
+  if (!reducedMotion) requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

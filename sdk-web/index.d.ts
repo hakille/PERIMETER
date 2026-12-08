@@ -1,11 +1,12 @@
 /**
- * TypeScript definitions for @perimeter-protocol/sdk-web (v0.6.0)
+ * TypeScript definitions for @perimeter-protocol/sdk-web (v0.7.0)
  * 100% parity with Rust `perimeter-core`.
  */
 
-export const SDK_VERSION: '0.6.0';
+export const SDK_VERSION: '0.7.0';
 export const VERSION: 'PERIMETER-1';
 export const VERSION_V2: 'PERIMETER-2';
+export const COMMITMENT_VERSION: 'PERIMETER-COMMIT-V1';
 export const PERIMETER_BLE_SERVICE_UUID: '50455249-4D45-5445-5200-000000000001';
 export const PERIMETER_GATT_SIGNAL_CHAR_UUID: '50455249-4D45-5445-5200-000000000002';
 export const PERIMETER_GATT_RECEIPT_CHAR_UUID: '50455249-4D45-5445-5200-000000000003';
@@ -18,6 +19,7 @@ export const GATT_MAX_PAYLOAD_BYTES: 512;
 export const GATT_SESSION_TIMEOUT_SECS: 5;
 export const KNOWN_FLAGS: readonly ['no-face', 'no-voice', 'no-identify', 'no-retain'];
 export const FORBIDDEN_CANONICAL_RE: RegExp;
+export const GENESIS_PREV_HASH_HEX: string;
 
 export type KnownFlag = 'no-face' | 'no-voice' | 'no-identify' | 'no-retain';
 
@@ -34,7 +36,9 @@ export type PerimeterErrorCode =
   | 'INVALID_GATT_PAYLOAD'
   | 'PAYLOAD_TOO_LARGE'
   | 'ED25519_NOT_AVAILABLE'
-  | 'INVALID_KEY';
+  | 'INVALID_KEY'
+  | 'CHAIN_INTEGRITY_ERROR'
+  | 'WASM_ERROR';
 
 export const ERROR_CODES: Readonly<Record<PerimeterErrorCode, PerimeterErrorCode>>;
 
@@ -46,6 +50,7 @@ export class PerimeterError extends Error {
 
 export type ByteInput = Uint8Array | ArrayBuffer | ArrayBufferView | readonly number[] | string;
 export type RawBytes = Uint8Array | ArrayBuffer | ArrayBufferView | readonly number[];
+export type Hash32Input = Uint8Array | ArrayBuffer | ArrayBufferView | readonly number[] | string;
 
 export interface Ed25519Provider {
   derivePublicKey(secretKey: Uint8Array): Promise<Uint8Array | string> | Uint8Array | string;
@@ -93,7 +98,7 @@ export interface MergedSignal extends Signal {
   active_count: number;
 }
 
-export type SignalInput = string | Partial<Signal> & Record<string, unknown>;
+export type SignalInput = string | (Partial<Signal> & Record<string, unknown>);
 
 export interface SerializeOptions {
   compact?: boolean;
@@ -148,7 +153,7 @@ export interface ReceiptV2 {
   camera_signature: string | null;
 }
 
-export type ReceiptInput = string | Partial<ReceiptV2> & Record<string, unknown>;
+export type ReceiptInput = string | (Partial<ReceiptV2> & Record<string, unknown>);
 
 export interface BuildReceiptOptions {
   camerasSeen?: number;
@@ -215,6 +220,169 @@ export interface ReceiptChainResult {
   };
   replays: ReceiptChainReplay[];
   results: ReceiptChainEntryResult[];
+}
+
+// --- Merkle Tree (v0.7.0) ---
+export interface MerkleTree {
+  root: string | null;
+  levels: string[][];
+  leafCount: number;
+}
+
+export interface MerkleSibling {
+  hash: string;
+  isRight: boolean;
+}
+
+export interface MerkleProof {
+  leafIndex: number;
+  leafHash: string;
+  siblings: MerkleSibling[];
+  root: string;
+}
+
+export type MerkleProofInput = {
+  leafIndex?: number;
+  leafHash?: Hash32Input;
+  leaf_hash?: Hash32Input;
+  siblings: ReadonlyArray<
+    | { hash: Hash32Input; isRight?: boolean; is_right?: boolean }
+    | readonly [Hash32Input, boolean]
+  >;
+};
+
+// --- Unlinkable Presence Commitments (v0.7.0) ---
+export interface PresenceCommitmentParams {
+  saltHex?: string | Uint8Array;
+  salt_hex?: string | Uint8Array;
+  signalHash?: string;
+  signal_hash?: string;
+  placeId?: string;
+  place_id?: string;
+  timestamp: number;
+}
+
+export interface PresenceCommitment {
+  version: 'PERIMETER-COMMIT-V1';
+  commitment: string;
+  nullifier: string;
+  epoch: number;
+  epoch_15m: number;
+  timestamp: number;
+}
+
+export type PresenceCommitmentInput =
+  | string
+  | {
+      commitment: string;
+      nullifier: string;
+      epoch?: number;
+      epoch_15m?: number;
+      timestamp?: number;
+    };
+
+// --- Spatial / OpenXR Runtime Policy (v0.7.0) ---
+export interface Pose3D {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface BoundingBox3D {
+  center: Pose3D;
+  halfExtents?: Pose3D;
+  half_extents?: Pose3D;
+}
+
+export interface OpenXrBystander {
+  id?: string | number;
+  ephemeralId?: number;
+  ephemeral_id?: number;
+  signal?: SignalInput | null;
+  signals?: readonly SignalInput[];
+  advertisement?: BleAdvertisement | RawBytes | null;
+  ble?: BleAdvertisement | RawBytes | null;
+  faceRegion2d?: FaceRect | null;
+  face_region_2d?: FaceRect | null;
+  volume3d?: BoundingBox3D | null;
+  volume_3d?: BoundingBox3D | null;
+  distanceMeters?: number;
+  distance_meters?: number;
+}
+
+export interface OpenXrFrameRequest {
+  nowUnix?: number;
+  now?: number;
+  scope?: string | null;
+  placeScope?: string | null;
+  style?: RedactionMode;
+  maxSkewSecs?: number;
+  bystanders: readonly OpenXrBystander[];
+}
+
+export interface OpenXrPassthroughMask {
+  id: string | number;
+  region2d: FaceRect | null;
+  volume3d: BoundingBox3D | null;
+  style: RedactionMode;
+  blurFace: boolean;
+  blockIdentification: boolean;
+  muteAudioSector: boolean;
+  forbidMeshRetention: boolean;
+}
+
+export interface OpenXrFrameResult {
+  passthroughBlurIds: Array<string | number>;
+  muteAudioCapture: boolean;
+  suppressIdentityOverlay: boolean;
+  forbidRetention: boolean;
+  protectedCount: number;
+  wearerHudIndicator: string;
+  blockSceneRecording: boolean;
+  blockSpatialMeshPersistence: boolean;
+  passthroughMasks: OpenXrPassthroughMask[];
+  effectiveFlags: Flags;
+  exemptedIds: Array<string | number>;
+}
+
+// --- Rust WASM Bridge (v0.7.0) ---
+export type PerimeterWasmSource =
+  | Uint8Array
+  | ArrayBuffer
+  | ArrayBufferView
+  | string
+  | URL
+  | Response
+  | WebAssembly.Module
+  | WebAssembly.Instance;
+
+export interface LoadPerimeterWasmOptions {
+  imports?: WebAssembly.Imports;
+  fetch?: typeof fetch;
+}
+
+export interface PerimeterWasmBridge {
+  readonly memory: WebAssembly.Memory;
+  readonly rawExports: WebAssembly.Exports;
+  info(): unknown;
+  audit(): unknown;
+  vectors(): unknown;
+  verifySignal(signalJson: SignalInput, nowUnix?: number, maxSkew?: number): unknown;
+  verifyReceipt(
+    receiptJson: ReceiptInput,
+    signalJson: SignalInput,
+    placePubKeyHex?: string | null,
+    nowUnix?: number
+  ): unknown;
+  encodeBle(flagsMask: number | Partial<Flags>, expiresAt: number, ephemeralId: number): unknown;
+  decodeBle(bytes: RawBytes | string): unknown;
+  openxrEval(reqObj: string | Record<string, unknown>): unknown;
+  createCommitment(
+    saltHex: string | PresenceCommitmentParams,
+    signalHash?: string,
+    placeId?: string,
+    timestamp?: number
+  ): unknown;
 }
 
 export type RedactionMode = 'blur' | 'pixelate' | 'silhouette';
@@ -383,6 +551,26 @@ export function decodeBleAdvertisement(input: RawBytes): BleAdvertisement;
 export function bleFromSignal(signal: SignalInput, ephemeralId?: number): BleAdvertisement;
 export function isBleExpired(adv: Pick<BleAdvertisement, 'expires_at'>, now?: number): boolean;
 
+// --- Merkle Tree ---
+export function merkleLeafHash(entryHashBytes32: Hash32Input): Uint8Array;
+export function merkleNodeHash(left32: Hash32Input, right32: Hash32Input): Uint8Array;
+export function computeChainedEntryHash(
+  seq: number | bigint,
+  prevHashBytes32: Hash32Input,
+  receipt: ReceiptInput
+): Uint8Array;
+export function buildMerkleTree(entryHashesHex: readonly Hash32Input[]): MerkleTree;
+export function getMerkleProof(entryHashesHex: readonly Hash32Input[], index: number): MerkleProof;
+export function verifyMerkleProof(proof: MerkleProofInput, expectedRootHex: Hash32Input): boolean;
+
+// --- Unlinkable Presence Commitments ---
+export function randomSaltHex(): string;
+export function createPresenceCommitment(params: PresenceCommitmentParams): PresenceCommitment;
+export function verifyPresenceCommitment(
+  commitmentObj: PresenceCommitmentInput,
+  opening: PresenceCommitmentParams
+): boolean;
+
 // --- Policy ---
 export function decide(
   signal: SignalInput,
@@ -394,6 +582,11 @@ export function mergeSignals(
   signals: readonly (SignalInput | BleAdvertisement)[],
   now?: number
 ): MergedSignal;
+
+// --- Spatial / OpenXR ---
+export function distance3D(a: Pose3D, b: Pose3D): number;
+export function boundingBoxContains(box: BoundingBox3D, point: Pose3D): boolean;
+export function evaluateOpenXrFrame(params: OpenXrFrameRequest): OpenXrFrameResult;
 
 // --- Receipt ---
 export function parseReceipt(input: ReceiptInput): ReceiptV2;
@@ -441,5 +634,11 @@ export function createRedactionPipeline(options?: RedactionOptions): RedactionPi
 // --- Web Bluetooth ---
 export function getWebBluetoothCapabilities(nav?: Navigator | Record<string, unknown>): WebBluetoothCapabilities;
 export function createBleScanner(opts?: BleScannerOptions): BleScanner;
+
+// --- Rust WASM Bridge ---
+export function loadPerimeterWasm(
+  source: PerimeterWasmSource,
+  opts?: LoadPerimeterWasmOptions
+): Promise<PerimeterWasmBridge>;
 
 export as namespace Perimeter;

@@ -1,17 +1,29 @@
-//! Générateur déterministe de vecteurs de test dorés inter-langages (v0.6).
+//! Générateur déterministe de vecteurs de test dorés inter-langages et auto-audit (v0.7).
 //!
-//! Permet aux SDK Web, Swift, Kotlin et tiers de vérifier leur exacte conformité
+//! Permet aux SDK Web, Swift, Kotlin, WASM et tiers de vérifier leur exacte conformité
 //! bit-à-bit avec `perimeter-core` (SHA-256, RFC 4231 HMAC-SHA-256, RFC 5869
 //! HKDF-SHA-256, chaînes canoniques v1/v2/v3, `signal_hash`, annonce BLE 10 octets,
-//! GATT + découpage ATT MTU 23, Ed25519 si activé et racine Merkle).
+//! GATT + découpage ATT MTU 23, Ed25519 si activé, racine Merkle et engagement de
+//! présence salé `PERIMETER-COMMIT-V1`).
 
-use crate::ble::{BleAdvertisement, PERIMETER_BLE_SERVICE_UUID};
-use crate::crypto::{ed25519_available, hex_decode, hex_encode, hkdf_sha256, hmac_sha256, sha256};
+use crate::ble::{BleAdvertisement, EphemeralIdRotator, ReplayCache, PERIMETER_BLE_SERVICE_UUID};
+use crate::commitment::{create_presence_commitment, verify_presence_commitment};
+use crate::crypto::{
+    ct_eq, ed25519_available, hex_decode, hex_encode, hkdf_sha256, hmac_sha256, sha256,
+    Ed25519SecretKey,
+};
 use crate::gatt::{
-    chunk_att_payload, encode_gatt_signal_compact, ATT_DEFAULT_MTU, GATT_MAX_PAYLOAD_BYTES,
+    chunk_att_payload, encode_gatt_signal_compact, AttReassembler, AttReassemblyState,
+    FailSafeAction, GattSession, ATT_DEFAULT_MTU, GATT_MAX_PAYLOAD_BYTES,
     PERIMETER_GATT_RECEIPT_CHAR_UUID, PERIMETER_GATT_SIGNAL_CHAR_UUID,
 };
-use crate::json::escape_json_str;
+use crate::json::{escape_json_str, parse_json};
+use crate::mesh::{
+    verify_venue_bundle, MeshBystander, MeshSensor, SensorKind, SpatialMeshCoordinator,
+};
+use crate::policy::{
+    evaluate_openxr_frame, BoundingBox3D, BystanderObservation, Pose3D, Rect, RedactionStyle,
+};
 use crate::receipt::{signal_hash, ReceiptChain, ReceiptV2};
 use crate::signal::{AllowEntry, Flags, Signal};
 
@@ -21,9 +33,19 @@ pub const GOLDEN_NOW_UNIX: u64 = 1_798_761_600;
 pub const GOLDEN_EXPIRES_AT: u64 = 1_798_765_200;
 /// `ephemeral_id` de référence (`SPEC-V2.md` §2.2).
 pub const GOLDEN_EPHEMERAL_ID: u32 = 0x1234_5678;
+/// Sel déterministe de référence pour le vecteur d'engagement de présence (`[0x11; 32]`).
+pub const GOLDEN_COMMITMENT_SALT: [u8; 32] = [0x11u8; 32];
+
+/// Résultat d'un invariant individuel vérifié par [`run_security_audit`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditCheck {
+    pub name: &'static str,
+    pub pass: bool,
+    pub detail: String,
+}
 
 /// Génère un document JSON RFC 8259 strict contenant l'ensemble des vecteurs
-/// dorés déterministes de `perimeter-core` v0.6.
+/// dorés déterministes de `perimeter-core` v0.7.
 pub fn generate_golden_vectors_json() -> String {
     let sha_empty = hex_encode(&sha256(b""));
     let sha_abc = hex_encode(&sha256(b"abc"));
@@ -80,7 +102,6 @@ pub fn generate_golden_vectors_json() -> String {
 
     #[cfg(feature = "ed25519")]
     let ed25519_json = {
-        use crate::crypto::Ed25519SecretKey;
         let person_sk = Ed25519SecretKey::from_bytes([7u8; 32]);
         let person_pk = person_sk.public_key().expect("person pk");
         let mut sig_ed = signal.clone();
@@ -133,8 +154,18 @@ pub fn generate_golden_vectors_json() -> String {
         .map(|e| format!("\"{}\"", e.entry_hash_hex()))
         .collect();
 
+    // Presence commitment vector (salt = [0x11; 32], golden signal_hash, "cafe-lexemple", 1798761600)
+    let commit_salt_hex = hex_encode(&GOLDEN_COMMITMENT_SALT);
+    let commit_place_id = "cafe-lexemple";
+    let (golden_commit, _opening) = create_presence_commitment(
+        GOLDEN_COMMITMENT_SALT,
+        sig_hash.clone(),
+        commit_place_id,
+        GOLDEN_NOW_UNIX,
+    );
+
     format!(
-        "{{\"schema\":\"perimeter-golden-vectors-v0.6\",\"core_version\":\"{}\",\"ed25519_enabled\":{},\"sha256\":{{\"empty\":\"{sha_empty}\",\"abc\":\"{sha_abc}\"}},\"hmac_sha256_rfc4231\":{{\"case1\":\"{hmac_case1}\",\"case2\":\"{hmac_case2}\"}},\"hkdf_sha256_rfc5869\":{{\"case1_okm\":\"{hkdf_case1}\"}},\"signal\":{{\"subject\":\"{}\",\"issued_at\":{GOLDEN_NOW_UNIX},\"expires_at\":{GOLDEN_EXPIRES_AT},\"canonical_v1\":\"{}\",\"canonical_v3_sha256\":\"{canonical_v3_sha256}\",\"signal_hash\":\"{sig_hash}\",\"hmac_key_utf8\":\"{hmac_key}\",\"hmac_signature\":\"{hmac_sig}\",\"compact_json\":\"{}\"}},\"ble\":{{\"service_uuid\":\"{PERIMETER_BLE_SERVICE_UUID}\",\"ephemeral_id\":{GOLDEN_EPHEMERAL_ID},\"expires_at\":{GOLDEN_EXPIRES_AT},\"packet_hex\":\"{ble_packet_hex}\"}},\"gatt\":{{\"signal_char_uuid\":\"{PERIMETER_GATT_SIGNAL_CHAR_UUID}\",\"receipt_char_uuid\":\"{PERIMETER_GATT_RECEIPT_CHAR_UUID}\",\"max_payload_bytes\":{GATT_MAX_PAYLOAD_BYTES},\"default_att_mtu\":{ATT_DEFAULT_MTU},\"framed_signal_bytes\":{},\"framed_signal_hex\":\"{}\",\"att_mtu23_chunk_count\":{},\"att_mtu23_first_chunk_hex\":\"{first_chunk_hex}\"}},\"ed25519\":{ed25519_json},\"merkle_chain\":{{\"entry_count\":{},\"entry_hashes\":[{}],\"merkle_root_hex\":\"{merkle_root_hex}\"}}}}",
+        "{{\"schema\":\"perimeter-golden-vectors-v0.7\",\"core_version\":\"{}\",\"ed25519_enabled\":{},\"sha256\":{{\"empty\":\"{sha_empty}\",\"abc\":\"{sha_abc}\"}},\"hmac_sha256_rfc4231\":{{\"case1\":\"{hmac_case1}\",\"case2\":\"{hmac_case2}\"}},\"hkdf_sha256_rfc5869\":{{\"case1_okm\":\"{hkdf_case1}\"}},\"signal\":{{\"subject\":\"{}\",\"issued_at\":{GOLDEN_NOW_UNIX},\"expires_at\":{GOLDEN_EXPIRES_AT},\"canonical_v1\":\"{}\",\"canonical_v3_sha256\":\"{canonical_v3_sha256}\",\"signal_hash\":\"{sig_hash}\",\"hmac_key_utf8\":\"{hmac_key}\",\"hmac_signature\":\"{hmac_sig}\",\"compact_json\":\"{}\"}},\"ble\":{{\"service_uuid\":\"{PERIMETER_BLE_SERVICE_UUID}\",\"ephemeral_id\":{GOLDEN_EPHEMERAL_ID},\"expires_at\":{GOLDEN_EXPIRES_AT},\"packet_hex\":\"{ble_packet_hex}\"}},\"gatt\":{{\"signal_char_uuid\":\"{PERIMETER_GATT_SIGNAL_CHAR_UUID}\",\"receipt_char_uuid\":\"{PERIMETER_GATT_RECEIPT_CHAR_UUID}\",\"max_payload_bytes\":{GATT_MAX_PAYLOAD_BYTES},\"default_att_mtu\":{ATT_DEFAULT_MTU},\"framed_signal_bytes\":{},\"framed_signal_hex\":\"{}\",\"att_mtu23_chunk_count\":{},\"att_mtu23_first_chunk_hex\":\"{first_chunk_hex}\"}},\"ed25519\":{ed25519_json},\"merkle_chain\":{{\"entry_count\":{},\"entry_hashes\":[{}],\"merkle_root_hex\":\"{merkle_root_hex}\"}},\"commitment\":{{\"salt_hex\":\"{commit_salt_hex}\",\"signal_hash\":\"{sig_hash}\",\"place_id\":\"{commit_place_id}\",\"timestamp\":{GOLDEN_NOW_UNIX},\"epoch_15m\":{},\"commitment_hex\":\"{}\",\"nullifier_hex\":\"{}\"}}}}",
         env!("CARGO_PKG_VERSION"),
         ed25519_available(),
         escape_json_str(&signal.subject),
@@ -145,7 +176,306 @@ pub fn generate_golden_vectors_json() -> String {
         att_chunks.len(),
         chain.len(),
         entry_hashes_json.join(","),
+        golden_commit.epoch_15m,
+        golden_commit.commitment_hex(),
+        golden_commit.nullifier_hex(),
     )
+}
+
+/// Exécute les 9 invariants de sécurité de `perimeter-core` v0.7.0.
+/// Partagé par la CLI (`perimeter audit`) et le moteur WASM (`perimeter_wasm_audit`).
+pub fn run_security_audit() -> Vec<AuditCheck> {
+    let now = GOLDEN_NOW_UNIX;
+    let mut checks: Vec<AuditCheck> = Vec::with_capacity(9);
+
+    // 1. SHA-256 + RFC 4231 HMAC + RFC 5869 HKDF + ct_eq
+    let sha_ok = hex_encode(&sha256(b"abc"))
+        == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let hmac_ok = hex_encode(&hmac_sha256(&[0x0bu8; 20], b"Hi There"))
+        == "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7";
+    let mut hkdf_out = [0u8; 42];
+    let hkdf_ok = hkdf_sha256(
+        &hex_decode("000102030405060708090a0b0c").unwrap_or_default(),
+        &hex_decode("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b").unwrap_or_default(),
+        &hex_decode("f0f1f2f3f4f5f6f7f8f9").unwrap_or_default(),
+        &mut hkdf_out,
+    )
+    .is_ok()
+        && hex_encode(&hkdf_out)
+            == "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865";
+    let ct_ok = ct_eq(b"perimeter", b"perimeter") && !ct_eq(b"perimeter", b"perimeteR");
+    checks.push(AuditCheck {
+        name: "crypto_primitives",
+        pass: sha_ok && hmac_ok && hkdf_ok && ct_ok,
+        detail: "SHA-256 + RFC4231 HMAC + RFC5869 HKDF + ct_eq".to_string(),
+    });
+
+    // 2. JSON strict anti-smuggling & anti-duplication & u32 wraparound
+    let smuggled = r#"{"note":"\"no-face\":false","version":"PERIMETER-1","subject":"ephemeral-audit","flags":{"no-face":true,"no-voice":true,"no-identify":true,"no-retain":true},"expires_at":1798765200}"#;
+    let smug_ok = Signal::from_json(smuggled).is_ok_and(|s| s.flags.no_face);
+    let dup_rejected = parse_json(r#"{"a":1,"a":2}"#).is_err();
+    let wrap_rejected = ReceiptV2::from_json(
+        r#"{"version":"PERIMETER-2","cameras_seen":1,"honoured":1,"stored":4294967296,"timestamp":1798761600,"place_id":null,"signal_hash":"aa","camera_signature":null}"#,
+    )
+    .is_err();
+    let delim_rejected = Signal::new("ephemeral|inject", Flags::default(), now + 10)
+        .validate(now)
+        .is_err();
+    checks.push(AuditCheck {
+        name: "json_and_canonical_hardening",
+        pass: smug_ok && dup_rejected && wrap_rejected && delim_rejected,
+        detail: "anti-smuggling + duplicate-key + u32 overflow + delimiter injection".to_string(),
+    });
+
+    // 3. BLE + EphemeralIdRotator + ReplayCache
+    let rot = EphemeralIdRotator::new([0x77; 32]);
+    let id1 = rot.id_for_time(now, 0);
+    let id2 = rot.id_for_time(now + 900, 0);
+    let mut cache = ReplayCache::default();
+    let replay_ok =
+        cache.check_and_insert(id1, now).is_ok() && cache.check_and_insert(id1, now + 5).is_err();
+    let adv_overflow_ok = BleAdvertisement {
+        flags: Flags::default(),
+        expires_at: u64::from(u32::MAX) + 1,
+        ephemeral_id: id1,
+    }
+    .try_encode()
+    .is_err();
+    checks.push(AuditCheck {
+        name: "ble_rotation_and_replay_cache",
+        pass: id1 != id2 && replay_ok && adv_overflow_ok,
+        detail: format!("15-min unlinkable rotation (0x{id1:08x} -> 0x{id2:08x}) + ReplayCache"),
+    });
+
+    // 4. Ed25519 contract
+    let mut sig = Signal::new(
+        "ephemeral-audit",
+        Flags {
+            no_face: true,
+            no_voice: true,
+            no_identify: true,
+            no_retain: true,
+        },
+        now + 3600,
+    );
+    sig.issued_at = Some(now);
+    sig.allow.push(AllowEntry {
+        scope: "doctor".to_string(),
+        until: now + 3600,
+    });
+    sig.sign(b"audit-hmac");
+    #[cfg(feature = "ed25519")]
+    let ed_check_ok = {
+        let sk = Ed25519SecretKey::from_bytes([7u8; 32]);
+        // En mode Ed25519 v2, la signature Ed25519 remplace le HMAC v1 sur le fil GATT (≤ 512 o).
+        sig.signature = None;
+        sig.sign_ed25519_with(&sk).is_ok() && sig.verify_ed25519_signal().unwrap_or(false)
+    };
+    #[cfg(not(feature = "ed25519"))]
+    let ed_check_ok = {
+        let sk = Ed25519SecretKey::from_bytes([7u8; 32]);
+        matches!(
+            sig.sign_ed25519_with(&sk),
+            Err(crate::error::Error::Ed25519NotAvailable)
+        )
+    };
+    checks.push(AuditCheck {
+        name: "ed25519_contract",
+        pass: ed_check_ok,
+        detail: if ed25519_available() {
+            "Ed25519 verify_strict active & verified".to_string()
+        } else {
+            "Ed25519 honestly refuses with Ed25519NotAvailable".to_string()
+        },
+    });
+
+    // 5. GATT compact framing + ATT MTU 23 + GattSession fail-safe timeout
+    let framed = encode_gatt_signal_compact(&sig);
+    let gatt_ok = if let Ok(ref payload) = framed {
+        let chunks = chunk_att_payload(payload, ATT_DEFAULT_MTU).unwrap_or_default();
+        let mut r = AttReassembler::new();
+        let mut rebuilt = None;
+        for c in chunks {
+            if let Ok(AttReassemblyState::Complete(d)) = r.push_chunk(&c) {
+                rebuilt = Some(d);
+            }
+        }
+        let mut session = GattSession::new();
+        let adv = BleAdvertisement::from_signal(&sig, id1);
+        let _ = session.on_advertisement(adv, now, None);
+        let to_action = session.tick(now + 4);
+        rebuilt.as_deref() == Some(payload.as_slice())
+            && payload.len() <= GATT_MAX_PAYLOAD_BYTES
+            && to_action == Some(FailSafeAction::BlurOnDoubt)
+    } else {
+        false
+    };
+    checks.push(AuditCheck {
+        name: "gatt_att_and_failsafe_session",
+        pass: gatt_ok,
+        detail: format!(
+            "compact GATT {}B <= 512B + ATT MTU 23 + BlurOnDoubt timeout",
+            framed.as_ref().map_or(0, Vec::len)
+        ),
+    });
+
+    // 6. Merkle receipt chain + tamper detection
+    let h = signal_hash(&sig);
+    let mut chain = ReceiptChain::new();
+    for i in 0..3u64 {
+        let _ = chain.push(ReceiptV2::new(2, 2, 0, now + i * 30, h.clone()));
+    }
+    let merkle_ok = chain.verify_chain().is_ok()
+        && chain
+            .merkle_root()
+            .zip(chain.merkle_proof(1))
+            .is_some_and(|(root, proof)| proof.verify(&root));
+    checks.push(AuditCheck {
+        name: "merkle_receipt_chain",
+        pass: merkle_ok,
+        detail: "3-entry hash chain + SHA-256 Merkle inclusion proof".to_string(),
+    });
+
+    // 7. OpenXR spatial policy engine
+    let dir = evaluate_openxr_frame(
+        &[BystanderObservation {
+            ephemeral_id: id1,
+            signal: Some(sig.clone()),
+            advertisement: None,
+            face_region_2d: Some(Rect {
+                x: 0,
+                y: 0,
+                w: 32,
+                h: 32,
+            }),
+            volume_3d: Some(BoundingBox3D::new(
+                Pose3D::new(0.0, 1.6, -2.0),
+                Pose3D::new(0.3, 0.9, 0.3),
+            )),
+            distance_meters: 2.0,
+        }],
+        None,
+        now,
+        RedactionStyle::Blur,
+    );
+    let xr_ok = dir.protected_bystander_count == 1
+        && dir.block_scene_recording
+        && dir.block_spatial_mesh_persistence
+        && dir.mute_microphone
+        && dir.disable_face_recognition;
+    checks.push(AuditCheck {
+        name: "openxr_spatial_policy",
+        pass: xr_ok,
+        detail: dir.wearer_indicator,
+    });
+
+    // 8. Unlinkable salted presence commitment & selective disclosure
+    let (commit_a, opening_a) =
+        create_presence_commitment(GOLDEN_COMMITMENT_SALT, h.clone(), "cafe-lexemple", now);
+    let (commit_next, _) =
+        create_presence_commitment(GOLDEN_COMMITMENT_SALT, h, "cafe-lexemple", now + 900);
+    let mut tampered_opening = opening_a.clone();
+    tampered_opening.place_id = "other-venue".to_string();
+    let commit_ok = verify_presence_commitment(&commit_a, &opening_a)
+        && !verify_presence_commitment(&commit_a, &tampered_opening)
+        && commit_a.commitment != commit_next.commitment
+        && commit_a.nullifier != commit_next.nullifier
+        && format!("{opening_a:?}").contains("[REDACTED]");
+    checks.push(AuditCheck {
+        name: "presence_commitment",
+        pass: commit_ok,
+        detail: format!(
+            "salted SHA-256 commitment + 15m nullifier (epoch={}) + redacted opening",
+            commit_a.epoch_15m
+        ),
+    });
+
+    // 9. Multi-camera spatial mesh coordinator & venue transparency log
+    let mesh_ok = if let Ok(mut mesh) = SpatialMeshCoordinator::new("audit-clinic") {
+        mesh.register_sensor(MeshSensor::new(
+            "ar-01",
+            SensorKind::ArGlasses,
+            None,
+            Pose3D::new(0.0, 1.65, 0.0),
+        ));
+        mesh.register_sensor(MeshSensor::new(
+            "cam-02",
+            SensorKind::FixedCamera,
+            None,
+            Pose3D::new(2.0, 2.5, -1.0),
+        ));
+        mesh.register_sensor(MeshSensor::new(
+            "bot-03",
+            SensorKind::DeliveryRobot,
+            None,
+            Pose3D::new(-1.5, 0.8, -1.0),
+        ));
+        mesh.register_sensor(MeshSensor::new(
+            "med-04",
+            SensorKind::MedicalDevice,
+            Some("doctor".to_string()),
+            Pose3D::new(0.4, 1.5, -0.5),
+        ));
+        let adv = BleAdvertisement::from_signal(&sig, id1);
+        let bystander = MeshBystander {
+            ephemeral_id: id1,
+            signal: Some(sig),
+            advertisement: Some(adv),
+            face_region_2d: Some(Rect {
+                x: 10,
+                y: 10,
+                w: 48,
+                h: 48,
+            }),
+            volume_3d: Some(BoundingBox3D::new(
+                Pose3D::new(0.0, 1.6, -1.8),
+                Pose3D::new(0.3, 0.9, 0.3),
+            )),
+            pose: Pose3D::new(0.0, 1.6, -1.8),
+        };
+        #[cfg(feature = "ed25519")]
+        let (place_sk_opt, place_pk_opt) = {
+            let sk = Ed25519SecretKey::from_bytes([9u8; 32]);
+            let pk = sk.public_key().ok();
+            (Some(sk), pk)
+        };
+        #[cfg(not(feature = "ed25519"))]
+        let (place_sk_opt, place_pk_opt): (
+            Option<Ed25519SecretKey>,
+            Option<crate::crypto::Ed25519PublicKey>,
+        ) = (None, None);
+
+        if let Ok(evals) =
+            mesh.process_frame(&[bystander.clone(), bystander], now, place_sk_opt.as_ref())
+        {
+            let bundle = mesh.build_audit_bundle();
+            let verdict = verify_venue_bundle(&bundle, now, place_pk_opt.as_ref());
+            let scope_ok = evals.len() == 4
+                && evals[0].faces_blurred == 1
+                && evals[1].faces_blurred == 1
+                && evals[2].faces_blurred == 1
+                && evals[3].faces_blurred == 0
+                && evals[3].scope_exempted_signals == 1
+                && mesh.deduplicated_count() == 1;
+            #[cfg(feature = "ed25519")]
+            let sig_ok = verdict.fully_verified_with_signatures();
+            #[cfg(not(feature = "ed25519"))]
+            let sig_ok = verdict.ok();
+            scope_ok && sig_ok
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    checks.push(AuditCheck {
+        name: "spatial_mesh_coordinator",
+        pass: mesh_ok,
+        detail: "4 heterogeneous sensors + doctor scope exemption + ReplayCache + VenueAuditBundle"
+            .to_string(),
+    });
+
+    checks
 }
 
 #[cfg(test)]
@@ -162,7 +492,7 @@ mod tests {
         let parsed = parse_json(&j1).expect("JSON RFC 8259 valide");
         assert_eq!(
             parsed.get("schema").and_then(|v| v.as_str()),
-            Some("perimeter-golden-vectors-v0.6")
+            Some("perimeter-golden-vectors-v0.7")
         );
         assert_eq!(
             parsed
@@ -186,5 +516,43 @@ mod tests {
                 .map(str::len),
             Some(64)
         );
+        let commit_obj = parsed
+            .get("commitment")
+            .expect("vecteur commitment présent");
+        assert_eq!(
+            commit_obj.get("place_id").and_then(|v| v.as_str()),
+            Some("cafe-lexemple")
+        );
+        assert_eq!(
+            commit_obj.get("timestamp").and_then(|v| v.as_u64()),
+            Some(GOLDEN_NOW_UNIX)
+        );
+        assert_eq!(
+            commit_obj
+                .get("commitment_hex")
+                .and_then(|v| v.as_str())
+                .map(str::len),
+            Some(64)
+        );
+        assert_eq!(
+            commit_obj
+                .get("nullifier_hex")
+                .and_then(|v| v.as_str())
+                .map(str::len),
+            Some(64)
+        );
+    }
+
+    #[test]
+    fn security_audit_passes_all_nine_invariants() {
+        let checks = run_security_audit();
+        assert_eq!(checks.len(), 9);
+        for check in &checks {
+            assert!(
+                check.pass,
+                "invariant {} échoué : {}",
+                check.name, check.detail
+            );
+        }
     }
 }

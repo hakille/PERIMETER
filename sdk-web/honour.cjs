@@ -1,4 +1,4 @@
-// honour.js — PERIMETER Web SDK (v0.6.0)
+// honour.js — PERIMETER Web SDK (v0.7.0)
 //
 // GENERATED FROM sdk-web/src/*.js via `node sdk-web/scripts/build-umd.mjs`.
 // Do NOT hand-edit — edit files in sdk-web/src/ and re-run build-umd.mjs.
@@ -9,7 +9,8 @@
 //   - ESM: import from '@perimeter-protocol/sdk-web' (sdk-web/src/index.js)
 //
 // 100% parity with Rust `crates/perimeter-core`, `docs/specs/SPEC.md`,
-// `docs/specs/SPEC-V2.md`, `docs/specs/SPEC-GATT.md`, and `docs/guides/VERIFY.md`.
+// `docs/specs/SPEC-V2.md`, `docs/specs/SPEC-GATT.md`, `docs/specs/SPEC-OPENXR.md`,
+// and `docs/guides/VERIFY.md`.
 // Zero face detection, zero biometrics, zero network calls.
 // License: Apache-2.0.
 
@@ -28,18 +29,21 @@
   // src/constants.js
   // ==========================================================================
   /**
-   * PERIMETER Protocol constants (v0.6.0).
+   * PERIMETER Protocol constants (v0.7.0).
    * Parity with `crates/perimeter-core/src/lib.rs`, `docs/specs/SPEC.md`,
-   * `docs/specs/SPEC-V2.md`, and `docs/specs/SPEC-GATT.md`.
+   * `docs/specs/SPEC-V2.md`, `docs/specs/SPEC-GATT.md`, and `docs/specs/SPEC-OPENXR.md`.
    */
 
-  const SDK_VERSION = '0.6.0';
+  const SDK_VERSION = '0.7.0';
 
   /** PERIMETER-1 signal version string (docs/specs/SPEC.md §3.1). */
   const VERSION = 'PERIMETER-1';
 
   /** PERIMETER-2 receipt & Ed25519 canonical version string (docs/specs/SPEC-V2.md §4.2, §5). */
   const VERSION_V2 = 'PERIMETER-2';
+
+  /** Unlinkable salted presence commitment version string (v0.7.0). */
+  const COMMITMENT_VERSION = 'PERIMETER-COMMIT-V1';
 
   /** Provisional BLE service UUID (ASCII "PERIMETER" + 0x00 + ...0001; docs/specs/SPEC-V2.md §2.1). */
   const PERIMETER_BLE_SERVICE_UUID = '50455249-4D45-5445-5200-000000000001';
@@ -100,6 +104,8 @@
     PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
     ED25519_NOT_AVAILABLE: 'ED25519_NOT_AVAILABLE',
     INVALID_KEY: 'INVALID_KEY',
+    CHAIN_INTEGRITY_ERROR: 'CHAIN_INTEGRITY_ERROR',
+    WASM_ERROR: 'WASM_ERROR',
   });
 
   class PerimeterError extends Error {
@@ -1641,6 +1647,683 @@
   }
 
   // ==========================================================================
+  // src/merkle.js
+  // ==========================================================================
+  /**
+   * Domain-Separated SHA-256 Binary Merkle Tree & Hash-Chained Audit Entries.
+   *
+   * 100% bit-for-bit parity with Rust `crates/perimeter-core/src/receipt.rs`:
+   * - `computeChainedEntryHash(seq, prevHashBytes32, receipt)`:
+   *     SHA-256("PERIMETER-CHAIN-ENTRY\0" || u64_be(seq) || prev_hash_32
+   *             || u32_be(canon.len) || utf8(canon) || (1 || sig_64 | 0))
+   * - `merkleLeafHash(entryHashBytes32)`:
+   *     SHA-256("PERIMETER-MERKLE-LEAF\0" || entry_hash_32)
+   * - `merkleNodeHash(left32, right32)`:
+   *     SHA-256("PERIMETER-MERKLE-NODE\0" || left_32 || right_32)
+   *   (odd levels duplicate the trailing node, matching `ReceiptChain::merkle_root`).
+   */
+
+
+
+
+
+  const MERKLE_LEAF_DOMAIN = utf8Bytes('PERIMETER-MERKLE-LEAF\0');
+  const MERKLE_NODE_DOMAIN = utf8Bytes('PERIMETER-MERKLE-NODE\0');
+  const CHAIN_ENTRY_DOMAIN = utf8Bytes('PERIMETER-CHAIN-ENTRY\0');
+
+  /** 32 zero bytes (64-char hex) used as `prev_hash` for seq 0 in a receipt chain. */
+  const GENESIS_PREV_HASH_HEX = '00'.repeat(32);
+
+  function merkleNormalizeHash32(input, label) {
+    if (typeof input === 'string') {
+      return hexToBytes(input, 32, ERROR_CODES.CHAIN_INTEGRITY_ERROR);
+    }
+    const bytes = toUint8Array(input, ERROR_CODES.CHAIN_INTEGRITY_ERROR);
+    if (bytes.length !== 32) {
+      throw new PerimeterError(
+        ERROR_CODES.CHAIN_INTEGRITY_ERROR,
+        `${label} must be exactly 32 bytes (or 64 hex chars), got ${bytes.length} bytes`
+      );
+    }
+    return bytes;
+  }
+
+  function merkleWriteU32Be(buf, offset, value) {
+    buf[offset] = (value >>> 24) & 0xff;
+    buf[offset + 1] = (value >>> 16) & 0xff;
+    buf[offset + 2] = (value >>> 8) & 0xff;
+    buf[offset + 3] = value & 0xff;
+  }
+
+  function merkleWriteU64Be(buf, offset, value) {
+    let v;
+    if (typeof value === 'bigint') {
+      if (value < 0n || value > 0xffffffffffffffffn) {
+        throw new PerimeterError(
+          ERROR_CODES.CHAIN_INTEGRITY_ERROR,
+          'u64 value out of range (0..=2^64-1)'
+        );
+      }
+      v = value;
+    } else if (isUnsignedSafeInt(value)) {
+      v = BigInt(value);
+    } else {
+      throw new PerimeterError(
+        ERROR_CODES.CHAIN_INTEGRITY_ERROR,
+        'Expected non-negative integer or bigint for u64 field'
+      );
+    }
+    buf[offset] = Number((v >> 56n) & 0xffn);
+    buf[offset + 1] = Number((v >> 48n) & 0xffn);
+    buf[offset + 2] = Number((v >> 40n) & 0xffn);
+    buf[offset + 3] = Number((v >> 32n) & 0xffn);
+    buf[offset + 4] = Number((v >> 24n) & 0xffn);
+    buf[offset + 5] = Number((v >> 16n) & 0xffn);
+    buf[offset + 6] = Number((v >> 8n) & 0xffn);
+    buf[offset + 7] = Number(v & 0xffn);
+  }
+
+  /**
+   * Normalize a ReceiptV2 input (object or JSON string) into its canonical string
+   * and optional 64-byte Ed25519 signature bytes, matching `crates/perimeter-core/src/receipt.rs`.
+   */
+  function merkleExtractReceiptFields(receipt) {
+    let obj;
+    if (typeof receipt === 'string') {
+      try {
+        obj = JSON.parse(receipt);
+      } catch (e) {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid receipt JSON: ${e.message}`);
+      }
+    } else {
+      obj = receipt;
+    }
+    if (!isPlainObject(obj)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid receipt: expected JSON object');
+    }
+    if (obj.version !== VERSION_V2) {
+      throw new PerimeterError(
+        obj.version === undefined || obj.version === null
+          ? ERROR_CODES.MISSING_FIELD
+          : ERROR_CODES.UNSUPPORTED_VERSION,
+        `Invalid or unsupported receipt version: ${String(obj.version)}`
+      );
+    }
+    for (const field of ['cameras_seen', 'honoured', 'stored']) {
+      if (obj[field] === undefined || obj[field] === null) {
+        throw new PerimeterError(ERROR_CODES.MISSING_FIELD, `Missing required field: ${field}`);
+      }
+      if (!isUint32(obj[field])) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          `Invalid ${field}: expected unsigned 32-bit integer`
+        );
+      }
+    }
+    if (obj.timestamp === undefined || obj.timestamp === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: timestamp');
+    }
+    if (!isUnsignedSafeInt(obj.timestamp)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid timestamp: expected non-negative safe integer'
+      );
+    }
+    if (obj.signal_hash === undefined || obj.signal_hash === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: signal_hash');
+    }
+    if (!isHexString(obj.signal_hash, 64)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid signal_hash: expected 64 hex characters'
+      );
+    }
+    let placeId = '';
+    if (obj.place_id !== undefined && obj.place_id !== null) {
+      if (typeof obj.place_id !== 'string') {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid place_id: expected string or null');
+      }
+      if (FORBIDDEN_CANONICAL_RE.test(obj.place_id)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_CANONICAL_FIELD,
+          'Invalid place_id: contains forbidden canonical delimiter or control character'
+        );
+      }
+      placeId = obj.place_id;
+    }
+    let sigBytes = null;
+    if (obj.camera_signature !== undefined && obj.camera_signature !== null) {
+      if (!isHexString(obj.camera_signature, 128)) {
+        throw new PerimeterError(
+          ERROR_CODES.BAD_SIGNATURE,
+          'Invalid camera_signature: expected 128 hex characters'
+        );
+      }
+      sigBytes = hexToBytes(obj.camera_signature, 64, ERROR_CODES.BAD_SIGNATURE);
+    }
+    const canonical =
+      `PERIMETER-2-RECEIPT|${obj.cameras_seen}|${obj.honoured}|${obj.stored}|` +
+      `${obj.timestamp}|${placeId}|${obj.signal_hash.toLowerCase()}`;
+    return { canonical, sigBytes };
+  }
+
+  /**
+   * Domain-separated SHA-256 hash of a Merkle leaf (`"PERIMETER-MERKLE-LEAF\0" || entryHash32`).
+   * Parity with Rust `merkle_leaf_hash` (`crates/perimeter-core/src/receipt.rs`).
+   *
+   * @param {Uint8Array | string} entryHashBytes32
+   * @returns {Uint8Array} 32-byte SHA-256 digest
+   */
+  function merkleLeafHash(entryHashBytes32) {
+    const entry = merkleNormalizeHash32(entryHashBytes32, 'entryHash');
+    const buf = new Uint8Array(MERKLE_LEAF_DOMAIN.length + 32);
+    buf.set(MERKLE_LEAF_DOMAIN, 0);
+    buf.set(entry, MERKLE_LEAF_DOMAIN.length);
+    return sha256Bytes(buf);
+  }
+
+  /**
+   * Domain-separated SHA-256 hash of an internal Merkle node
+   * (`"PERIMETER-MERKLE-NODE\0" || left32 || right32`).
+   * Parity with Rust `merkle_node_hash` (`crates/perimeter-core/src/receipt.rs`).
+   *
+   * @param {Uint8Array | string} left32
+   * @param {Uint8Array | string} right32
+   * @returns {Uint8Array} 32-byte SHA-256 digest
+   */
+  function merkleNodeHash(left32, right32) {
+    const left = merkleNormalizeHash32(left32, 'left');
+    const right = merkleNormalizeHash32(right32, 'right');
+    const buf = new Uint8Array(MERKLE_NODE_DOMAIN.length + 64);
+    buf.set(MERKLE_NODE_DOMAIN, 0);
+    buf.set(left, MERKLE_NODE_DOMAIN.length);
+    buf.set(right, MERKLE_NODE_DOMAIN.length + 32);
+    return sha256Bytes(buf);
+  }
+
+  /**
+   * Compute the domain-separated hash-chained entry digest for a `ReceiptV2` at `seq`.
+   * Bit-for-bit identical to Rust `compute_chain_entry_hash` (`crates/perimeter-core/src/receipt.rs`):
+   *
+   *   SHA-256(
+   *     "PERIMETER-CHAIN-ENTRY\0"
+   *     || u64_be(seq)
+   *     || prev_hash_32
+   *     || u32_be(utf8(canon).length)
+   *     || utf8(canon)
+   *     || (sig ? [1, ...sig_64] : [0])
+   *   )
+   *
+   * @param {number | bigint} seq
+   * @param {Uint8Array | string} prevHashBytes32
+   * @param {string | Record<string, unknown>} receipt
+   * @returns {Uint8Array} 32-byte SHA-256 digest
+   */
+  function computeChainedEntryHash(seq, prevHashBytes32, receipt) {
+    const prevHash = merkleNormalizeHash32(prevHashBytes32, 'prevHash');
+    const { canonical, sigBytes } = merkleExtractReceiptFields(receipt);
+    const canonBytes = utf8Bytes(canonical);
+    const tailLen = sigBytes ? 1 + 64 : 1;
+    const totalLen = CHAIN_ENTRY_DOMAIN.length + 8 + 32 + 4 + canonBytes.length + tailLen;
+    const buf = new Uint8Array(totalLen);
+
+    let off = 0;
+    buf.set(CHAIN_ENTRY_DOMAIN, off);
+    off += CHAIN_ENTRY_DOMAIN.length;
+
+    merkleWriteU64Be(buf, off, seq);
+    off += 8;
+
+    buf.set(prevHash, off);
+    off += 32;
+
+    merkleWriteU32Be(buf, off, canonBytes.length);
+    off += 4;
+
+    buf.set(canonBytes, off);
+    off += canonBytes.length;
+
+    if (sigBytes) {
+      buf[off] = 1;
+      buf.set(sigBytes, off + 1);
+    } else {
+      buf[off] = 0;
+    }
+
+    return sha256Bytes(buf);
+  }
+
+  /**
+   * Build a complete domain-separated binary SHA-256 Merkle tree over an array of
+   * 32-byte entry hashes (64-char hex strings or `Uint8Array(32)`).
+   * Odd levels duplicate the trailing node (100% parity with Rust `ReceiptChain::merkle_root`).
+   *
+   * @param {Array<string | Uint8Array>} entryHashesHex
+   * @returns {{ root: string | null, levels: string[][], leafCount: number }}
+   */
+  function buildMerkleTree(entryHashesHex) {
+    if (!Array.isArray(entryHashesHex)) {
+      throw new PerimeterError(
+        ERROR_CODES.CHAIN_INTEGRITY_ERROR,
+        'buildMerkleTree expects an array of entry hashes'
+      );
+    }
+    if (entryHashesHex.length === 0) {
+      return {
+        root: null,
+        levels: [],
+        leafCount: 0,
+      };
+    }
+
+    let level = entryHashesHex.map((h) => merkleLeafHash(h));
+    const rawLevels = [level];
+
+    while (level.length > 1) {
+      const next = [];
+      for (let i = 0; i < level.length; i += 2) {
+        const left = level[i];
+        const right = i + 1 < level.length ? level[i + 1] : left;
+        next.push(merkleNodeHash(left, right));
+      }
+      rawLevels.push(next);
+      level = next;
+    }
+
+    return {
+      root: bytesToHex(level[0]),
+      levels: rawLevels.map((lvl) => lvl.map((node) => bytesToHex(node))),
+      leafCount: entryHashesHex.length,
+    };
+  }
+
+  /**
+   * Generate a compact binary SHA-256 Merkle inclusion proof for entry `index`.
+   * Parity with Rust `ReceiptChain::merkle_proof`.
+   *
+   * @param {Array<string | Uint8Array>} entryHashesHex
+   * @param {number} index
+   * @returns {{
+   *   leafIndex: number,
+   *   leafHash: string,
+   *   siblings: Array<{ hash: string, isRight: boolean }>,
+   *   root: string
+   * }}
+   */
+  function getMerkleProof(entryHashesHex, index) {
+    if (!Array.isArray(entryHashesHex)) {
+      throw new PerimeterError(
+        ERROR_CODES.CHAIN_INTEGRITY_ERROR,
+        'getMerkleProof expects an array of entry hashes'
+      );
+    }
+    if (!Number.isInteger(index) || index < 0 || index >= entryHashesHex.length) {
+      throw new PerimeterError(
+        ERROR_CODES.CHAIN_INTEGRITY_ERROR,
+        `Merkle proof index ${String(index)} out of bounds for ${entryHashesHex.length} entries`
+      );
+    }
+
+    let level = entryHashesHex.map((h) => merkleLeafHash(h));
+    const leafHash = bytesToHex(level[index]);
+    let idx = index;
+    const siblings = [];
+
+    while (level.length > 1) {
+      if (idx % 2 === 0) {
+        const right = idx + 1 < level.length ? level[idx + 1] : level[idx];
+        siblings.push({ hash: bytesToHex(right), isRight: true });
+      } else {
+        siblings.push({ hash: bytesToHex(level[idx - 1]), isRight: false });
+      }
+
+      const next = [];
+      for (let i = 0; i < level.length; i += 2) {
+        const left = level[i];
+        const right = i + 1 < level.length ? level[i + 1] : left;
+        next.push(merkleNodeHash(left, right));
+      }
+      level = next;
+      idx = Math.floor(idx / 2);
+    }
+
+    return {
+      leafIndex: index,
+      leafHash,
+      siblings,
+      root: bytesToHex(level[0]),
+    };
+  }
+
+  /**
+   * Verify a Merkle inclusion proof against `expectedRootHex` using constant-time comparison.
+   * Parity with Rust `MerkleProof::verify`.
+   *
+   * @param {{
+   *   leafIndex?: number,
+   *   leafHash?: string | Uint8Array,
+   *   leaf_hash?: string | Uint8Array,
+   *   siblings: Array<{ hash: string | Uint8Array, isRight?: boolean, is_right?: boolean } | [string | Uint8Array, boolean]>
+   * }} proof
+   * @param {string | Uint8Array} expectedRootHex
+   * @returns {boolean}
+   */
+  function verifyMerkleProof(proof, expectedRootHex) {
+    if (!isPlainObject(proof) || !Array.isArray(proof.siblings)) {
+      return false;
+    }
+    const rawLeaf = proof.leafHash !== undefined ? proof.leafHash : proof.leaf_hash;
+    if (rawLeaf === undefined || rawLeaf === null) {
+      return false;
+    }
+    let current;
+    let expectedRoot;
+    try {
+      current = merkleNormalizeHash32(rawLeaf, 'leafHash');
+      expectedRoot = merkleNormalizeHash32(expectedRootHex, 'expectedRoot');
+    } catch {
+      return false;
+    }
+
+    for (let i = 0; i < proof.siblings.length; i++) {
+      const step = proof.siblings[i];
+      let sibRaw;
+      let isRight;
+      if (Array.isArray(step) && step.length === 2) {
+        sibRaw = step[0];
+        isRight = step[1];
+      } else if (isPlainObject(step)) {
+        sibRaw = step.hash;
+        isRight = step.isRight !== undefined ? step.isRight : step.is_right;
+      } else {
+        return false;
+      }
+      if (typeof isRight !== 'boolean') {
+        return false;
+      }
+      let sibBytes;
+      try {
+        sibBytes = merkleNormalizeHash32(sibRaw, `siblings[${i}]`);
+      } catch {
+        return false;
+      }
+      current = isRight ? merkleNodeHash(current, sibBytes) : merkleNodeHash(sibBytes, current);
+    }
+
+    return constantTimeEqual(current, expectedRoot);
+  }
+
+  // ==========================================================================
+  // src/commitment.js
+  // ==========================================================================
+  /**
+   * Unlinkable Salted Presence Commitments & Epoch Nullifiers (v0.7.0).
+   *
+   * 100% bit-for-bit parity with Rust `crates/perimeter-core/src/commitment.rs`:
+   * - `commitment = SHA-256("PERIMETER-COMMIT-V1\0" || salt_32_bytes
+   *      || u32_be(utf8(signal_hash_hex).len) || utf8(signal_hash_hex)
+   *      || u32_be(utf8(place_id).len) || utf8(place_id)
+   *      || u64_be(timestamp))`
+   * - `nullifier  = SHA-256("PERIMETER-NULLIFIER-V1\0" || salt_32_bytes
+   *      || u64_be(floor(timestamp / 900)))`
+   *
+   * The resulting commitment object reveals neither `saltHex`, `signalHash`, nor `placeId`,
+   * preventing cross-location correlation while enabling selective opening verification.
+   */
+
+
+
+
+
+  const COMMIT_DOMAIN = utf8Bytes('PERIMETER-COMMIT-V1\0');
+  const NULLIFIER_DOMAIN = utf8Bytes('PERIMETER-NULLIFIER-V1\0');
+
+  function commitWriteU32Be(buf, offset, value) {
+    buf[offset] = (value >>> 24) & 0xff;
+    buf[offset + 1] = (value >>> 16) & 0xff;
+    buf[offset + 2] = (value >>> 8) & 0xff;
+    buf[offset + 3] = value & 0xff;
+  }
+
+  function commitWriteU64Be(buf, offset, value) {
+    const v = BigInt(value);
+    buf[offset] = Number((v >> 56n) & 0xffn);
+    buf[offset + 1] = Number((v >> 48n) & 0xffn);
+    buf[offset + 2] = Number((v >> 40n) & 0xffn);
+    buf[offset + 3] = Number((v >> 32n) & 0xffn);
+    buf[offset + 4] = Number((v >> 24n) & 0xffn);
+    buf[offset + 5] = Number((v >> 16n) & 0xffn);
+    buf[offset + 6] = Number((v >> 8n) & 0xffn);
+    buf[offset + 7] = Number(v & 0xffn);
+  }
+
+  function commitNormalizeSalt(saltHex) {
+    if (typeof saltHex === 'string') {
+      return hexToBytes(saltHex, 32, ERROR_CODES.INVALID_KEY);
+    }
+    const bytes = toUint8Array(saltHex, ERROR_CODES.INVALID_KEY);
+    if (bytes.length !== 32) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_KEY,
+        `Commitment salt must be exactly 32 bytes (64 hex chars), got ${bytes.length} bytes`
+      );
+    }
+    return bytes;
+  }
+
+  /**
+   * Generate a cryptographically random 32-byte salt encoded as 64 lowercase hex characters.
+   * Uses CSPRNG (`crypto.getRandomValues`) — never `Math.random()`.
+   *
+   * @returns {string} 64-char lowercase hex salt
+   */
+  function randomSaltHex() {
+    if (
+      typeof globalThis === 'undefined' ||
+      !globalThis.crypto ||
+      typeof globalThis.crypto.getRandomValues !== 'function'
+    ) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_KEY,
+        'CSPRNG (crypto.getRandomValues) is unavailable for salt generation'
+      );
+    }
+    const bytes = new Uint8Array(32);
+    globalThis.crypto.getRandomValues(bytes);
+    return bytesToHex(bytes);
+  }
+
+  /**
+   * Create an unlinkable salted presence commitment and 15-minute epoch nullifier.
+   * Never includes `saltHex`, `signalHash`, or `placeId` in the returned object.
+   *
+   * @param {{
+   *   saltHex?: string | Uint8Array,
+   *   salt_hex?: string | Uint8Array,
+   *   signalHash?: string,
+   *   signal_hash?: string,
+   *   placeId?: string,
+   *   place_id?: string,
+   *   timestamp: number
+   * }} params
+   * @returns {{
+   *   version: 'PERIMETER-COMMIT-V1',
+   *   commitment: string,
+   *   nullifier: string,
+   *   epoch: number,
+   *   timestamp: number
+   * }}
+   */
+  function createPresenceCommitment(params) {
+    if (!isPlainObject(params)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'createPresenceCommitment expects an options object'
+      );
+    }
+
+    const rawSalt = params.saltHex !== undefined ? params.saltHex : params.salt_hex;
+    if (rawSalt === undefined || rawSalt === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: saltHex');
+    }
+    const saltBytes = commitNormalizeSalt(rawSalt);
+
+    const signalHashStr =
+      params.signalHash !== undefined ? params.signalHash : params.signal_hash;
+    if (typeof signalHashStr !== 'string' || signalHashStr.length === 0) {
+      throw new PerimeterError(
+        ERROR_CODES.MISSING_FIELD,
+        'Missing or invalid required field: signalHash (expected non-empty string)'
+      );
+    }
+
+    const placeIdStr =
+      params.placeId !== undefined
+        ? params.placeId
+        : params.place_id !== undefined
+          ? params.place_id
+          : '';
+    if (typeof placeIdStr !== 'string') {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid placeId: expected string'
+      );
+    }
+
+    const timestamp = params.timestamp;
+    if (!isUnsignedSafeInt(timestamp)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid timestamp: expected non-negative safe integer Unix seconds'
+      );
+    }
+
+    const sigHashBytes = utf8Bytes(signalHashStr);
+    const placeIdBytes = utf8Bytes(placeIdStr);
+
+    // commitment = SHA-256("PERIMETER-COMMIT-V1\0" || salt_32
+    //   || u32_be(signal_hash.len) || signal_hash
+    //   || u32_be(place_id.len) || place_id
+    //   || u64_be(timestamp))
+    const commitLen =
+      COMMIT_DOMAIN.length + 32 + 4 + sigHashBytes.length + 4 + placeIdBytes.length + 8;
+    const commitBuf = new Uint8Array(commitLen);
+    let off = 0;
+    commitBuf.set(COMMIT_DOMAIN, off);
+    off += COMMIT_DOMAIN.length;
+    commitBuf.set(saltBytes, off);
+    off += 32;
+    commitWriteU32Be(commitBuf, off, sigHashBytes.length);
+    off += 4;
+    commitBuf.set(sigHashBytes, off);
+    off += sigHashBytes.length;
+    commitWriteU32Be(commitBuf, off, placeIdBytes.length);
+    off += 4;
+    commitBuf.set(placeIdBytes, off);
+    off += placeIdBytes.length;
+    commitWriteU64Be(commitBuf, off, timestamp);
+
+    const commitment = sha256Hex(commitBuf);
+
+    // nullifier = SHA-256("PERIMETER-NULLIFIER-V1\0" || salt_32 || u64_be(floor(timestamp / 900)))
+    const epoch = Math.floor(timestamp / EPHEMERAL_ID_ROTATION_SECS);
+    const nullifierBuf = new Uint8Array(NULLIFIER_DOMAIN.length + 32 + 8);
+    nullifierBuf.set(NULLIFIER_DOMAIN, 0);
+    nullifierBuf.set(saltBytes, NULLIFIER_DOMAIN.length);
+    commitWriteU64Be(nullifierBuf, NULLIFIER_DOMAIN.length + 32, epoch);
+
+    const nullifier = sha256Hex(nullifierBuf);
+
+    return {
+      version: COMMITMENT_VERSION,
+      commitment,
+      nullifier,
+      epoch,
+      epoch_15m: epoch,
+      timestamp,
+    };
+  }
+
+  /**
+   * Verify a presence commitment against a revealed opening using constant-time
+   * comparison on BOTH `commitment` and `nullifier`.
+   * Accepts either a commitment object or a JSON string serialized by Rust `PresenceCommitment::to_json()`.
+   *
+   * @param {string | {
+   *   commitment: string,
+   *   nullifier: string,
+   *   epoch?: number,
+   *   epoch_15m?: number,
+   *   timestamp?: number
+   * }} commitmentObj
+   * @param {{
+   *   saltHex?: string | Uint8Array,
+   *   salt_hex?: string | Uint8Array,
+   *   signalHash?: string,
+   *   signal_hash?: string,
+   *   placeId?: string,
+   *   place_id?: string,
+   *   timestamp: number
+   * }} opening
+   * @returns {boolean}
+   */
+  function verifyPresenceCommitment(commitmentObj, opening) {
+    let target = commitmentObj;
+    if (typeof target === 'string') {
+      try {
+        target = JSON.parse(target);
+      } catch (e) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          `Invalid commitment JSON: ${e.message}`
+        );
+      }
+    }
+    if (!isPlainObject(target)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'verifyPresenceCommitment expects commitmentObj to be a plain object or JSON string'
+      );
+    }
+    if (!isPlainObject(opening)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'verifyPresenceCommitment expects opening to be a plain object'
+      );
+    }
+    if (
+      typeof target.commitment !== 'string' ||
+      typeof target.nullifier !== 'string'
+    ) {
+      return false;
+    }
+
+    let expected;
+    try {
+      expected = createPresenceCommitment(opening);
+    } catch {
+      return false;
+    }
+
+    const commitOk = constantTimeEqual(
+      target.commitment.toLowerCase(),
+      expected.commitment
+    );
+    const nullifierOk = constantTimeEqual(
+      target.nullifier.toLowerCase(),
+      expected.nullifier
+    );
+    const epochOk =
+      (target.epoch === undefined || target.epoch === expected.epoch) &&
+      (target.epoch_15m === undefined || target.epoch_15m === expected.epoch);
+    const tsOk =
+      target.timestamp === undefined || target.timestamp === expected.timestamp;
+
+    // Non-short-circuiting combination so timing does not leak which hash failed
+    return Boolean((commitOk ? 1 : 0) & (nullifierOk ? 1 : 0) & (epochOk ? 1 : 0) & (tsOk ? 1 : 0));
+  }
+
+  // ==========================================================================
   // src/policy.js
   // ==========================================================================
   /**
@@ -1837,6 +2520,392 @@
   }
 
   // ==========================================================================
+  // src/spatial.js
+  // ==========================================================================
+  /**
+   * Spatial / OpenXR Runtime Policy Evaluator (v0.7.0).
+   *
+   * Mirrors Rust `crates/perimeter-core/src/policy.rs` (`evaluate_openxr_frame`,
+   * `Pose3D`, `BoundingBox3D`) and `docs/specs/SPEC-OPENXR.md` §2:
+   * - Combines full GATT signals and BLE advertisements per bystander (Golden Rule
+   *   safe fallback when GATT signal is absent or expired).
+   * - Respects explicit `allow` scope exceptions (e.g. `scope: 'doctor'` allows
+   *   authorized medical headsets to render passthrough while non-authorized cameras
+   *   still redact, and retains `no-retain` for long-term storage per SPEC.md §5).
+   * - Fuses multiple bystanders under Golden Rule "most protective wins".
+   * - Produces discreet wearer HUD indicator (`SPEC-OPENXR.md` §2, EDPB Oct 2026).
+   *
+   * Zero biometrics, zero identity lookup, zero network calls.
+   */
+
+
+
+
+  /**
+   * Euclidean distance between two 3D poses in OpenXR session coordinates (meters).
+   * Parity with Rust `Pose3D::distance_to`.
+   *
+   * @param {{ x: number, y: number, z: number }} a
+   * @param {{ x: number, y: number, z: number }} b
+   * @returns {number}
+   */
+  function distance3D(a, b) {
+    if (!isPlainObject(a) || !isPlainObject(b)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'distance3D expects two { x, y, z } poses');
+    }
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    const dz = a.z - b.z;
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  /**
+   * Check whether an axis-aligned 3D bounding box (`center` + `halfExtents`) contains `point`.
+   * Parity with Rust `BoundingBox3D::contains`.
+   *
+   * @param {{
+   *   center: { x: number, y: number, z: number },
+   *   halfExtents?: { x: number, y: number, z: number },
+   *   half_extents?: { x: number, y: number, z: number }
+   * }} box
+   * @param {{ x: number, y: number, z: number }} point
+   * @returns {boolean}
+   */
+  function boundingBoxContains(box, point) {
+    if (!isPlainObject(box) || !isPlainObject(box.center) || !isPlainObject(point)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'boundingBoxContains expects a bounding box and a { x, y, z } point'
+      );
+    }
+    const half = box.halfExtents !== undefined ? box.halfExtents : box.half_extents;
+    if (!isPlainObject(half)) {
+      throw new PerimeterError(
+        ERROR_CODES.MISSING_FIELD,
+        'BoundingBox3D requires halfExtents (or half_extents)'
+      );
+    }
+    return (
+      Math.abs(point.x - box.center.x) <= Math.abs(half.x) &&
+      Math.abs(point.y - box.center.y) <= Math.abs(half.y) &&
+      Math.abs(point.z - box.center.z) <= Math.abs(half.z)
+    );
+  }
+
+  function spatialIsSignalValidAt(sig, nowUnix, maxSkewSecs) {
+    if (nowUnix > sig.expires_at + maxSkewSecs) {
+      return false;
+    }
+    if (sig.issued_at !== null && nowUnix + maxSkewSecs < sig.issued_at) {
+      return false;
+    }
+    return true;
+  }
+
+  function spatialNormalizeAdvertisement(rawAdv) {
+    if (rawAdv === undefined || rawAdv === null) {
+      return null;
+    }
+    if (
+      rawAdv instanceof Uint8Array ||
+      rawAdv instanceof ArrayBuffer ||
+      ArrayBuffer.isView(rawAdv) ||
+      Array.isArray(rawAdv)
+    ) {
+      return decodeBleAdvertisement(rawAdv);
+    }
+    if (isPlainObject(rawAdv) && isPlainObject(rawAdv.flags) && isUint32(rawAdv.expires_at)) {
+      return {
+        version: 0x02,
+        flags: {
+          'no-face': rawAdv.flags['no-face'] === true,
+          'no-voice': rawAdv.flags['no-voice'] === true,
+          'no-identify': rawAdv.flags['no-identify'] === true,
+          'no-retain': rawAdv.flags['no-retain'] === true,
+        },
+        expires_at: rawAdv.expires_at,
+        ephemeral_id: isUint32(rawAdv.ephemeral_id) ? rawAdv.ephemeral_id : 0,
+      };
+    }
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_BLE_FRAME,
+      'Invalid bystander BLE advertisement'
+    );
+  }
+
+  function spatialUnionFlags(target, source) {
+    if (source['no-face']) target['no-face'] = true;
+    if (source['no-voice']) target['no-voice'] = true;
+    if (source['no-identify']) target['no-identify'] = true;
+    if (source['no-retain']) target['no-retain'] = true;
+  }
+
+  /**
+   * Evaluate all ephemeral bystander observations in an OpenXR passthrough frame.
+   *
+   * Mirrors Rust `evaluate_openxr_frame` (`crates/perimeter-core/src/policy.rs`) and
+   * `docs/specs/SPEC-OPENXR.md` §2:
+   * - Each bystander may provide a full GATT `signal` (or `signals` array), a BLE
+   *   `advertisement` (decoded object or 10-byte binary frame), or both.
+   * - If `scope` matches an active `signal.allow` entry, direct capture flags
+   *   (`no-face`, `no-voice`, `no-identify`) are waived for that named scope while
+   *   `no-retain` still governs long-term storage (`SPEC.md` §5).
+   * - Multi-bystander Golden Rule: an `allow` exception from one bystander never
+   *   waives protection for another bystander in the same frame.
+   *
+   * @param {{
+   *   nowUnix?: number,
+   *   now?: number,
+   *   scope?: string | null,
+   *   placeScope?: string | null,
+   *   style?: 'blur' | 'pixelate' | 'silhouette',
+   *   maxSkewSecs?: number,
+   *   bystanders: Array<{
+   *     id?: string | number,
+   *     ephemeralId?: number,
+   *     ephemeral_id?: number,
+   *     signal?: string | Record<string, unknown> | null,
+   *     signals?: Array<string | Record<string, unknown>>,
+   *     advertisement?: Uint8Array | Record<string, unknown> | null,
+   *     ble?: Uint8Array | Record<string, unknown> | null,
+   *     faceRegion2d?: { x: number, y: number, w: number, h: number } | null,
+   *     face_region_2d?: { x: number, y: number, w: number, h: number } | null,
+   *     volume3d?: { center: { x: number, y: number, z: number }, halfExtents?: { x: number, y: number, z: number }, half_extents?: { x: number, y: number, z: number } } | null,
+   *     volume_3d?: { center: { x: number, y: number, z: number }, halfExtents?: { x: number, y: number, z: number }, half_extents?: { x: number, y: number, z: number } } | null,
+   *     distanceMeters?: number,
+   *     distance_meters?: number
+   *   }>
+   * }} params
+   * @returns {{
+   *   passthroughBlurIds: Array<string | number>,
+   *   muteAudioCapture: boolean,
+   *   suppressIdentityOverlay: boolean,
+   *   forbidRetention: boolean,
+   *   protectedCount: number,
+   *   wearerHudIndicator: string,
+   *   blockSceneRecording: boolean,
+   *   blockSpatialMeshPersistence: boolean,
+   *   passthroughMasks: Array<{
+   *     id: string | number,
+   *     region2d: { x: number, y: number, w: number, h: number } | null,
+   *     volume3d: Record<string, unknown> | null,
+   *     style: 'blur' | 'pixelate' | 'silhouette',
+   *     blurFace: boolean,
+   *     blockIdentification: boolean,
+   *     muteAudioSector: boolean,
+   *     forbidMeshRetention: boolean
+   *   }>,
+   *   effectiveFlags: {
+   *     'no-face': boolean,
+   *     'no-voice': boolean,
+   *     'no-identify': boolean,
+   *     'no-retain': boolean
+   *   },
+   *   exemptedIds: Array<string | number>
+   * }}
+   */
+  function evaluateOpenXrFrame(params) {
+    if (!isPlainObject(params)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'evaluateOpenXrFrame expects an options object'
+      );
+    }
+    if (!Array.isArray(params.bystanders)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'evaluateOpenXrFrame expects bystanders to be an array'
+      );
+    }
+
+    const nowUnix = normalizeNow(params.nowUnix !== undefined ? params.nowUnix : params.now);
+    const rawScope = params.scope !== undefined ? params.scope : params.placeScope;
+    const scope = typeof rawScope === 'string' && rawScope.length > 0 ? rawScope : null;
+    const style = params.style !== undefined ? params.style : 'blur';
+    if (style !== 'blur' && style !== 'pixelate' && style !== 'silhouette') {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_FLAG,
+        `Invalid OpenXR redaction style: ${String(style)}`
+      );
+    }
+    const maxSkewSecs = params.maxSkewSecs !== undefined ? params.maxSkewSecs : 0;
+    if (!isUnsignedSafeInt(maxSkewSecs)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'maxSkewSecs must be a non-negative safe integer'
+      );
+    }
+
+    const passthroughBlurIds = [];
+    const passthroughMasks = [];
+    const exemptedIds = [];
+    let muteAudioCapture = false;
+    let suppressIdentityOverlay = false;
+    let forbidRetention = false;
+    let protectedCount = 0;
+
+    const frameEffective = {
+      'no-face': false,
+      'no-voice': false,
+      'no-identify': false,
+      'no-retain': false,
+    };
+
+    for (let i = 0; i < params.bystanders.length; i++) {
+      const obs = params.bystanders[i];
+      if (!isPlainObject(obs)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          `Invalid bystanders[${i}]: expected plain object`
+        );
+      }
+
+      const bystanderId =
+        obs.id !== undefined
+          ? obs.id
+          : obs.ephemeralId !== undefined
+            ? obs.ephemeralId
+            : obs.ephemeral_id !== undefined
+              ? obs.ephemeral_id
+              : i;
+
+      const effective = {
+        'no-face': false,
+        'no-voice': false,
+        'no-identify': false,
+        'no-retain': false,
+      };
+      let hasActiveSource = false;
+      let validSignalCount = 0;
+      let allValidSignalsExempted = true;
+
+      // Collect single `signal` and/or multi-signal `signals` array
+      const rawSignals = [];
+      if (obs.signal !== undefined && obs.signal !== null) {
+        rawSignals.push(obs.signal);
+      }
+      if (obs.signals !== undefined && obs.signals !== null) {
+        if (!Array.isArray(obs.signals)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_JSON,
+            `Invalid bystanders[${i}].signals: expected array`
+          );
+        }
+        for (const s of obs.signals) {
+          rawSignals.push(s);
+        }
+      }
+
+      for (const rawSig of rawSignals) {
+        const sig = parseSignal(rawSig);
+        if (!spatialIsSignalValidAt(sig, nowUnix, maxSkewSecs)) {
+          continue;
+        }
+        hasActiveSource = true;
+        validSignalCount++;
+        const isExempted = scope !== null && allows(sig, scope, nowUnix);
+        if (isExempted) {
+          // SPEC.md §5: allow waives direct capture for that scope,
+          // while `no-retain` still governs long-term retention.
+          if (sig.flags['no-retain']) {
+            effective['no-retain'] = true;
+          }
+        } else {
+          allValidSignalsExempted = false;
+          spatialUnionFlags(effective, sig.flags);
+        }
+      }
+
+      const signalExempted = validSignalCount > 0 && allValidSignalsExempted;
+      if (signalExempted) {
+        exemptedIds.push(bystanderId);
+      }
+
+      const rawAdv = obs.advertisement !== undefined ? obs.advertisement : obs.ble;
+      if (rawAdv !== undefined && rawAdv !== null) {
+        const adv = spatialNormalizeAdvertisement(rawAdv);
+        if (adv !== null && !isBleExpired(adv, nowUnix)) {
+          // Mirror Rust policy.rs: if the full GATT signal explicitly exempted the
+          // current scope, do not re-override with the raw BLE advertisement bits.
+          if (!signalExempted) {
+            hasActiveSource = true;
+            spatialUnionFlags(effective, adv.flags);
+          }
+        }
+      }
+
+      if (!hasActiveSource || flagsNone(effective)) {
+        continue;
+      }
+
+      protectedCount++;
+      spatialUnionFlags(frameEffective, effective);
+
+      if (effective['no-retain']) {
+        forbidRetention = true;
+      }
+      if (effective['no-voice']) {
+        muteAudioCapture = true;
+      }
+      if (effective['no-identify']) {
+        suppressIdentityOverlay = true;
+      }
+      if (effective['no-face']) {
+        passthroughBlurIds.push(bystanderId);
+      }
+
+      if (effective['no-face'] || effective['no-identify'] || effective['no-retain']) {
+        const region2d =
+          obs.faceRegion2d !== undefined
+            ? obs.faceRegion2d
+            : obs.face_region_2d !== undefined
+              ? obs.face_region_2d
+              : null;
+        const volume3d =
+          obs.volume3d !== undefined
+            ? obs.volume3d
+            : obs.volume_3d !== undefined
+              ? obs.volume_3d
+              : null;
+
+        passthroughMasks.push({
+          id: bystanderId,
+          region2d,
+          volume3d,
+          style,
+          blurFace: effective['no-face'],
+          blockIdentification: effective['no-identify'],
+          muteAudioSector: effective['no-voice'],
+          forbidMeshRetention: effective['no-retain'],
+        });
+      }
+    }
+
+    let wearerHudIndicator;
+    if (protectedCount === 0) {
+      wearerHudIndicator = '0 people protected';
+    } else if (protectedCount === 1) {
+      wearerHudIndicator = '1 person protected — blurred, nothing stored';
+    } else {
+      wearerHudIndicator = `${protectedCount} people protected — blurred, nothing stored`;
+    }
+
+    return {
+      passthroughBlurIds,
+      muteAudioCapture,
+      suppressIdentityOverlay,
+      forbidRetention,
+      protectedCount,
+      wearerHudIndicator,
+      blockSceneRecording: forbidRetention,
+      blockSpatialMeshPersistence: forbidRetention,
+      passthroughMasks,
+      effectiveFlags: frameEffective,
+      exemptedIds,
+    };
+  }
+
+  // ==========================================================================
   // src/receipt.js
   // ==========================================================================
   /**
@@ -1846,6 +2915,7 @@
    * Parity with Rust `ReceiptV2` / `ReceiptCheck` (`crates/perimeter-core/src/lib.rs`),
    * `docs/specs/SPEC-V2.md` §5, and `docs/guides/VERIFY.md`.
    */
+
 
 
 
@@ -2131,11 +3201,13 @@
   }
 
   /**
-   * Compute a deterministic RFC 6962-style domain-separated SHA-256 Merkle root over
-   * an ordered list of PERIMETER-2 receipts:
-   * - Empty list: `sha256Hex('')`
-   * - Leaf: `sha256(0x00 || utf8(receiptCanonicalString(r)))`
-   * - Node: `sha256(0x01 || left || right)` (duplicating the last node on odd levels)
+   * Compute the deterministic domain-separated SHA-256 Merkle root over an ordered
+   * list of PERIMETER-2 receipts with 100% bit-for-bit parity with Rust
+   * `ReceiptChain::merkle_root()` (`crates/perimeter-core/src/receipt.rs`):
+   * - Empty list: `sha256Hex('')` (backwards-compatible sentinel)
+   * - Entry `i`: `computeChainedEntryHash(i, prevHash, receipts[i])` starting from 32 zero bytes
+   * - Leaf: `SHA-256("PERIMETER-MERKLE-LEAF\0" || entryHash)`
+   * - Node: `SHA-256("PERIMETER-MERKLE-NODE\0" || left || right)` (duplicating trailing node on odd levels)
    *
    * @param {Array<string | Record<string, unknown>>} receipts
    * @returns {string} 64-char lowercase hex Merkle root
@@ -2148,29 +3220,15 @@
       return sha256Hex('');
     }
 
-    let level = receipts.map((item) => {
-      const canonBytes = utf8Bytes(receiptCanonicalString(item));
-      const leafInput = new Uint8Array(1 + canonBytes.length);
-      leafInput[0] = 0x00;
-      leafInput.set(canonBytes, 1);
-      return sha256Bytes(leafInput);
-    });
-
-    while (level.length > 1) {
-      const next = [];
-      for (let i = 0; i < level.length; i += 2) {
-        const left = level[i];
-        const right = i + 1 < level.length ? level[i + 1] : left;
-        const nodeInput = new Uint8Array(1 + 32 + 32);
-        nodeInput[0] = 0x01;
-        nodeInput.set(left, 1);
-        nodeInput.set(right, 33);
-        next.push(sha256Bytes(nodeInput));
-      }
-      level = next;
+    let prevHash = GENESIS_PREV_HASH_HEX;
+    const entryHashes = [];
+    for (let i = 0; i < receipts.length; i++) {
+      const entryHash = computeChainedEntryHash(i, prevHash, receipts[i]);
+      entryHashes.push(entryHash);
+      prevHash = entryHash;
     }
 
-    return bytesToHex(level[0]);
+    return buildMerkleTree(entryHashes).root;
   }
 
   /**
@@ -3317,10 +4375,452 @@
     };
   }
 
+  // ==========================================================================
+  // src/wasm-bridge.js
+  // ==========================================================================
+  /**
+   * Zero-Dependency Rust WebAssembly Bridge for `crates/perimeter-wasm` (v0.7.0).
+   *
+   * Works in BOTH:
+   * - Browser (`URL` / `string` via `fetch` + `WebAssembly.instantiateStreaming` with
+   *   automatic `arrayBuffer()` fallback, or `Response`)
+   * - Node / Edge (`Uint8Array` / `ArrayBuffer` / `WebAssembly.Module` / `WebAssembly.Instance`)
+   *
+   * Wraps the exact `crates/perimeter-wasm` linear-memory ABI:
+   * - `perimeter_alloc(len: i32) -> i32`
+   * - `perimeter_dealloc(ptr: i32, len: i32)`
+   * - Packed `u64` `(BigInt(ptr) << 32n) | BigInt(len)` JSON return decoding.
+   */
+
+
+
+
+  function wasmFlagsToMask(flagsOrMask) {
+    if (typeof flagsOrMask === 'number') {
+      if (!Number.isInteger(flagsOrMask) || flagsOrMask < 0 || flagsOrMask > 0x0f) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_FLAG,
+          `BLE flagsMask must be an integer 0..=15, got ${String(flagsOrMask)}`
+        );
+      }
+      return flagsOrMask;
+    }
+    if (isPlainObject(flagsOrMask)) {
+      return (
+        (flagsOrMask['no-face'] ? 0x01 : 0) |
+        (flagsOrMask['no-voice'] ? 0x02 : 0) |
+        (flagsOrMask['no-identify'] ? 0x04 : 0) |
+        (flagsOrMask['no-retain'] ? 0x08 : 0)
+      );
+    }
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_FLAG,
+      'flagsMask must be an integer bitmask (0..=15) or flags object'
+    );
+  }
+
+  function wasmRequireExport(exportsObj, primaryName, aliases = []) {
+    if (typeof exportsObj[primaryName] === 'function') {
+      return exportsObj[primaryName];
+    }
+    for (const alias of aliases) {
+      if (typeof exportsObj[alias] === 'function') {
+        return exportsObj[alias];
+      }
+    }
+    throw new PerimeterError(
+      ERROR_CODES.WASM_ERROR,
+      `Missing required WASM export: ${primaryName}`
+    );
+  }
+
+  async function wasmInstantiateFromSource(source, imports, opts) {
+    if (typeof WebAssembly === 'undefined') {
+      throw new PerimeterError(
+        ERROR_CODES.WASM_ERROR,
+        'WebAssembly is not available in this JavaScript runtime'
+      );
+    }
+    if (source === undefined || source === null) {
+      throw new PerimeterError(
+        ERROR_CODES.WASM_ERROR,
+        'Missing WASM binary source: provide a Uint8Array, ArrayBuffer, URL, Response, WebAssembly.Module, or WebAssembly.Instance'
+      );
+    }
+
+    try {
+      // 1. Pre-instantiated WebAssembly.Instance
+      if (typeof WebAssembly.Instance === 'function' && source instanceof WebAssembly.Instance) {
+        return source;
+      }
+
+      // 2. Compiled WebAssembly.Module
+      if (typeof WebAssembly.Module === 'function' && source instanceof WebAssembly.Module) {
+        return await WebAssembly.instantiate(source, imports);
+      }
+
+      // 3. Raw binary buffer (Node fs.readFileSync, bundled Uint8Array, ArrayBuffer)
+      if (
+        source instanceof Uint8Array ||
+        source instanceof ArrayBuffer ||
+        ArrayBuffer.isView(source)
+      ) {
+        const bytes =
+          source instanceof ArrayBuffer
+            ? new Uint8Array(source)
+            : new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+        if (bytes.byteLength === 0) {
+          throw new PerimeterError(ERROR_CODES.WASM_ERROR, 'WASM binary buffer is empty');
+        }
+        const res = await WebAssembly.instantiate(bytes, imports);
+        return res.instance ? res.instance : res;
+      }
+
+      // 4. Fetch URL / string / Response (Browser & Node fetch)
+      let response = null;
+      if (typeof source === 'string' || (typeof URL !== 'undefined' && source instanceof URL)) {
+        const fetchFn =
+          opts && typeof opts.fetch === 'function'
+            ? opts.fetch
+            : typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function'
+              ? globalThis.fetch.bind(globalThis)
+              : null;
+        if (!fetchFn) {
+          throw new PerimeterError(
+            ERROR_CODES.WASM_ERROR,
+            'fetch() is unavailable in this environment; pass a Uint8Array or ArrayBuffer instead'
+          );
+        }
+        response = await fetchFn(source);
+      } else if (
+        typeof Response !== 'undefined' &&
+        source instanceof Response
+      ) {
+        response = source;
+      } else if (
+        isPlainObject(source) &&
+        typeof source.arrayBuffer === 'function'
+      ) {
+        response = source;
+      } else {
+        throw new PerimeterError(
+          ERROR_CODES.WASM_ERROR,
+          'Unsupported WASM source type: expected Uint8Array, ArrayBuffer, URL string, Response, WebAssembly.Module, or WebAssembly.Instance'
+        );
+      }
+
+      if (response.ok === false) {
+        throw new PerimeterError(
+          ERROR_CODES.WASM_ERROR,
+          `Failed to fetch WASM binary: HTTP ${response.status}`
+        );
+      }
+
+      if (
+        typeof WebAssembly.instantiateStreaming === 'function' &&
+        typeof Response !== 'undefined' &&
+        response instanceof Response
+      ) {
+        try {
+          const cloned = typeof response.clone === 'function' ? response.clone() : null;
+          try {
+            const streamed = await WebAssembly.instantiateStreaming(response, imports);
+            return streamed.instance;
+          } catch (streamErr) {
+            if (!cloned) throw streamErr;
+            const fallbackBuf = await cloned.arrayBuffer();
+            const res = await WebAssembly.instantiate(fallbackBuf, imports);
+            return res.instance;
+          }
+        } catch (err) {
+          if (err instanceof PerimeterError) throw err;
+          throw new PerimeterError(
+            ERROR_CODES.WASM_ERROR,
+            `Failed to instantiate WASM stream: ${err && err.message ? err.message : String(err)}`
+          );
+        }
+      }
+
+      const buf = await response.arrayBuffer();
+      if (!buf || buf.byteLength === 0) {
+        throw new PerimeterError(ERROR_CODES.WASM_ERROR, 'Fetched WASM binary is empty');
+      }
+      const res = await WebAssembly.instantiate(buf, imports);
+      return res.instance;
+    } catch (err) {
+      if (err instanceof PerimeterError) throw err;
+      throw new PerimeterError(
+        ERROR_CODES.WASM_ERROR,
+        `Failed to load PERIMETER WASM module: ${err && err.message ? err.message : String(err)}`
+      );
+    }
+  }
+
+  /**
+   * Load and wrap a `crates/perimeter-wasm` WebAssembly module.
+   *
+   * Accepts a `Uint8Array`, `ArrayBuffer`, URL `string` / `URL`, `Response`,
+   * `WebAssembly.Module`, or `WebAssembly.Instance`.
+   *
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | string | URL | Response | WebAssembly.Module | WebAssembly.Instance} source
+   * @param {{ imports?: WebAssembly.Imports, fetch?: typeof fetch }} [opts]
+   * @returns {Promise<{
+   *   memory: WebAssembly.Memory,
+   *   rawExports: WebAssembly.Exports,
+   *   info(): unknown,
+   *   audit(): unknown,
+   *   vectors(): unknown,
+   *   verifySignal(signalJson: string | Record<string, unknown>, nowUnix?: number, maxSkew?: number): unknown,
+   *   verifyReceipt(receiptJson: string | Record<string, unknown>, signalJson: string | Record<string, unknown>, placePubKeyHex?: string | null, nowUnix?: number): unknown,
+   *   encodeBle(flagsMask: number | Record<string, boolean>, expiresAt: number, ephemeralId: number): unknown,
+   *   decodeBle(bytes: Uint8Array | ArrayBuffer | ArrayBufferView | readonly number[] | string): unknown,
+   *   openxrEval(reqObj: string | Record<string, unknown>): unknown,
+   *   createCommitment(saltHex: string | Record<string, unknown>, signalHash?: string, placeId?: string, timestamp?: number): unknown
+   * }>}
+   */
+  async function loadPerimeterWasm(source, opts = {}) {
+    const imports = opts && opts.imports ? opts.imports : {};
+    const instance = await wasmInstantiateFromSource(source, imports, opts);
+    const exportsObj = instance && instance.exports;
+
+    if (!exportsObj || !(exportsObj.memory instanceof WebAssembly.Memory)) {
+      throw new PerimeterError(
+        ERROR_CODES.WASM_ERROR,
+        'Invalid PERIMETER WASM module: missing exported WebAssembly.Memory `memory`'
+      );
+    }
+    const alloc = wasmRequireExport(exportsObj, 'perimeter_alloc');
+    const dealloc = wasmRequireExport(exportsObj, 'perimeter_dealloc');
+
+    function writeBytes(input) {
+      const bytes = typeof input === 'string' ? utf8Bytes(input) : toUint8Array(input, ERROR_CODES.WASM_ERROR);
+      if (bytes.length === 0) {
+        return { ptr: 0, len: 0 };
+      }
+      const ptr = alloc(bytes.length) >>> 0;
+      if (ptr === 0) {
+        throw new PerimeterError(
+          ERROR_CODES.WASM_ERROR,
+          `perimeter_alloc(${bytes.length}) returned null pointer`
+        );
+      }
+      // Always acquire a fresh view of linear memory in case alloc grew memory
+      new Uint8Array(exportsObj.memory.buffer, ptr, bytes.length).set(bytes);
+      return { ptr, len: bytes.length };
+    }
+
+    function freeBytes(buf) {
+      if (buf && buf.ptr !== 0 && buf.len > 0) {
+        dealloc(buf.ptr, buf.len);
+      }
+    }
+
+    function readPackedJson(packed) {
+      const val = typeof packed === 'bigint' ? packed : BigInt(packed);
+      const ptr = Number((val >> 32n) & 0xffffffffn);
+      const len = Number(val & 0xffffffffn);
+      if (ptr === 0 || len === 0) {
+        throw new PerimeterError(
+          ERROR_CODES.WASM_ERROR,
+          'WASM function returned empty packed (ptr << 32 | len) pointer'
+        );
+      }
+      let jsonText;
+      try {
+        const memView = new Uint8Array(exportsObj.memory.buffer, ptr, len);
+        const copy = new Uint8Array(len);
+        copy.set(memView);
+        jsonText = utf8DecodeStrict(copy);
+      } finally {
+        dealloc(ptr, len);
+      }
+      try {
+        return JSON.parse(jsonText);
+      } catch (err) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          `WASM returned invalid JSON: ${err && err.message ? err.message : String(err)}`
+        );
+      }
+    }
+
+    function toJsonString(val, label) {
+      if (typeof val === 'string') return val;
+      if (isPlainObject(val)) return JSON.stringify(val);
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        `${label} must be a JSON string or plain object`
+      );
+    }
+
+    return Object.freeze({
+      memory: exportsObj.memory,
+      rawExports: exportsObj,
+
+      info() {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_info', ['info']);
+        return readPackedJson(fn());
+      },
+
+      audit() {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_audit', ['audit']);
+        return readPackedJson(fn());
+      },
+
+      vectors() {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_vectors', ['vectors']);
+        return readPackedJson(fn());
+      },
+
+      verifySignal(signalJson, nowUnix, maxSkew = 0) {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_verify_signal', ['verify_signal']);
+        const now = normalizeNow(nowUnix);
+        if (!isUnsignedSafeInt(maxSkew)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_JSON,
+            'maxSkew must be a non-negative safe integer'
+          );
+        }
+        const sigBuf = writeBytes(toJsonString(signalJson, 'signalJson'));
+        try {
+          return readPackedJson(fn(sigBuf.ptr, sigBuf.len, BigInt(now), BigInt(maxSkew)));
+        } finally {
+          freeBytes(sigBuf);
+        }
+      },
+
+      verifyReceipt(receiptJson, signalJson, placePubKeyHex = '', nowUnix) {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_verify_receipt', ['verify_receipt']);
+        const now = normalizeNow(nowUnix);
+        const pkStr =
+          placePubKeyHex === undefined || placePubKeyHex === null ? '' : String(placePubKeyHex);
+        const rcptBuf = writeBytes(toJsonString(receiptJson, 'receiptJson'));
+        let sigBuf = null;
+        let pkBuf = null;
+        try {
+          sigBuf = writeBytes(toJsonString(signalJson, 'signalJson'));
+          pkBuf = writeBytes(pkStr);
+          return readPackedJson(
+            fn(
+              rcptBuf.ptr,
+              rcptBuf.len,
+              sigBuf.ptr,
+              sigBuf.len,
+              pkBuf.ptr,
+              pkBuf.len,
+              BigInt(now)
+            )
+          );
+        } finally {
+          freeBytes(pkBuf);
+          freeBytes(sigBuf);
+          freeBytes(rcptBuf);
+        }
+      },
+
+      encodeBle(flagsMask, expiresAt, ephemeralId) {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_encode_ble', ['encode_ble']);
+        const mask = wasmFlagsToMask(flagsMask);
+        if (!isUint32(expiresAt)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_BLE_FRAME,
+            'expiresAt must be an unsigned 32-bit integer'
+          );
+        }
+        if (!isUint32(ephemeralId)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_BLE_FRAME,
+            'ephemeralId must be an unsigned 32-bit integer'
+          );
+        }
+        return readPackedJson(fn(mask, expiresAt >>> 0, ephemeralId >>> 0));
+      },
+
+      decodeBle(bytes) {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_decode_ble', ['decode_ble']);
+        const raw =
+          typeof bytes === 'string' && /^[0-9a-fA-F]+$/.test(bytes) && bytes.length % 2 === 0
+            ? hexToBytes(bytes, undefined, ERROR_CODES.INVALID_BLE_FRAME)
+            : toUint8Array(bytes, ERROR_CODES.INVALID_BLE_FRAME);
+        const buf = writeBytes(raw);
+        try {
+          return readPackedJson(fn(buf.ptr, buf.len));
+        } finally {
+          freeBytes(buf);
+        }
+      },
+
+      openxrEval(reqObj) {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_openxr_eval', [
+          'openxr_eval',
+          'perimeter_evaluate_openxr',
+        ]);
+        const buf = writeBytes(toJsonString(reqObj, 'reqObj'));
+        try {
+          return readPackedJson(fn(buf.ptr, buf.len));
+        } finally {
+          freeBytes(buf);
+        }
+      },
+
+      createCommitment(saltHex, signalHash, placeId, timestamp) {
+        const fn = wasmRequireExport(exportsObj, 'perimeter_create_commitment', [
+          'create_commitment',
+        ]);
+        let salt = saltHex;
+        let sigHash = signalHash;
+        let place = placeId;
+        let ts = timestamp;
+        if (isPlainObject(saltHex) && signalHash === undefined) {
+          salt = saltHex.saltHex !== undefined ? saltHex.saltHex : saltHex.salt_hex;
+          sigHash = saltHex.signalHash !== undefined ? saltHex.signalHash : saltHex.signal_hash;
+          place = saltHex.placeId !== undefined ? saltHex.placeId : saltHex.place_id;
+          ts = saltHex.timestamp;
+        }
+        if (typeof salt !== 'string' || salt.length === 0) {
+          throw new PerimeterError(ERROR_CODES.INVALID_KEY, 'saltHex must be a non-empty hex string');
+        }
+        if (typeof sigHash !== 'string' || sigHash.length === 0) {
+          throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'signalHash must be a non-empty string');
+        }
+        const placeStr = place === undefined || place === null ? '' : String(place);
+        if (!isUnsignedSafeInt(ts)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_JSON,
+            'timestamp must be a non-negative safe integer'
+          );
+        }
+        const saltBuf = writeBytes(salt);
+        let sigHashBuf = null;
+        let placeBuf = null;
+        try {
+          sigHashBuf = writeBytes(sigHash);
+          placeBuf = writeBytes(placeStr);
+          return readPackedJson(
+            fn(
+              saltBuf.ptr,
+              saltBuf.len,
+              sigHashBuf.ptr,
+              sigHashBuf.len,
+              placeBuf.ptr,
+              placeBuf.len,
+              BigInt(ts)
+            )
+          );
+        } finally {
+          freeBytes(placeBuf);
+          freeBytes(sigHashBuf);
+          freeBytes(saltBuf);
+        }
+      },
+    });
+  }
+
   return Object.freeze({
     SDK_VERSION,
     VERSION,
     VERSION_V2,
+    COMMITMENT_VERSION,
     PERIMETER_BLE_SERVICE_UUID,
     PERIMETER_GATT_SIGNAL_CHAR_UUID,
     PERIMETER_GATT_RECEIPT_CHAR_UUID,
@@ -3373,8 +4873,21 @@
     decodeBleAdvertisement,
     bleFromSignal,
     isBleExpired,
+    GENESIS_PREV_HASH_HEX,
+    merkleLeafHash,
+    merkleNodeHash,
+    computeChainedEntryHash,
+    buildMerkleTree,
+    getMerkleProof,
+    verifyMerkleProof,
+    randomSaltHex,
+    createPresenceCommitment,
+    verifyPresenceCommitment,
     decide,
     mergeSignals,
+    distance3D,
+    boundingBoxContains,
+    evaluateOpenXrFrame,
     parseReceipt,
     serializeReceipt,
     buildReceipt,
@@ -3395,6 +4908,7 @@
     reassembleAttChunks,
     createRedactionPipeline,
     getWebBluetoothCapabilities,
-    createBleScanner
+    createBleScanner,
+    loadPerimeterWasm
   });
 });

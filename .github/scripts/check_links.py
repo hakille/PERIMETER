@@ -51,13 +51,14 @@ def strip_md_code(text: str) -> str:
 
 
 def strip_html_script_style(text: str) -> str:
+    text = re.sub(r"<!--[\s\S]*?-->", "", text)
     text = re.sub(r"<script\b[^>]*>[\s\S]*?</script>", "", text, flags=re.IGNORECASE)
     text = re.sub(r"<style\b[^>]*>[\s\S]*?</style>", "", text, flags=re.IGNORECASE)
     return text
 
 
 def is_external_or_ignored(ref: str) -> bool:
-    r = ref.strip()
+    r = ref.strip().strip("<>")
     if not r or r.startswith("#"):
         return True
     lower = r.lower()
@@ -69,7 +70,7 @@ def is_external_or_ignored(ref: str) -> bool:
 
 
 def resolve_rel_path(base_file: Path, raw_ref: str) -> Path:
-    ref = raw_ref.strip().split()[0]
+    ref = raw_ref.strip().split()[0].strip("<>")
     ref = ref.split("#", 1)[0].split("?", 1)[0]
     ref = unquote(ref)
     if ref.startswith("/"):
@@ -169,7 +170,8 @@ def main() -> None:
             continue
         cargo_count += 1
         rel_cargo = cargo.relative_to(ROOT)
-        text = cargo.read_text(encoding="utf-8", errors="replace")
+        raw_lines = cargo.read_text(encoding="utf-8", errors="replace").splitlines()
+        text = "\n".join(line for line in raw_lines if not line.lstrip().startswith("#"))
         for match in CARGO_PATH_RE.finditer(text):
             p_str = match.group(1)
             target = (cargo.parent / p_str).resolve()
