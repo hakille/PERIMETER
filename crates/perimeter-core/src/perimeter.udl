@@ -17,8 +17,10 @@
 //
 // Syntaxe UDL visée : uniffi-rs 0.28+ (`u64?` pour les
 // optionnels, `[Error]` pour l'énumération d'erreurs).
-// À valider avec `uniffi-bindgen` avant tout usage : ce fichier
-// n'a pas été passé dans le générateur ici.
+// Validé le 2026-12-08 : `uniffi::generate_scaffolding`
+// (uniffi 0.28.3) parse ce fichier sans erreur. Les liaisons
+// Swift/Kotlin ne sont toujours PAS générées — voir
+// `apps-native/BRIDGE.md` §3 pour les étapes de build.
 
 namespace perimeter {
     // --- Signal ---
