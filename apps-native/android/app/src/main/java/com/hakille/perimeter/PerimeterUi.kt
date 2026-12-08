@@ -1,6 +1,8 @@
 package com.hakille.perimeter
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,9 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -23,13 +25,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -37,12 +43,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 /**
  * Écran principal Android — même structure que DESIGN.md §6 et que
  * l'écran iOS : état, grand bouton, 4 drapeaux, médecin, caméra
- * simulée, reçu, signal JSON. Material 3, mais avec le langage
- * visuel PERIMETER (vert protecteur, cartes 12 dp, cibles 44 dp).
+ * simulée, reçu, signal JSON repliable. Material 3 avec langage
+ * visuel PERIMETER v0.6 (Obsidian Optical Precision, cibles ≥ 48 dp).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
+    var signalExpanded by rememberSaveable { mutableStateOf(false) }
+
     Scaffold(
         topBar = { TopAppBar(title = { Text("PERIMETER") }) }
     ) { padding ->
@@ -60,7 +68,7 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
                 text = viewModel.statusText
             )
 
-            // 2. Grand bouton — seule action principale (min. 56 dp).
+            // 2. Grand bouton — seule action principale (56 dp).
             Button(
                 onClick = { viewModel.toggleActive() },
                 modifier = Modifier
@@ -105,14 +113,38 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
                 onCheckedChange = { viewModel.setFlag("no-retain", it) }
             )
 
-            // 4. Exception médecin, 1 h.
+            // 4. Exception médecin, 1 h — état actif visuel et accessible distinct.
             OutlinedButton(
                 onClick = { viewModel.toggleDoctor() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .semantics {
+                        stateDescription = if (viewModel.doctorAllowed) "Autorisé pour 1 heure" else "Inactif"
+                    },
+                colors = if (viewModel.doctorAllowed) {
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    ButtonDefaults.outlinedButtonColors()
+                },
+                border = BorderStroke(
+                    width = if (viewModel.doctorAllowed) 1.5.dp else 1.dp,
+                    color = if (viewModel.doctorAllowed)
+                        MaterialTheme.colorScheme.primary
+                    else
+                        MaterialTheme.colorScheme.outline
+                )
             ) {
-                Text("Autoriser le médecin (1 h)")
+                Text(
+                    if (viewModel.doctorAllowed)
+                        "Médecin autorisé (1 h) — appuyer pour révoquer"
+                    else
+                        "Autoriser le médecin (1 h)",
+                    fontWeight = if (viewModel.doctorAllowed) FontWeight.Bold else FontWeight.Medium
+                )
             }
 
             // 5. Vue caméra simulée.
@@ -124,16 +156,44 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
             // 6. Reçu local.
             ReceiptCard(receipt = viewModel.receipt)
 
-            // 7. Signal JSON.
-            Text(
-                text = viewModel.signalJson,
-                style = MaterialTheme.typography.bodySmall,
+            // 7. Signal JSON (repliable et monospace).
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(12.dp)
-            )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { signalExpanded = !signalExpanded }
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Signal JSON envoyé (PERIMETER-1)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (signalExpanded) "Masquer" else "Afficher",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                if (signalExpanded) {
+                    Text(
+                        text = viewModel.signalJson,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -145,7 +205,7 @@ private fun StatusCard(active: Boolean, text: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(16.dp)
     ) {
@@ -153,12 +213,18 @@ private fun StatusCard(active: Boolean, text: String) {
         Text(
             if (active) "Les caméras qui te croisent te floutent en direct."
             else "Aucune protection active : les caméras enregistrent.",
-            style = MaterialTheme.typography.bodyMedium
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
-/** Une rangée de drapeau : titre français, sous-titre code, Switch natif. */
+/**
+ * Une rangée de drapeau : titre français, sous-titre code, Switch natif.
+ * Utilise `Modifier.toggleable(role = Role.Switch)` sur la rangée entière
+ * avec `Switch(onCheckedChange = null)` pour éviter toute double annonce
+ * TalkBack et garantir une cible tactile pleine largeur ≥ 48 dp.
+ */
 @Composable
 private fun FlagRow(
     title: String,
@@ -169,17 +235,25 @@ private fun FlagRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(12.dp)
-            .semantics { role = Role.Switch; contentDescription = "$title, ${if (checked) "activé" else "désactivé"}" },
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

@@ -2,11 +2,10 @@ import SwiftUI
 
 /// Écran principal macOS — le même flux que iOS (DESIGN.md §6),
 /// en deux colonnes : à gauche le signal (interrupteur + drapeaux),
-/// à droite la caméra simulée + le reçu. Raccourcis clavier :
-/// ⌘⇧P activer/désactiver, ⌘1–4 chaque drapeau.
+/// à droite la caméra simulée + le reçu.
+/// Raccourcis clavier actifs : ⌘⇧P activer/désactiver, ⌘Q quitter.
 struct MacContentView: View {
     @EnvironmentObject var model: PerimeterModel
-    @State private var showSignal = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
@@ -77,7 +76,7 @@ struct MacContentView: View {
     }
 }
 
-/// Rangée de drapeau macOS, avec raccourci clavier affiché.
+/// Rangée de drapeau macOS (interrupteur natif).
 private struct MacFlagRow: View {
     let title: String
     let subtitle: String
@@ -94,8 +93,7 @@ private struct MacFlagRow: View {
         .padding(10)
         .background(Color(nsColor: .controlBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        // Pas de .keyboardShortcut ici : sur un Toggle, le raccourci
-        // ne se déclenche pas de façon fiable. Les raccourcis ⌘1–4
-        // passeront par un menu Commandes en v0.2 (voir README.md).
+        // Les raccourcis par drapeau passeront par un menu Commandes dédié
+        // dans une future version (voir README.md).
     }
 }

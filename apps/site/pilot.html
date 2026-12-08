@@ -3,97 +3,786 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kit pilote PERIMETER — 1 jour (à imprimer)</title>
+<meta name="theme-color" content="#070a10">
+<title>PERIMETER — Kit Pilote 1 jour &amp; Signalétique A4 (v0.6)</title>
+<meta name="description" content="Générateur de kit pilote PERIMETER 1 jour prêt à imprimer en A4 : panneau d'entrée avec QR SVG scannable, fiche de comptage manuelle sans PII et questionnaire papier anonyme.">
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#fff;color:#111;line-height:1.5}
-  main{max-width:760px;margin:0 auto;padding:20px}
-  h1{font-size:26px;margin:0 0 6px} h1 span{color:#15803d}
-  h2{font-size:19px;margin:28px 0 8px;border-top:2px solid #111;padding-top:14px}
-  .badge{display:inline-block;background:#dcfce7;border:2px solid #15803d;color:#14532d;border-radius:999px;padding:8px 16px;font-weight:700;font-size:16px}
-  .card{border:2px solid #111;border-radius:14px;padding:16px 18px;margin:14px 0}
-  .card b{color:#15803d}
-  .qr{border:2px dashed #666;border-radius:12px;padding:24px;text-align:center;margin:14px 0;color:#444}
-  .qr b{display:block;font-size:16px;color:#111;margin-bottom:6px}
-  code{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:2px 6px;font-size:13px}
-  table{border-collapse:collapse;width:100%;margin:12px 0}
-  th,td{border:1px solid #111;padding:10px 8px;text-align:left;font-size:14px}
-  th{background:#f1f5f9}
-  td{height:34px}
-  .q{margin:16px 0}
-  .q b{display:block;margin-bottom:4px}
-  .line{border-bottom:1px solid #999;height:26px}
-  .line2{border-bottom:1px solid #999;height:52px}
-  .note{font-size:13px;color:#444}
-  .print-btn{display:inline-block;background:#15803d;color:#fff;border:0;border-radius:999px;padding:12px 24px;font-size:16px;font-weight:700;cursor:pointer;margin:10px 0}
-  footer{font-size:13px;color:#444;margin-top:28px}
-  a{color:#15803d}
-  @media print{
-    body{background:#fff}
-    .print-btn{display:none}
-    main{max-width:100%;padding:0}
-    h2{page-break-before:always}
-    h2:first-of-type{page-break-before:auto}
-    .card,.qr{break-inside:avoid}
-    table{break-inside:avoid}
+  :root {
+    --bg: #070a10;
+    --surface: #0d121c;
+    --surface-2: #131a28;
+    --border: rgba(226, 232, 240, 0.12);
+    --border-strong: rgba(226, 232, 240, 0.20);
+    --ink: #eef2f8;
+    --muted: #94a3b8;
+    --emerald: #10b981;
+    --emerald-hi: #34d399;
+    --print-ink: #0f172a;
+    --print-muted: #475569;
+    --print-accent: #047857;
+    --mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--emerald-hi); outline-offset: 2px; }
+
+  /* Screen-only Topbar & Customizer Studio */
+  .screen-only {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 20px;
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 15px;
+    text-decoration: none;
+  }
+  .nav-links { display: flex; gap: 4px; flex-wrap: wrap; }
+  .nav-links a {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 10px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 8px;
+    text-decoration: none;
+  }
+  .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--ink); background: rgba(255, 255, 255, 0.05); }
+  .lang-switch {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .lang-switch button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 36px;
+    min-width: 38px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .lang-switch button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); }
+
+  .toolbar {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+  .toolbar h1 {
+    margin: 0 0 6px;
+    font-size: clamp(22px, 3vw, 28px);
+    letter-spacing: -0.025em;
+  }
+  .toolbar p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .tfield label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .tfield input {
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: #06090f;
+    color: var(--ink);
+    color-scheme: dark;
+    font-size: 13.5px;
+  }
+  .tfield input.mono { font-family: var(--mono); font-size: 12px; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { background: #1c263a; }
+  .btn-primary { background: var(--emerald); border-color: var(--emerald); color: #04130c; }
+  .btn-primary:hover { background: var(--emerald-hi); border-color: var(--emerald-hi); }
+
+  /* Printable A4 Sheet Stack (white sheets previewed on obsidian canvas) */
+  .sheets-stage {
+    max-width: 860px;
+    margin: 28px auto 56px;
+    padding: 0 16px;
+    display: grid;
+    gap: 28px;
+  }
+  .sheet {
+    background: #ffffff;
+    color: var(--print-ink);
+    border-radius: 10px;
+    padding: 40px 42px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  }
+  @media (max-width: 600px) { .sheet { padding: 24px 20px; } }
+
+  .sheet-kicker {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 2px solid var(--print-ink);
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--print-muted);
+  }
+  .sheet-kicker strong { color: var(--print-accent); }
+
+  /* Page 1: Entrance Poster */
+  .poster-hero {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .poster-title {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    color: var(--print-ink);
+  }
+  .poster-venue {
+    margin: 4px 0 0;
+    font-size: 15px;
+    color: var(--print-accent);
+    font-weight: 700;
+  }
+  .poster-lead {
+    margin: 0 0 18px;
+    font-size: 15px;
+    color: #1e293b;
+  }
+  .cap-list {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 22px;
+  }
+  .cap-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+  }
+  .cap-row strong { display: block; font-size: 14.5px; color: var(--print-ink); }
+  .cap-row span { font-size: 13px; color: var(--print-muted); }
+
+  .poster-qr-band {
+    display: grid;
+    grid-template-columns: 168px 1fr;
+    gap: 20px;
+    align-items: center;
+    border: 2px solid var(--print-ink);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 540px) { .poster-qr-band { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+  .poster-qr-box {
+    width: 168px;
+    height: 168px;
+    background: #fff;
+  }
+  .poster-qr-box svg { width: 100%; height: 100%; display: block; }
+  .poster-url {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--print-accent);
+    word-break: break-all;
+    margin: 6px 0;
+  }
+  .poster-meta {
+    font-size: 12.5px;
+    color: var(--print-muted);
+    margin: 4px 0;
+  }
+  .poster-fp {
+    display: inline-block;
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    padding: 3px 7px;
+    border-radius: 5px;
+    color: var(--print-ink);
+  }
+  .legal-box {
+    font-size: 11.5px;
+    color: var(--print-muted);
+    border-top: 1px solid #cbd5e1;
+    padding-top: 10px;
+  }
+
+  /* Page 2: Tally Sheet */
+  .sheet h2 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+    color: var(--print-ink);
+  }
+  .print-note {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: var(--print-muted);
+  }
+  table.tally {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 16px;
+  }
+  table.tally th, table.tally td {
+    border: 1.5px solid #0f172a;
+    padding: 9px 8px;
+    font-size: 13px;
+    text-align: left;
+  }
+  table.tally th {
+    background: #f1f5f9;
+    font-weight: 700;
+  }
+  table.tally td { height: 38px; }
+  .totals-box {
+    border: 2px solid var(--print-accent);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 14px 0;
+    font-size: 14px;
+  }
+  .incident-box {
+    border: 1.5px solid #94a3b8;
+    border-radius: 10px;
+    padding: 12px 14px;
+    min-height: 92px;
+    font-size: 13px;
+    color: var(--print-muted);
+  }
+
+  /* Page 3: Anonymous Survey */
+  .survey-q {
+    margin: 16px 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .survey-q strong { display: block; font-size: 14.5px; margin-bottom: 8px; }
+  .opt-row {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    font-size: 14px;
+    margin-bottom: 6px;
+  }
+  .cb-print {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .cb-sq {
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    border: 1.8px solid #0f172a;
+    border-radius: 2px;
+  }
+  .write-line {
+    border-bottom: 1px solid #94a3b8;
+    height: 28px;
+    margin-top: 6px;
+  }
+
+  /* Print Rules — Clean A4 Output */
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+  @media print {
+    body { background: #fff !important; color: #000 !important; }
+    .screen-only { display: none !important; }
+    .sheets-stage {
+      max-width: 100%;
+      margin: 0;
+      padding: 0;
+      display: block;
+    }
+    .sheet {
+      box-shadow: none;
+      border-radius: 0;
+      padding: 0;
+      page-break-after: always;
+      break-after: page;
+    }
+    .sheet:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    body.poster-only .sheet:not(#sheet-poster) {
+      display: none !important;
+    }
+    body.poster-only #sheet-poster {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .cap-row, .poster-qr-band, .totals-box, .survey-q, table.tally {
+      break-inside: avoid;
+    }
   }
 </style>
 </head>
 <body>
-<main>
-  <p><button class="print-btn" onclick="window.print()">🖨 Imprimer le kit (3 pages)</button></p>
-  <p><span class="badge">🛡 Nos caméras respectent PERIMETER — pilote 1 jour</span></p>
-  <h1>Café L'Exemple <span>— pilote PERIMETER</span></h1>
-  <p>Aujourd'hui, nos caméras respectent PERIMETER. Si vous avez activé « ne me capte pas », votre visage est flouté en direct, vous n'êtes pas identifié, rien n'est stocké — et vous recevez un reçu.</p>
-  <p class="note">Page modèle — remplacez « Café L'Exemple » et <code>cafe-lexemple</code> par votre lieu. Voir <code>PILOT.md</code> dans le dépôt PERIMETER. PERIMETER est un signal technique, pas un droit légal (SPEC.md §8).</p>
 
-  <h2>1 — Le panneau (à afficher à l'entrée)</h2>
-  <div class="card">
-    <p><b>Nos caméras respectent PERIMETER.</b></p>
-    <p>📷 Votre visage est flouté en direct, avant tout enregistrement.<br>
-    🔇 Votre voix n'est pas utilisée.<br>
-    🕵️ Vous n'êtes pas identifié.<br>
-    🗑️ Rien n'est retenu.<br>
-    🧾 Vous recevez un reçu, vérifiable en local.</p>
-    <p>Renseignez-vous : <code>cafe-lexemple.fr/perimeter</code></p>
+<div class="screen-only">
+  <nav class="topbar-inner" aria-label="Navigation principale">
+    <a class="brand" href="index.html">
+      <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#0d121c" stroke="rgba(226,232,240,0.16)"/>
+        <circle cx="16" cy="16" r="10.5" stroke="#10b981" stroke-width="1.6"/>
+        <path d="M16 8.5l5.5 2.2v4.8c0 3.7-2.4 6.6-5.5 7.9-3.1-1.3-5.5-4.2-5.5-7.9v-4.8L16 8.5z" stroke="#34d399" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M13 19l6-6" stroke="#eef2f8" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span>PERIMETER</span>
+    </a>
+
+    <div class="nav-links">
+      <a href="index.html" data-i18n="navHome">Accueil</a>
+      <a href="../demo/index.html" data-i18n="navDemo">Démo PWA</a>
+      <a href="place.html" data-i18n="navPlace">Studio Lieu</a>
+      <a href="pilot.html" aria-current="page" data-i18n="navPilot">Kit Pilote</a>
+      <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/PILOT.md" target="_blank" rel="noopener">PILOT.md</a>
+    </div>
+
+    <div class="lang-switch" role="group" aria-label="Langue / Language">
+      <button id="langFr" type="button" aria-pressed="true">FR</button>
+      <button id="langEn" type="button" aria-pressed="false">EN</button>
+    </div>
+  </nav>
+
+  <div class="toolbar">
+    <h1 data-i18n="h1">Kit Pilote 1 jour — Signalétique &amp; Fiches A4</h1>
+    <p data-i18n="sub">Personnalisez votre lieu ci-dessous : le QR code vectoriel scannable et les 3 pages A4 se mettent à jour en direct (cette barre disparaît à l'impression).</p>
+
+    <div class="tool-grid">
+      <div class="tfield">
+        <label for="inVenue" data-i18n="lblVenue">Nom du lieu</label>
+        <input id="inVenue" type="text" value="Café L'Exemple">
+      </div>
+      <div class="tfield">
+        <label for="inUrl" data-i18n="lblUrl">URL politique / QR code</label>
+        <input id="inUrl" class="mono" type="url" value="https://cafe-lexemple.fr/perimeter">
+      </div>
+      <div class="tfield">
+        <label for="inContact" data-i18n="lblContact">Contact</label>
+        <input id="inContact" type="text" value="bonjour@cafe-lexemple.fr">
+      </div>
+      <div class="tfield">
+        <label for="inDate" data-i18n="lblDate">Date du pilote</label>
+        <input id="inDate" type="date">
+      </div>
+      <div class="tfield">
+        <label for="inKey" data-i18n="lblKey">Clé publique Ed25519 (optionnel)</label>
+        <input id="inKey" class="mono" type="text" placeholder="64 hex chars">
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btnPrintAll" type="button" data-i18n="btnPrintAll">Imprimer le kit complet (3 pages A4)</button>
+      <button class="btn" id="btnPrintPoster" type="button" data-i18n="btnPrintPoster">Imprimer uniquement le panneau d'entrée (Page 1)</button>
+    </div>
   </div>
-  <div class="qr">
-    <b>Collez ici le QR code vers la démo / la page du lieu</b>
-    Générez un vrai QR (générateur hors ligne) vers la page du lieu
-    ou vers la démo — ne pas imprimer un QR factice qui ne scanne pas.<br>
-    <code>https://github.com/hakille/PERIMETER</code>
-  </div>
+</div>
 
-  <h2>2 — Fiche de comptage (à remplir à la main, 1 ligne par heure)</h2>
-  <p class="note">Un simple compteur, rien de plus : pas de liste de reçus, pas de données par personne, pas de corrélation entre deux visites. En fin de journée : un seul total (« 47 reçus émis aujourd'hui, 0 image stockée » — chiffre réel, compté à la main, ou rien).</p>
-  <table>
-    <tr><th>Heure</th><th>Caméras vues</th><th>Ont respecté</th><th>Images stockées*</th><th>Problème rencontré</th></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td></td><td></td><td></td><td></td><td></td></tr>
-  </table>
-  <p class="note">* « Images stockées » = images de personnes ayant activé PERIMETER. Doit être 0. Si ce n'est pas 0, le noter honnêtement : c'est le but du pilote.</p>
-  <p><b>Total du jour :</b> ______ reçus émis, ______ image(s) stockée(s).</p>
+<main class="sheets-stage">
+  <!-- PAGE 1: Entrance Poster -->
+  <article class="sheet" id="sheet-poster" aria-label="Page 1 — Panneau d'entrée">
+    <div class="sheet-kicker">
+      <strong data-i18n="p1Kick">PERIMETER · PANNEAU D'ENTRÉE</strong>
+      <span>PAGE 1 / 3 · <span class="out-date"></span></span>
+    </div>
 
-  <h2>3 — Formulaire d'avis (papier, anonyme)</h2>
-  <p class="note">Aucune donnée personnelle demandée : ni nom, ni e-mail, ni téléphone. À lire le soir même par le lieu, puis à jeter ou à garder dans un tiroir — jamais numérisé dans un fichier de suivi.</p>
-  <div class="q"><b>1. Avez-vous compris ce que fait PERIMETER en moins de 10 secondes ?</b>
-    ☐ Oui &nbsp; ☐ Non — sinon, qu'est-ce qui n'était pas clair ?<div class="line"></div></div>
-  <div class="q"><b>2. Vous êtes-vous senti·e plus à l'aise avec les caméras ici aujourd'hui ?</b>
-    ☐ Oui &nbsp; ☐ Non &nbsp; ☐ Sans avis</div>
-  <div class="q"><b>3. Avez-vous reçu un reçu ? Était-il clair ?</b>
-    ☐ Oui, clair &nbsp; ☐ Oui, pas clair &nbsp; ☐ Non</div>
-  <div class="q"><b>4. Qu'est-ce qui vous a gêné, s'il y a lieu ?</b><div class="line2"></div></div>
-  <div class="q"><b>5. Recommanderiez-vous ce lieu à quelqu'un qui tient à sa vie privée ?</b>
-    ☐ Oui &nbsp; ☐ Non &nbsp; ☐ Sans avis</div>
+    <div class="poster-hero">
+      <svg width="56" height="56" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="flex:none">
+        <rect width="64" height="64" rx="14" fill="#0f172a"/>
+        <circle cx="32" cy="32" r="21" stroke="#10b981" stroke-width="3"/>
+        <path d="M32 17l11 4.5v9.8c0 7.4-4.7 13.4-11 16-6.3-2.6-11-8.6-11-16v-9.8L32 17z" stroke="#34d399" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M26 38l12-12" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <h2 class="poster-title" data-i18n="p1Title">Nos caméras respectent PERIMETER.</h2>
+        <p class="poster-venue"><span class="out-venue">Café L'Exemple</span> · <span data-i18n="p1SubTag">Pilote 1 jour</span></p>
+      </div>
+    </div>
+
+    <p class="poster-lead" data-i18n="p1Lead">Si votre téléphone ou badge diffuse le signal « ne me capte pas » (PERIMETER), nos caméras vous protègent en direct sur l'appareil et vous délivrent un reçu vérifiable en local.</p>
+
+    <div class="cap-list">
+      <div class="cap-row">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="1.8" style="flex:none" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+        <div><strong data-i18n="c1T">Visage flouté en direct (no-face)</strong><span data-i18n="c1D">Masquage local dans le pipeline optique avant tout enregistrement.</span></div>
+      </div>
+      <div class="cap-row">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="1.8" style="flex:none" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+        <div><strong data-i18n="c2T">Voix exclue (no-voice)</strong><span data-i18n="c2D">Votre voix n'est ni enregistrée ni transcrite.</span></div>
+      </div>
+      <div class="cap-row">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="1.8" style="flex:none" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/><line x1="4" y1="4" x2="20" y2="20"/></svg>
+        <div><strong data-i18n="c3T">Zéro identification &amp; zéro rétention (no-identify · no-retain)</strong><span data-i18n="c3D">Aucune reconnaissance faciale, aucune image stockée sur disque.</span></div>
+      </div>
+      <div class="cap-row">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="1.8" style="flex:none" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+        <div><strong data-i18n="c4T">Reçu vérifiable en local (PERIMETER-2)</strong><span data-i18n="c4D">Vérification hors ligne par hash SHA-256 — zéro serveur, zéro compte.</span></div>
+      </div>
+    </div>
+
+    <div class="poster-qr-band">
+      <div class="poster-qr-box" id="posterQr" aria-label="QR code vers la page politique du lieu"></div>
+      <div>
+        <strong style="font-size:15px" data-i18n="qrBoxTitle">Scannez pour consulter la politique ou tester la démo</strong>
+        <div class="poster-url" id="outUrl">https://cafe-lexemple.fr/perimeter</div>
+        <p class="poster-meta"><span data-i18n="contactLbl">Signaler un non-respect :</span> <strong id="outContact">bonjour@cafe-lexemple.fr</strong></p>
+        <div id="outFpWrap" hidden><span class="poster-fp" id="outFp"></span></div>
+      </div>
+    </div>
+
+    <p class="legal-box" data-i18n="legalNote">Notice honnête (SPEC.md §8) : PERIMETER est un signal technique ouvert (Apache-2.0) et non un droit légal opposable ; son statut juridique sous le RGPD n'est pas établi. Aucune donnée personnelle n'est collectée par ce protocole. Dépôt : github.com/hakille/PERIMETER</p>
+  </article>
+
+  <!-- PAGE 2: Hourly Manual Tally Sheet -->
+  <article class="sheet" id="sheet-tally" aria-label="Page 2 — Fiche de comptage manuelle">
+    <div class="sheet-kicker">
+      <strong data-i18n="p2Kick">PERIMETER · FICHE DE COMPTAGE MANUELLE</strong>
+      <span>PAGE 2 / 3 · <span class="out-venue">Café L'Exemple</span> · <span class="out-date"></span></span>
+    </div>
+
+    <h2 data-i18n="p2Title">Relevé horaire — Zéro donnée personnelle (PII)</h2>
+    <p class="print-note" data-i18n="p2Note">Simple compteur papier, rien de plus : ne notez jamais de nom, ni d'identifiant éphémère, ni de signal_hash, ni d'horodatage individuel par personne. Une ligne agrégée par heure suffit.</p>
+
+    <table class="tally">
+      <thead>
+        <tr>
+          <th data-i18n="thHour">Heure</th>
+          <th data-i18n="thSeen">Caméras vues</th>
+          <th data-i18n="thHon">Ont respecté</th>
+          <th data-i18n="thSto">Images stockées*</th>
+          <th data-i18n="thInc">Incident / Remarque</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td></tr>
+      </tbody>
+    </table>
+
+    <p class="print-note" data-i18n="p2Star">* « Images stockées » = images de personnes ayant activé PERIMETER. Doit valoir 0. Si supérieur à 0, notez-le honnêtement : repérer les failles est le but du pilote.</p>
+
+    <div class="totals-box">
+      <strong data-i18n="totLbl">Total de la journée :</strong>
+      &nbsp;&nbsp;_________ <span data-i18n="totRec">reçus émis</span> &nbsp;·&nbsp;
+      _________ <span data-i18n="totSto">image(s) stockée(s)</span>
+    </div>
+
+    <div class="incident-box">
+      <strong style="color:var(--print-ink)" data-i18n="incLogTitle">Journal d'incidents techniques (sans PII) :</strong>
+    </div>
+  </article>
+
+  <!-- PAGE 3: Anonymous Paper Visitor Survey -->
+  <article class="sheet" id="sheet-survey" aria-label="Page 3 — Questionnaire visiteur anonyme">
+    <div class="sheet-kicker">
+      <strong data-i18n="p3Kick">PERIMETER · QUESTIONNAIRE VISITEUR ANONYME</strong>
+      <span>PAGE 3 / 3 · <span class="out-venue">Café L'Exemple</span> · <span class="out-date"></span></span>
+    </div>
+
+    <h2 data-i18n="p3Title">Votre avis en 30 secondes (papier, anonyme)</h2>
+    <p class="print-note" data-i18n="p3Note">Aucune donnée personnelle demandée : ni nom, ni e-mail, ni téléphone. Lu le soir même par l'équipe du lieu pour améliorer le dispositif — jamais numérisé dans un fichier de suivi.</p>
+
+    <div class="survey-q">
+      <strong data-i18n="q1">1. Avez-vous compris ce que fait PERIMETER en moins de 10 secondes ?</strong>
+      <div class="opt-row">
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optYes">Oui</span></span>
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optNoClarify">Non — qu'est-ce qui manquait de clarté ?</span></span>
+      </div>
+      <div class="write-line"></div>
+    </div>
+
+    <div class="survey-q">
+      <strong data-i18n="q2">2. Vous êtes-vous senti·e plus à l'aise avec les caméras dans ce lieu aujourd'hui ?</strong>
+      <div class="opt-row">
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optYes">Oui</span></span>
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optNo">Non</span></span>
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optNeutral">Sans avis</span></span>
+      </div>
+    </div>
+
+    <div class="survey-q">
+      <strong data-i18n="q3">3. Avez-vous vu ou vérifié un reçu PERIMETER ? Était-il clair ?</strong>
+      <div class="opt-row">
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optYesClear">Oui, clair</span></span>
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optYesUnclear">Oui, pas clair</span></span>
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optNo">Non</span></span>
+      </div>
+    </div>
+
+    <div class="survey-q">
+      <strong data-i18n="q4">4. Qu'est-ce qui vous a gêné ou surpris, le cas échéant ?</strong>
+      <div class="write-line"></div>
+      <div class="write-line"></div>
+    </div>
+
+    <div class="survey-q" style="border-bottom:0">
+      <strong data-i18n="q5">5. Recommanderiez-vous ce lieu à une personne attentive à sa vie privée ?</strong>
+      <div class="opt-row">
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optYes">Oui</span></span>
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optNo">Non</span></span>
+        <span class="cb-print"><span class="cb-sq"></span><span data-i18n="optNeutral">Sans avis</span></span>
+      </div>
+    </div>
+  </article>
 </main>
-<footer>
-  <p>Kit pilote PERIMETER v0.5 — modèle. Dépôt : <a href="https://github.com/hakille/PERIMETER">github.com/hakille/PERIMETER</a> · Guide complet : <code>PILOT.md</code> · Vérifier un reçu : <code>VERIFY.md</code>.</p>
-</footer>
+
+<script src="qr.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var I18N = {
+    fr: {
+      title: 'PERIMETER — Kit Pilote 1 jour & Signalétique A4 (v0.6)',
+      navHome: 'Accueil', navDemo: 'Démo PWA', navPlace: 'Studio Lieu', navPilot: 'Kit Pilote',
+      h1: 'Kit Pilote 1 jour — Signalétique &amp; Fiches A4',
+      sub: 'Personnalisez votre lieu ci-dessous : le QR code vectoriel scannable et les 3 pages A4 se mettent à jour en direct (cette barre disparaît à l\'impression).',
+      lblVenue: 'Nom du lieu', lblUrl: 'URL politique / QR code', lblContact: 'Contact',
+      lblDate: 'Date du pilote', lblKey: 'Clé publique Ed25519 (optionnel)',
+      btnPrintAll: 'Imprimer le kit complet (3 pages A4)',
+      btnPrintPoster: 'Imprimer uniquement le panneau d\'entrée (Page 1)',
+      p1Kick: 'PERIMETER · PANNEAU D\'ENTRÉE',
+      p1Title: 'Nos caméras respectent PERIMETER.',
+      p1SubTag: 'Pilote 1 jour',
+      p1Lead: 'Si votre téléphone ou badge diffuse le signal « ne me capte pas » (PERIMETER), nos caméras vous protègent en direct sur l\'appareil et vous délivrent un reçu vérifiable en local.',
+      c1T: 'Visage flouté en direct (no-face)',
+      c1D: 'Masquage local dans le pipeline optique avant tout enregistrement.',
+      c2T: 'Voix exclue (no-voice)',
+      c2D: 'Votre voix n\'est ni enregistrée ni transcrite.',
+      c3T: 'Zéro identification & zéro rétention (no-identify · no-retain)',
+      c3D: 'Aucune reconnaissance faciale, aucune image stockée sur disque.',
+      c4T: 'Reçu vérifiable en local (PERIMETER-2)',
+      c4D: 'Vérification hors ligne par hash SHA-256 — zéro serveur, zéro compte.',
+      qrBoxTitle: 'Scannez pour consulter la politique ou tester la démo',
+      contactLbl: 'Signaler un non-respect :',
+      legalNote: 'Notice honnête (SPEC.md §8) : PERIMETER est un signal technique ouvert (Apache-2.0) et non un droit légal opposable ; son statut juridique sous le RGPD n\'est pas établi. Aucune donnée personnelle n\'est collectée par ce protocole. Dépôt : github.com/hakille/PERIMETER',
+      p2Kick: 'PERIMETER · FICHE DE COMPTAGE MANUELLE',
+      p2Title: 'Relevé horaire — Zéro donnée personnelle (PII)',
+      p2Note: 'Simple compteur papier, rien de plus : ne notez jamais de nom, ni d\'identifiant éphémère, ni de signal_hash, ni d\'horodatage individuel par personne. Une ligne agrégée par heure suffit.',
+      thHour: 'Heure', thSeen: 'Caméras vues', thHon: 'Ont respecté', thSto: 'Images stockées*', thInc: 'Incident / Remarque',
+      p2Star: '* « Images stockées » = images de personnes ayant activé PERIMETER. Doit valoir 0. Si supérieur à 0, notez-le honnêtement : repérer les failles est le but du pilote.',
+      totLbl: 'Total de la journée :', totRec: 'reçus émis', totSto: 'image(s) stockée(s)',
+      incLogTitle: 'Journal d\'incidents techniques (sans PII) :',
+      p3Kick: 'PERIMETER · QUESTIONNAIRE VISITEUR ANONYME',
+      p3Title: 'Votre avis en 30 secondes (papier, anonyme)',
+      p3Note: 'Aucune donnée personnelle demandée : ni nom, ni e-mail, ni téléphone. Lu le soir même par l\'équipe du lieu pour améliorer le dispositif — jamais numérisé dans un fichier de suivi.',
+      q1: '1. Avez-vous compris ce que fait PERIMETER en moins de 10 secondes ?',
+      q2: '2. Vous êtes-vous senti·e plus à l\'aise avec les caméras dans ce lieu aujourd\'hui ?',
+      q3: '3. Avez-vous vu ou vérifié un reçu PERIMETER ? Était-il clair ?',
+      q4: '4. Qu\'est-ce qui vous a gêné ou surpris, le cas échéant ?',
+      q5: '5. Recommanderiez-vous ce lieu à une personne attentive à sa vie privée ?',
+      optYes: 'Oui', optNo: 'Non', optNeutral: 'Sans avis',
+      optNoClarify: 'Non — qu\'est-ce qui manquait de clarté ?',
+      optYesClear: 'Oui, clair', optYesUnclear: 'Oui, pas clair'
+    },
+    en: {
+      title: 'PERIMETER — 1-Day Pilot Kit & Printable A4 Signage (v0.6)',
+      navHome: 'Home', navDemo: 'Demo PWA', navPlace: 'Place Studio', navPilot: 'Pilot Kit',
+      h1: '1-Day Pilot Kit — Printable A4 Signage &amp; Sheets',
+      sub: 'Customize your venue below: the scannable vector QR code and all 3 A4 pages update live (this toolbar is hidden when printing).',
+      lblVenue: 'Venue Name', lblUrl: 'Policy / QR Target URL', lblContact: 'Contact',
+      lblDate: 'Pilot Date', lblKey: 'Optional Ed25519 Public Key',
+      btnPrintAll: 'Print Full 3-Page Kit (A4)',
+      btnPrintPoster: 'Print Entrance Poster Only (Page 1)',
+      p1Kick: 'PERIMETER · ENTRANCE POSTER',
+      p1Title: 'Our cameras honour PERIMETER.',
+      p1SubTag: '1-Day Pilot',
+      p1Lead: 'When your phone or badge broadcasts the "don\'t capture me" (PERIMETER) signal, our cameras protect you live on-device and issue a locally verifiable receipt.',
+      c1T: 'Face redacted live (no-face)',
+      c1D: 'On-device redaction in the optical pipeline before any recording.',
+      c2T: 'Voice excluded (no-voice)',
+      c2D: 'Your voice is neither recorded nor transcribed.',
+      c3T: 'Zero identification & zero retention (no-identify · no-retain)',
+      c3D: 'Zero facial recognition, zero frames stored on disk.',
+      c4T: 'Locally verifiable receipt (PERIMETER-2)',
+      c4D: 'Offline SHA-256 verification — zero servers, zero accounts.',
+      qrBoxTitle: 'Scan to read our venue policy or try the demo',
+      contactLbl: 'Report a violation:',
+      legalNote: 'Honest notice (SPEC.md §8): PERIMETER is an open technical signal (Apache-2.0), not an enforceable legal right; its legal status under GDPR is not established. Zero personal data is collected by this protocol. Repository: github.com/hakille/PERIMETER',
+      p2Kick: 'PERIMETER · HOURLY MANUAL TALLY SHEET',
+      p2Title: 'Hourly Tally — Zero Personal Data (PII)',
+      p2Note: 'Simple paper counter only: never record names, ephemeral IDs, signal hashes, or individual visit timestamps. One aggregate row per hour is sufficient.',
+      thHour: 'Hour', thSeen: 'Cameras Seen', thHon: 'Honoured', thSto: 'Frames Stored*', thInc: 'Incident / Notes',
+      p2Star: '* "Frames Stored" = images of people with PERIMETER enabled. Must be 0. If greater than 0, record it honestly — surfacing gaps is the purpose of a pilot.',
+      totLbl: 'Daily Total:', totRec: 'receipts issued', totSto: 'frame(s) stored',
+      incLogTitle: 'Technical Incident Log (Zero PII):',
+      p3Kick: 'PERIMETER · ANONYMOUS VISITOR SURVEY',
+      p3Title: '30-Second Anonymous Paper Feedback',
+      p3Note: 'No personal data requested: no name, email, or phone number. Reviewed at the end of the day by venue staff — never digitized into a tracking database.',
+      q1: '1. Did you understand what PERIMETER does in under 10 seconds?',
+      q2: '2. Did you feel more comfortable around cameras in this venue today?',
+      q3: '3. Did you receive or verify a PERIMETER receipt? Was it clear?',
+      q4: '4. What bothered or surprised you, if anything?',
+      q5: '5. Would you recommend this venue to someone who cares about privacy?',
+      optYes: 'Yes', optNo: 'No', optNeutral: 'No opinion',
+      optNoClarify: 'No — what was unclear?',
+      optYesClear: 'Yes, clear', optYesUnclear: 'Yes, unclear'
+    }
+  };
+
+  var lang = 'fr';
+
+  function render() {
+    var venue = document.getElementById('inVenue').value.trim() || 'Café L\'Exemple';
+    var url = document.getElementById('inUrl').value.trim() || 'https://github.com/hakille/PERIMETER';
+    var contact = document.getElementById('inContact').value.trim() || 'bonjour@cafe-lexemple.fr';
+    var dateVal = document.getElementById('inDate').value || new Date().toISOString().slice(0, 10);
+    var keyVal = document.getElementById('inKey').value.trim();
+
+    document.querySelectorAll('.out-venue').forEach(function (el) { el.textContent = venue; });
+    document.querySelectorAll('.out-date').forEach(function (el) { el.textContent = dateVal; });
+    document.getElementById('outUrl').textContent = url;
+    document.getElementById('outContact').textContent = contact;
+
+    var fpWrap = document.getElementById('outFpWrap');
+    var fpEl = document.getElementById('outFp');
+    if (keyVal && /^[0-9a-fA-F]{16,64}$/.test(keyVal)) {
+      var clean = keyVal.toLowerCase();
+      fpEl.textContent = 'Ed25519 key: ' + clean.slice(0, 12) + '…' + clean.slice(-12);
+      fpWrap.hidden = false;
+    } else {
+      fpWrap.hidden = true;
+    }
+
+    if (window.PerimeterQR) {
+      try {
+        document.getElementById('posterQr').innerHTML = window.PerimeterQR.toSvg(url, {
+          fg: '#0f172a',
+          bg: '#ffffff',
+          margin: 2,
+          label: 'QR code: ' + url
+        });
+      } catch (e) {
+        document.getElementById('posterQr').textContent = e.message;
+      }
+    }
+  }
+
+  function detectLang() {
+    try {
+      var q = new URLSearchParams(window.location.search).get('lang');
+      if (q === 'en' || q === 'fr') return q;
+      var s = localStorage.getItem('perimeter_lang');
+      if (s === 'en' || s === 'fr') return s;
+    } catch (e) {}
+    return 'fr';
+  }
+
+  function applyLang(l) {
+    lang = l === 'en' ? 'en' : 'fr';
+    document.documentElement.lang = lang;
+    try { localStorage.setItem('perimeter_lang', lang); } catch (e) {}
+    var dict = I18N[lang];
+    document.title = dict.title;
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (typeof dict[k] === 'string') el.innerHTML = dict[k];
+    });
+    document.getElementById('langFr').setAttribute('aria-pressed', lang === 'fr' ? 'true' : 'false');
+    document.getElementById('langEn').setAttribute('aria-pressed', lang === 'en' ? 'true' : 'false');
+    render();
+  }
+
+  document.getElementById('inDate').value = new Date().toISOString().slice(0, 10);
+  ['inVenue', 'inUrl', 'inContact', 'inDate', 'inKey'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', render);
+  });
+
+  document.getElementById('langFr').addEventListener('click', function () { applyLang('fr'); });
+  document.getElementById('langEn').addEventListener('click', function () { applyLang('en'); });
+
+  document.getElementById('btnPrintAll').addEventListener('click', function () {
+    document.body.classList.remove('poster-only');
+    window.print();
+  });
+  document.getElementById('btnPrintPoster').addEventListener('click', function () {
+    document.body.classList.add('poster-only');
+    window.print();
+  });
+  window.addEventListener('afterprint', function () {
+    document.body.classList.remove('poster-only');
+  });
+
+  applyLang(detectLang());
+})();
+</script>
 </body>
 </html>

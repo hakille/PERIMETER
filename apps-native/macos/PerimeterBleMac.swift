@@ -1,27 +1,35 @@
 import CoreBluetooth
 import Foundation
 
-/// PERIMETER-2 — diffusion BLE sur macOS (SPEC-V2.md §2).
+/// PERIMETER-2 — diffusion BLE et lecture GATT sur macOS (SPEC-V2.md §2, SPEC-GATT.md).
 ///
-/// Même format que iOS (`ios/PerimeterBle.swift`) : UUID de service
-/// provisoire `50455249-4D45-5445-5200-000000000001`, charge utile
-/// de 10 octets `[version 0x02, flags, expires_at LE, ephemeral_id LE]`.
-/// Les deux fichiers doivent rester synchronisés ; le test de
-/// référence est le test Rust `ble_encode_decode_round_trip` dans
-/// `perimeter-core`.
+/// Même protocole que iOS (`../ios/PerimeterBle.swift`) et `perimeter-core` :
+/// - Service UUID provisoire : `50455249-4D45-5445-5200-000000000001`
+/// - Caractéristique GATT signal : `...0002` (Read, u16 LE + JSON UTF-8, ≤ 512 o)
+/// - Caractéristique GATT reçu : `...0003` (Read, u16 LE + JSON UTF-8, ≤ 512 o)
+/// - Annonce BLE 10 octets : `[0x02, flags, expires_at LE u32, ephemeral_id LE u32]`
 ///
-/// État : **câblage, non testé sur un vrai Mac.** La radio, la
-/// portée et le comportement en arrière-plan restent à mesurer
-/// sur appareil réel. Aucune donnée personnelle n'est émise.
+/// État : **câblage protocole v0.6.0, NON TESTÉ sur un vrai Mac.**
+/// La radio, la portée, les lectures GATT et le comportement en barre de menus
+/// restent à tester sur matériel macOS réel (voir `docs/guides/TEST-PHONE.md`).
 ///
-/// Différence macOS : l'app vit dans la barre de menus
-/// (`MenuBarExtra`, voir `PerimeterMacApp.swift`) — l'annonce BLE
-/// démarre / s'arrête avec l'interrupteur de la barre de menus,
-/// et s'arrête quand l'app quitte (radio arrêtée = rien n'est émis).
+/// NOTE CRITIQUE APPLE COREBLUETOOTH :
+/// `CBPeripheralManager.startAdvertising(_:)` **ignore silencieusement**
+/// `CBAdvertisementDataServiceDataKey` sur macOS comme sur iOS. En émission,
+/// le Mac annonce l'UUID de service `...0001` et sert le signal complet sur la
+/// caractéristique GATT Read `...0002` (`CBMutableService`). En réception
+/// (`CBCentralManager`), il lit aussi les 10 octets `ServiceData` émis par un
+/// appareil Android / Linux / badge BLE.
 enum PerimeterBleMac {
     static let serviceUUID = CBUUID(string: "50455249-4D45-5445-5200-000000000001")
+    static let gattSignalCharUUID = CBUUID(string: "50455249-4D45-5445-5200-000000000002")
+    static let gattReceiptCharUUID = CBUUID(string: "50455249-4D45-5445-5200-000000000003")
+
     static let advertisementVersion: UInt8 = 0x02
     static let payloadLength = 10
+    static let gattMaxPayloadBytes = 512
+    static let gattSessionTimeoutSecs: TimeInterval = 5
+    static let ephemeralIdRotationSecs: TimeInterval = 900
 
     static func payload(
         noFace: Bool, noVoice: Bool, noIdentify: Bool, noRetain: Bool,
@@ -42,32 +50,65 @@ enum PerimeterBleMac {
         return Data(bytes)
     }
 
+    /// Décode une charge utile BLE de 10 octets en copiant en `[UInt8]` pour
+    /// éviter tout crash d'indexation sur un `Data` tranché (`startIndex != 0`).
     static func decode(_ data: Data) -> (flags: UInt8, expiresAt: UInt32, ephemeralId: UInt32)? {
-        guard data.count == payloadLength, data[0] == advertisementVersion,
-              data[1] & 0xF0 == 0 else { return nil }
-        let expires = UInt32(data[2]) | (UInt32(data[3]) << 8)
-            | (UInt32(data[4]) << 16) | (UInt32(data[5]) << 24)
-        let ephemeral = UInt32(data[6]) | (UInt32(data[7]) << 8)
-            | (UInt32(data[8]) << 16) | (UInt32(data[9]) << 24)
-        return (data[1], expires, ephemeral)
+        let bytes = [UInt8](data)
+        guard bytes.count == payloadLength,
+              bytes[0] == advertisementVersion,
+              bytes[1] & 0xF0 == 0 else { return nil }
+        let expires = UInt32(bytes[2]) | (UInt32(bytes[3]) << 8)
+            | (UInt32(bytes[4]) << 16) | (UInt32(bytes[5]) << 24)
+        let ephemeral = UInt32(bytes[6]) | (UInt32(bytes[7]) << 8)
+            | (UInt32(bytes[8]) << 16) | (UInt32(bytes[9]) << 24)
+        return (bytes[1], expires, ephemeral)
+    }
+
+    static func isExpired(expiresAt: UInt32, nowUnix: UInt64 = UInt64(Date().timeIntervalSince1970)) -> Bool {
+        nowUnix > UInt64(expiresAt)
+    }
+
+    /// Encode un JSON au format GATT `[u16 LE len][UTF-8 JSON]`, ≤ 512 octets.
+    static func encodeGattPayload(_ json: String) -> Data? {
+        let utf8 = [UInt8](json.utf8)
+        guard !utf8.isEmpty, utf8.count + 2 <= gattMaxPayloadBytes else { return nil }
+        let len = UInt16(utf8.count)
+        var out = [UInt8]()
+        out.reserveCapacity(utf8.count + 2)
+        out.append(UInt8(len & 0xFF))
+        out.append(UInt8((len >> 8) & 0xFF))
+        out.append(contentsOf: utf8)
+        return Data(out)
+    }
+
+    /// Décode une charge GATT `[u16 LE len][UTF-8 JSON]`.
+    static func decodeGattPayload(_ data: Data) -> String? {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 2 else { return nil }
+        let declared = Int(UInt16(bytes[0]) | (UInt16(bytes[1]) << 8))
+        guard declared > 0,
+              declared + 2 <= gattMaxPayloadBytes,
+              bytes.count == declared + 2 else { return nil }
+        return String(bytes: bytes[2...], encoding: .utf8)
     }
 }
 
-/// Émetteur / scanner BLE macOS. À brancher sur le modèle partagé
-/// en v0.2.1. TODO (appareil réel requis) : mesurer la portée,
-/// vérifier la rotation de l'`ephemeral_id` (15 min), ajouter la
-/// lecture GATT du signal complet signé (SPEC-V2 §2.5), et oublier
-/// chaque identifiant éphémère en fin de session (jamais journalisé).
+/// Émetteur GATT / scanner BLE macOS — **NON TESTÉ sur un vrai Mac.**
+/// TODO (Mac réel requis) : mesurer la portée, vérifier la lecture GATT `...0002`
+/// sans appairage (< 5 s), vérifier la rotation 15 min de l'`ephemeral_id`, et
+/// oublier chaque identifiant éphémère en fin de session (jamais journalisé).
 final class PerimeterBleMacManager: NSObject, ObservableObject {
     @Published private(set) var isAdvertising = false
     @Published private(set) var lastSeenFlags: UInt8?
 
     private var peripheralManager: CBPeripheralManager?
     private var centralManager: CBCentralManager?
-    private var pendingPayload: Data?
+    private var signalCharacteristic: CBMutableCharacteristic?
+    private var pendingSignalJSON: String?
+    private var gattServiceRegistered = false
 
-    func startAdvertising(payload: Data) {
-        pendingPayload = payload
+    func startAdvertising(signalJSON: String) {
+        pendingSignalJSON = signalJSON
         if peripheralManager == nil {
             peripheralManager = CBPeripheralManager(delegate: self, queue: nil)
         }
@@ -77,20 +118,43 @@ final class PerimeterBleMacManager: NSObject, ObservableObject {
         }
     }
 
+    func updateSignalJSON(_ signalJSON: String) {
+        pendingSignalJSON = signalJSON
+    }
+
     func stopAdvertising() {
         peripheralManager?.stopAdvertising()
+        peripheralManager?.removeAllServices()
         centralManager?.stopScan()
+        gattServiceRegistered = false
+        signalCharacteristic = nil
         isAdvertising = false
-        pendingPayload = nil
+        pendingSignalJSON = nil
     }
 
     private func publishIfReady() {
         guard let manager = peripheralManager,
               manager.state == .poweredOn,
-              let payload = pendingPayload else { return }
+              pendingSignalJSON != nil else { return }
+
+        if !gattServiceRegistered {
+            let characteristic = CBMutableCharacteristic(
+                type: PerimeterBleMac.gattSignalCharUUID,
+                properties: [.read],
+                value: nil,
+                permissions: [.readable]
+            )
+            let service = CBMutableService(type: PerimeterBleMac.serviceUUID, primary: true)
+            service.characteristics = [characteristic]
+            signalCharacteristic = characteristic
+            manager.add(service)
+            gattServiceRegistered = true
+        }
+
+        // CoreBluetooth ignore CBAdvertisementDataServiceDataKey en émission :
+        // on annonce l'UUID de service et on sert le signal via GATT `...0002`.
         manager.startAdvertising([
             CBAdvertisementDataServiceUUIDsKey: [PerimeterBleMac.serviceUUID],
-            CBAdvertisementDataServiceDataKey: [PerimeterBleMac.serviceUUID: payload],
         ])
         isAdvertising = true
     }
@@ -98,7 +162,26 @@ final class PerimeterBleMacManager: NSObject, ObservableObject {
 
 extension PerimeterBleMacManager: CBPeripheralManagerDelegate {
     func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
-        if peripheral.state == .poweredOn { publishIfReady() }
+        if peripheral.state == .poweredOn {
+            publishIfReady()
+        } else {
+            isAdvertising = false
+        }
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
+        guard request.characteristic.uuid == PerimeterBleMac.gattSignalCharUUID,
+              let json = pendingSignalJSON,
+              let framed = PerimeterBleMac.encodeGattPayload(json) else {
+            peripheral.respond(to: request, withResult: .attributeNotFound)
+            return
+        }
+        if request.offset > framed.count {
+            peripheral.respond(to: request, withResult: .invalidOffset)
+            return
+        }
+        request.value = framed.subdata(in: request.offset..<framed.count)
+        peripheral.respond(to: request, withResult: .success)
     }
 }
 
@@ -120,7 +203,8 @@ extension PerimeterBleMacManager: CBCentralManagerDelegate {
         guard let services = advertisementData[CBAdvertisementDataServiceDataKey]
                 as? [CBUUID: Data],
               let payload = services[PerimeterBleMac.serviceUUID],
-              let decoded = PerimeterBleMac.decode(payload) else { return }
+              let decoded = PerimeterBleMac.decode(payload),
+              !PerimeterBleMac.isExpired(expiresAt: decoded.expiresAt) else { return }
         lastSeenFlags = decoded.flags
     }
 }

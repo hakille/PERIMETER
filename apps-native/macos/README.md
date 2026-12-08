@@ -1,47 +1,54 @@
-# PERIMETER — macOS (SwiftUI)
+# PERIMETER — macOS (SwiftUI, v0.6.0)
 
 **Cible :** macOS 14+, Xcode 16+, Swift 5.9+. Aucune dépendance externe.
-La caméra est **simulée** ; aucune photo n'est prise.
+
+> **État matériel honnête (v0.6.0) :** ce scaffold SwiftUI + `MenuBarExtra` +
+> CoreBluetooth n'a **jamais été compilé dans Xcode ni testé sur un Mac physique**
+> depuis cet environnement Linux. Voir [`TEST-PHONE.md`](../../docs/guides/TEST-PHONE.md)
+> pour la validation terrain.
 
 ## Fichiers
 
 | Fichier | Quoi |
 |---|---|
-| `PerimeterMacApp.swift` | Point d'entrée `@main` : fenêtre + **barre de menus** (`MenuBarExtra`) |
-| `MacContentView.swift` | Écran principal en deux colonnes + raccourcis clavier |
-| `PerimeterModel.swift` | **À copier depuis `../ios/PerimeterModel.swift`** dans la cible macOS (même modèle, même persistance) |
-| `CameraSimView.swift` | **À copier depuis `../ios/CameraSimView.swift`** |
-| `ReceiptView.swift` | **À copier depuis `../ios/ReceiptView.swift`** |
+| `PerimeterMacApp.swift` | Point d'entrée `@main` : `WindowGroup(id: "main")` + **barre de menus** (`MenuBarExtra`) avec `@Environment(\.openWindow)` pour rouvrir une fenêtre fermée |
+| `MacContentView.swift` | Écran principal en deux colonnes (`⌘⇧P` activer/désactiver) |
+| `PerimeterBleMac.swift` | Codec BLE 10 octets (`[UInt8]` sûr), cadrage GATT 512 octets (`...0002` / `...0003`), contrôle d'expiration en scan, échafaudage `CBMutableService` Read (`...0002`), **non testé sur Mac réel** |
+| `../ios/PerimeterModel.swift` | **À ajouter à la cible macOS** (même modèle, rotation `ephemeralId` 15 min, expiration dynamique `+1 h`) |
+| `../ios/CameraSimView.swift` | **À ajouter à la cible macOS** (compatible AppKit via `#if canImport(AppKit)`) |
+| `../ios/ReceiptView.swift` | **À ajouter à la cible macOS** |
 
 ## Ouvrir dans Xcode
 
 1. Xcode → *Create a new Xcode project* → **App** → macOS, Interface
    **SwiftUI**, Swift, macOS 14+ minimum.
-2. Ajouter les 5 fichiers Swift ci-dessus à la cible.
-3. Product → Run (⌘R).
+2. Ajouter les 6 fichiers Swift du tableau ci-dessus à la cible macOS.
+3. Ajouter `NSBluetoothAlwaysUsageDescription` dans la configuration de la cible
+   si vous activez `PerimeterBleMacManager`.
+4. Product → Run (⌘R).
 
 ## Pourquoi une barre de menus
 
-Sur Mac, PERIMETER ne doit pas être une fenêtre ouverte toute la
-journée : c'est un réglage système. La barre de menus montre
-l'état en un coup d'œil (bouclier vert / barré), et ⌘⇧P
-active/désactive sans ouvrir la fenêtre. C'est la version
-« invisible après adoption » du protocole (README.md).
+Sur Mac, PERIMETER vit dans la barre de menus (`MenuBarExtra`) : l'état est
+visible d'un coup d'œil, `⌘⇧P` bascule la protection sans ouvrir la fenêtre, et
+*« Ouvrir PERIMETER… »* appelle `openWindow(id: "main")` puis `NSApp.activate`
+pour rouvrir proprement la fenêtre principale si elle a été fermée.
 
-## Raccourcis
+## Raccourcis actifs
 
 | Raccourci | Action |
 |---|---|
-| ⌘⇧P | Activer / désactiver PERIMETER |
-| ⌘Q | Quitter |
+| `⌘⇧P` | Activer / désactiver PERIMETER |
+| `⌘Q` | Quitter |
 
-> Note : les raccourcis ⌘1–4 par drapeau sont prévus en v0.2
-> via un menu Commandes — le raccourci attaché à un `Toggle`
-> ne se déclenche pas de façon fiable, il a été retiré du scaffold
-> plutôt que de livrer une promesse non vérifiée.
+> Note : les raccourcis individuels par drapeau ne sont pas activés dans ce
+> scaffold et passeront par un menu `Commands` dédié dans une version ultérieure.
 
-## Prochaines étapes (v0.2)
+## Prochaines étapes
 
-- CoreBluetooth : diffusion BLE du signal (SPEC.md §6.1).
-- Pont `perimeter-core` Rust (parse/signature) via XCFramework.
-- Préférences système : lancement au démarrage (optionnel, désactivé par défaut).
+- Compiler et tester `PerimeterBleMacManager` (annonce `...0001` + lecture GATT
+  `...0002`, [`SPEC-GATT.md`](../../docs/specs/SPEC-GATT.md)) sur un Mac réel
+  face à un iPhone/Android.
+- Brancher le `XCFramework` UniFFI `perimeter-core` (`--features ed25519`,
+  voir [`BRIDGE.md`](../BRIDGE.md)).
+- Option « Lancer à l'ouverture de session » (désactivée par défaut).

@@ -3,522 +3,1997 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1220">
-<title>PERIMETER — Démo deux téléphones</title>
+<meta name="theme-color" content="#070a10">
+<title>PERIMETER — Démo PWA deux appareils &amp; caméra locale (v0.6)</title>
+<meta name="description" content="Démo PWA hors ligne PERIMETER : émetteur BLE/QR, caméra simulée ou réelle avec shaders locaux, inspecteur BLE 10 octets / GATT 512 octets et vérificateur de reçu SHA-256.">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-  *{box-sizing:border-box}
-  html,body{overflow-x:hidden}
-  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eef7;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;color-scheme:dark}
-  button:focus-visible,.switch:focus-visible{outline:3px solid #16a34a;outline-offset:2px}
-  header{padding:18px 20px 8px;max-width:1100px;margin:auto}
-  h1{margin:0 0 6px;font-size:26px}
-  h1 span{color:#7dd3a8}
-  .sim{background:#f59e0b;color:#1a1200;padding:10px 14px;border-radius:10px;font-size:14px;max-width:1100px;margin:10px auto}
-  .sim b{font-weight:800}
-  main{max-width:1100px;margin:0 auto;padding:10px 20px 30px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
-  @media(max-width:820px){main{grid-template-columns:1fr}}
-  .phone{background:#111c33;border:1px solid #2a3a5c;border-radius:22px;padding:16px}
-  .phone h2{margin:0 0 4px;font-size:18px}
-  .phone p.sub{margin:0 0 14px;color:#9fb0cc;font-size:14px}
-  .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
-  button{cursor:pointer;border:1px solid #3b82f6;background:#2563eb;color:#fff;border-radius:999px;padding:12px 16px;min-height:44px;font-size:14px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-  button.off{background:transparent;color:#cbd5e1;border-color:#475569}
-  button.warn{background:#b45309;border-color:#b45309}
-  .flag{display:flex;justify-content:space-between;align-items:center;background:#0b1526;border:1px solid #22314f;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:15px}
-  .flag small{display:block;color:#9fb0cc;font-size:12px}
-  .switch{width:56px;height:34px;border-radius:999px;border:1px solid #475569;background:#1e293b;position:relative;cursor:pointer;flex:none;touch-action:manipulation}
-  .switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#94a3b8;transition:.15s}
-  .switch.on{background:#16a34a;border-color:#16a34a}
-  .switch.on::after{left:27px;background:#fff}
-  pre{background:#020617;border:1px solid #1e293b;border-radius:12px;padding:12px;font-size:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#a5f3c0;min-height:150px}
-  canvas{width:100%;height:auto;border-radius:14px;border:1px solid #22314f;background:#dbeafe;display:block;touch-action:manipulation}
-  video#realCam{width:100%;height:auto;border-radius:14px;border:1px solid #22314f;background:#020617;display:block;transition:filter .15s}
-  video#realCam.blurred{filter:blur(18px) saturate(.9)}
-  .camwrap{position:relative}
-  #faceOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-  .verify{max-width:1100px;margin:0 auto;padding:0 20px 30px}
-  .verify .phone{margin:0}
-  .verify textarea{width:100%;min-height:90px;background:#020617;border:1px solid #1e293b;border-radius:12px;color:#a5f3c0;font-size:12px;padding:10px;font-family:ui-monospace,monospace;resize:vertical}
-  .verify label{display:block;font-size:13px;color:#9fb0cc;margin:10px 0 4px}
-  .check{font-size:14px;padding:3px 0}
-  .check.ok{color:#86efac}
-  .check.no{color:#fca5a5}
-  .verdict{font-size:16px;font-weight:700;margin-top:10px}
-  .camlabel{background:#052e1b;border:1px solid #14532d;color:#86efac;border-radius:10px;padding:8px 12px;font-size:13px;margin:10px 0 0}
-  .camerror{background:#3f1d1d;border:1px solid #7f1d1d;color:#fca5a5;border-radius:10px;padding:8px 12px;font-size:13px;margin:10px 0 0}
-  .modebtn.on{background:#16a34a;border-color:#16a34a;color:#fff}
-  @media(max-width:420px){
-    h1{font-size:22px}
-    header{padding:14px 14px 6px}
-    main{padding:8px 12px 24px;gap:12px}
-    .phone{padding:12px;border-radius:16px}
-    .phone h2{font-size:17px}
-    pre{font-size:11px;min-height:130px}
-    .flag{font-size:14px}
-    .sim{font-size:13px;margin:8px 12px}
+  :root {
+    --bg: #070a10;
+    --surface: #0d121c;
+    --surface-2: #131a28;
+    --surface-3: #182234;
+    --border: rgba(226, 232, 240, 0.10);
+    --border-strong: rgba(226, 232, 240, 0.18);
+    --ink: #eef2f8;
+    --muted: #94a3b8;
+    --emerald: #10b981;
+    --emerald-hi: #34d399;
+    --emerald-bg: rgba(16, 185, 129, 0.11);
+    --emerald-bd: rgba(16, 185, 129, 0.36);
+    --crimson: #ef4444;
+    --crimson-hi: #f87171;
+    --crimson-bg: rgba(239, 68, 68, 0.11);
+    --crimson-bd: rgba(239, 68, 68, 0.36);
+    --amber: #f59e0b;
+    --amber-hi: #fbbf24;
+    --amber-bg: rgba(245, 158, 11, 0.10);
+    --amber-bd: rgba(245, 158, 11, 0.32);
+    --cyan: #38bdf8;
+    --cyan-bg: rgba(56, 189, 248, 0.10);
+    --cyan-bd: rgba(56, 189, 248, 0.32);
+    --mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --radius: 14px;
   }
-  .receipt{background:#052e1b;border:1px solid #14532d;border-radius:12px;padding:12px;margin-top:12px;font-size:15px}
-  .receipt.bad{background:#3f1d1d;border-color:#7f1d1d}
-  .receipt b{font-size:18px}
-  .receipt .line{display:flex;justify-content:space-between;padding:2px 0}
-  .legend{font-size:13px;color:#9fb0cc;margin-top:10px;line-height:1.5}
-  footer{max-width:1100px;margin:auto;padding:0 20px 30px;color:#9fb0cc;font-size:13px;line-height:1.6}
-  footer a{color:#7dd3a8}
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  a { color: var(--emerald-hi); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--emerald-hi); outline-offset: 2px; }
+
+  /* Topbar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(7, 10, 16, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 18px;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+  }
+  .brand:hover { text-decoration: none; }
+  .brand-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--emerald-hi);
+    border: 1px solid var(--emerald-bd);
+    background: var(--emerald-bg);
+    padding: 2px 7px;
+    border-radius: 5px;
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .nav-links a {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 10px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 8px;
+  }
+  .nav-links a:hover { color: var(--ink); background: rgba(255, 255, 255, 0.04); text-decoration: none; }
+  .lang-switch {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .lang-switch button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 38px;
+    min-width: 40px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .lang-switch button[aria-pressed="true"] { background: var(--surface-3); color: var(--ink); }
+
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 18px 44px; }
+
+  .page-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: clamp(24px, 3vw, 32px);
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+  }
+  .page-sub { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  .sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--cyan);
+  }
+  .sync-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--emerald-hi);
+  }
+
+  .notice-bar {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-bd);
+    color: var(--amber-hi);
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+
+  /* Mobile Console Tabs */
+  .mobile-tabs {
+    display: none;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 14px;
+  }
+  .mobile-tabs button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    min-height: 44px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mobile-tabs button[aria-selected="true"] {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
+
+  /* Workspace Grid */
+  .dual-workspace {
+    display: grid;
+    grid-template-columns: minmax(320px, 470px) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 920px) {
+    .mobile-tabs { display: grid; }
+    .dual-workspace { grid-template-columns: 1fr; }
+    .console-pane.mob-hidden { display: none; }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .panel-head h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mono-tag {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: var(--surface-3); }
+  .btn-primary {
+    background: var(--emerald);
+    border-color: var(--emerald);
+    color: #04130c;
+  }
+  .btn-primary:hover { background: var(--emerald-hi); border-color: var(--emerald-hi); }
+  .btn-danger {
+    background: var(--crimson-bg);
+    border-color: var(--crimson-bd);
+    color: var(--crimson-hi);
+  }
+  .btn-danger:hover { background: rgba(239, 68, 68, 0.20); }
+  .btn-sm { min-height: 36px; padding: 0 11px; font-size: 12px; border-radius: 7px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* Switches */
+  .master-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    margin-bottom: 12px;
+  }
+  .master-card.on {
+    background: var(--emerald-bg);
+    border-color: var(--emerald-bd);
+  }
+  .master-card strong { display: block; font-size: 15px; }
+  .master-card span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+  .switch-wrap {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .switch {
+    position: relative;
+    width: 52px;
+    height: 30px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: #070a10;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.15s, background 0.15s;
+  }
+  .switch[aria-checked="true"] { background: var(--emerald); border-color: var(--emerald); }
+  .switch[aria-checked="true"]::after { transform: translateX(22px); background: #04130c; }
+
+  .flag-grid { display: grid; gap: 8px; margin-bottom: 12px; }
+  .flag-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .flag-row strong { display: block; font-size: 13.5px; }
+  .flag-row code { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+  .ephem-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* QR 2-Device Sync Card */
+  .qr-sync-box {
+    display: grid;
+    grid-template-columns: 128px 1fr;
+    gap: 14px;
+    align-items: center;
+    padding: 12px;
+    background: #06090f;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 440px) { .qr-sync-box { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+  .qr-mount {
+    width: 128px;
+    height: 128px;
+    background: #fff;
+    border-radius: 8px;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .qr-mount svg { width: 100%; height: 100%; display: block; }
+  .qr-info h3 { margin: 0 0 4px; font-size: 13.5px; }
+  .qr-info p { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+
+  pre.code-view {
+    margin: 0;
+    background: #05080f;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--emerald-hi);
+    overflow: auto;
+    max-height: 210px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Sensor / Camera Controls */
+  .seg-bar {
+    display: inline-flex;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .seg-bar button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    min-height: 38px;
+    padding: 0 11px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .seg-bar button[aria-pressed="true"] {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
+  .sensor-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .viewport-shell {
+    position: relative;
+    background: #04070c;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  canvas#sensorCanvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+  }
+  video#camSource { display: none; }
+
+  .cam-banner {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    background: var(--emerald-bg);
+    border: 1px solid var(--emerald-bd);
+    color: var(--emerald-hi);
+  }
+  .cam-banner.err {
+    background: var(--crimson-bg);
+    border-color: var(--crimson-bd);
+    color: var(--crimson-hi);
+  }
+
+  .receipt-card {
+    margin-top: 12px;
+    padding: 13px 14px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }
+  .receipt-card.ok { border-color: var(--emerald-bd); background: rgba(16, 185, 129, 0.06); }
+  .receipt-card.bad { border-color: var(--crimson-bd); background: rgba(239, 68, 68, 0.06); }
+  .receipt-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rm-box {
+    background: rgba(7, 10, 16, 0.6);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .rm-box span { display: block; font-size: 11px; color: var(--muted); }
+  .rm-box strong { display: block; font-size: 20px; font-family: var(--mono); }
+
+  /* Console 3: Inspector, Ledger, Verifier */
+  .inspector-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 900px) { .inspector-grid { grid-template-columns: 1fr; } }
+
+  .ble-segs {
+    display: grid;
+    grid-template-columns: auto auto 1fr 1fr;
+    gap: 6px;
+    margin: 10px 0;
+  }
+  @media (max-width: 520px) { .ble-segs { grid-template-columns: 1fr 1fr; } }
+  .ble-seg {
+    background: #06090f;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 9px;
+    min-height: 44px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--ink);
+  }
+  .ble-seg[aria-pressed="true"] { background: var(--cyan-bg); border-color: var(--cyan-bd); }
+  .ble-seg small { display: block; font-size: 10px; color: var(--muted); }
+  .ble-seg strong { display: block; font-family: var(--mono); font-size: 12px; color: var(--cyan); margin-top: 2px; }
+
+  .gauge-track {
+    height: 8px;
+    background: var(--surface-3);
+    border-radius: 99px;
+    overflow: hidden;
+    margin: 8px 0 10px;
+  }
+  .gauge-fill {
+    height: 100%;
+    background: var(--cyan);
+    border-radius: 99px;
+    transition: width 0.2s, background 0.2s;
+  }
+  .gauge-fill.over { background: var(--crimson); }
+
+  .ledger-list {
+    display: grid;
+    gap: 6px;
+    max-height: 210px;
+    overflow-y: auto;
+    margin-top: 10px;
+  }
+  .ledger-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    background: #06090f;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+
+  .verify-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin: 12px 0;
+  }
+  @media (max-width: 760px) { .verify-grid { grid-template-columns: 1fr; } }
+  .verify-field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 145px;
+    background: #05080f;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  .check-list {
+    display: grid;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    font-size: 13px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }
+  .check-row.ok { border-color: var(--emerald-bd); color: var(--emerald-hi); }
+  .check-row.bad { border-color: var(--crimson-bd); color: var(--crimson-hi); }
+  .check-row.info { border-color: var(--amber-bd); color: var(--amber-hi); }
+  .verdict-banner {
+    margin-top: 10px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  .verdict-banner.ok { background: var(--emerald-bg); border: 1px solid var(--emerald-bd); color: var(--emerald-hi); }
+  .verdict-banner.bad { background: var(--crimson-bg); border: 1px solid var(--crimson-bd); color: var(--crimson-hi); }
+
+  footer {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 18px 18px 40px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>PERIMETER <span>— démo deux téléphones</span></h1>
-  <p>Tu règles une fois « ne me capte pas ». La caméra de l'autre te floute en direct — et te donne un reçu.</p>
-</header>
-<div class="sim"><b>⚠ Démo simulée —</b> aucun visage réel n'est reconnu, aucun modèle d'IA, aucune photo n'est envoyée. Les trois personnes sont dessinées sur un canvas. La démo montre le <b>comportement attendu</b> d'une caméra qui respecte PERIMETER-1.</div>
 
-<main>
-  <!-- Téléphone 1 : j'émet -->
-  <section class="phone" aria-label="Téléphone 1, j'émet mon signal">
-    <h2>📱 Téléphone 1 — Moi, j'émet</h2>
-    <p class="sub">Léa règle une fois son signal. Diffusion simulée en BLE.</p>
-    <div class="row">
-      <button id="togglePerimeter">🛡 Activer PERIMETER</button>
-      <button id="toggleDoctor" class="off">🩺 Autoriser le médecin (1 h)</button>
-    </div>
-    <p class="sub" id="broadcastStatus">Diffusion : <b>arrêtée</b> — personne ne sait que tu es là.</p>
+<nav class="topbar" aria-label="Navigation principale">
+  <div class="topbar-inner">
+    <a class="brand" href="../site/index.html">
+      <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#0d121c" stroke="rgba(226,232,240,0.16)"/>
+        <circle cx="16" cy="16" r="10.5" stroke="#10b981" stroke-width="1.6"/>
+        <path d="M16 8.5l5.5 2.2v4.8c0 3.7-2.4 6.6-5.5 7.9-3.1-1.3-5.5-4.2-5.5-7.9v-4.8L16 8.5z" stroke="#34d399" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M13 19l6-6" stroke="#eef2f8" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span>PERIMETER</span>
+      <span class="brand-tag">DEMO PWA v0.6</span>
+    </a>
 
-    <div class="flag"><div>Ne pas enregistrer mon visage <small><code>no-face</code> — flouter en direct</small></div><div class="switch on" data-flag="no-face" role="switch" aria-checked="true" tabindex="0"></div></div>
-    <div class="flag"><div>Ne pas utiliser ma voix <small><code>no-voice</code></small></div><div class="switch on" data-flag="no-voice" role="switch" aria-checked="true" tabindex="0"></div></div>
-    <div class="flag"><div>Ne pas m'identifier <small><code>no-identify</code> — pas de reconnaissance faciale</small></div><div class="switch on" data-flag="no-identify" role="switch" aria-checked="true" tabindex="0"></div></div>
-    <div class="flag"><div>Ne rien retenir de moi <small><code>no-retain</code> — rien stocké</small></div><div class="switch on" data-flag="no-retain" role="switch" aria-checked="true" tabindex="0"></div></div>
+    <div class="nav-links">
+      <a href="../site/index.html" data-i18n="navHome">Accueil</a>
+      <a href="../site/place.html" data-i18n="navPlace">Studio Lieu</a>
+      <a href="../site/pilot.html" data-i18n="navPilot">Kit Pilote</a>
+      <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/VERIFY.md" target="_blank" rel="noopener">VERIFY.md</a>
+    </div>
 
-    <h3 style="font-size:14px;color:#9fb0cc;margin:14px 0 6px">Signal JSON envoyé (PERIMETER-1)</h3>
-    <pre id="signalJson">{}</pre>
-  </section>
+    <div class="lang-switch" role="group" aria-label="Langue / Language">
+      <button id="langFr" type="button" aria-pressed="true">FR</button>
+      <button id="langEn" type="button" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</nav>
 
-  <!-- Téléphone 2 : caméra -->
-  <section class="phone" aria-label="Téléphone 2, caméra de l'autre">
-    <h2>📷 Téléphone 2 — Caméra de l'autre</h2>
-    <p class="sub">Ce que voit la caméra dans le café. Léa est à gauche, Marc au centre, Sam à droite.</p>
-    <div class="row" role="group" aria-label="Mode de la caméra">
-      <button id="modeSim" class="modebtn on">🎬 Scène simulée</button>
-      <button id="modeReal" class="modebtn off">📷 Caméra réelle</button>
+<main class="wrap">
+  <div class="page-head">
+    <div>
+      <h1 data-i18n="h1">Démo PERIMETER — Émetteur, Capteur &amp; Vérification</h1>
+      <p class="page-sub" data-i18n="sub">Deux appareils synchronisés hors ligne (BroadcastChannel ou QR), caméra locale optionnelle et vérification cryptographique SHA-256 via sdk-web/honour.js.</p>
     </div>
-    <canvas id="scene" width="640" height="420" aria-label="Scène simulée d'un café avec trois personnes"></canvas>
-    <div class="camwrap">
-      <video id="realCam" playsinline muted autoplay hidden aria-label="Caméra réelle, rien n'est envoyé"></video>
-      <canvas id="faceOverlay" hidden aria-label="Cadres des visages détectés"></canvas>
+    <div class="sync-pill" id="syncStatus" aria-live="polite">
+      <span class="sync-dot" aria-hidden="true"></span>
+      <span id="syncText">BroadcastChannel · actif</span>
     </div>
-    <p class="camlabel" id="camLabel" hidden><b>Caméra réelle — rien n'est envoyé, rien n'est enregistré.</b> Aucun visage n'est reconnu : quand PERIMETER est actif, tout le cadre est flouté, pas seulement un visage.</p>
-    <p class="camerror" id="camError" hidden></p>
-    <div class="receipt" id="receipt">
-      <div class="line"><span>Caméras vues</span><b id="rSeen">2</b></div>
-      <div class="line"><span>Ont respecté</span><b id="rHonoured">0</b></div>
-      <div class="line"><span>Stockées</span><b id="rStored">2</b></div>
-      <div class="line"><span>Reçu</span><span id="rTime">—</span></div>
+  </div>
+
+  <div class="notice-bar">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="flex:none;margin-top:2px" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    <span data-i18n="simBanner"><strong>Transparence technique :</strong> le BLE et la scène de café sont simulés localement ; en mode caméra réelle, les pixels restent exclusivement dans votre navigateur (zéro envoi, zéro stockage). Les encodages BLE 10 octets / GATT et les vérifications SHA-256 sont réels.</span>
+  </div>
+
+  <!-- Mobile Tab Switcher -->
+  <div class="mobile-tabs" role="tablist" aria-label="Consoles">
+    <button type="button" role="tab" data-tab="emitter" aria-selected="true" data-i18n="tabEmit">1. Émetteur</button>
+    <button type="button" role="tab" data-tab="sensor" aria-selected="false" data-i18n="tabSens">2. Capteur</button>
+    <button type="button" role="tab" data-tab="inspector" aria-selected="false" data-i18n="tabInsp">3. BLE &amp; Reçus</button>
+  </div>
+
+  <div class="dual-workspace">
+    <!-- Console 1: Emitter / Shield -->
+    <section class="panel console-pane" data-pane="emitter" aria-label="Console Émetteur">
+      <div class="panel-head">
+        <h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.7" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span data-i18n="emitHead">Téléphone 1 — Moi, j'émets</span>
+        </h2>
+        <span class="mono-tag" id="txModeTag">BLE SIM · -12 dBm</span>
+      </div>
+
+      <div class="master-card on" id="masterCard">
+        <div id="lbl-master">
+          <strong data-i18n="shieldLbl">Bouclier PERIMETER</strong>
+          <span id="shieldSub" data-i18n="shieldOn">Diffusion active — signal éphémère sans identité.</span>
+        </div>
+        <div class="switch-wrap">
+          <button class="switch" id="sw-master" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-master"></button>
+        </div>
+      </div>
+
+      <div class="flag-grid">
+        <div class="flag-row">
+          <div id="lbl-no-face">
+            <strong data-i18n="fFace">Ne pas enregistrer mon visage</strong>
+            <code>no-face · bit 0</code>
+          </div>
+          <div class="switch-wrap">
+            <button class="switch" data-flag="no-face" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-no-face"></button>
+          </div>
+        </div>
+        <div class="flag-row">
+          <div id="lbl-no-voice">
+            <strong data-i18n="fVoice">Ne pas utiliser ma voix</strong>
+            <code>no-voice · bit 1</code>
+          </div>
+          <div class="switch-wrap">
+            <button class="switch" data-flag="no-voice" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-no-voice"></button>
+          </div>
+        </div>
+        <div class="flag-row">
+          <div id="lbl-no-identify">
+            <strong data-i18n="fId">Ne pas m'identifier</strong>
+            <code>no-identify · bit 2</code>
+          </div>
+          <div class="switch-wrap">
+            <button class="switch" data-flag="no-identify" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-no-identify"></button>
+          </div>
+        </div>
+        <div class="flag-row">
+          <div id="lbl-no-retain">
+            <strong data-i18n="fRet">Ne rien retenir de moi</strong>
+            <code>no-retain · bit 3</code>
+          </div>
+          <div class="switch-wrap">
+            <button class="switch" data-flag="no-retain" type="button" role="switch" aria-checked="true" aria-labelledby="lbl-no-retain"></button>
+          </div>
+        </div>
+        <div class="flag-row">
+          <div id="lbl-doctor">
+            <strong data-i18n="fDoc">Autoriser le médecin (1 h)</strong>
+            <code>allow: [{ scope: "doctor" }]</code>
+          </div>
+          <div class="switch-wrap">
+            <button class="switch" id="sw-doctor" type="button" role="switch" aria-checked="false" aria-labelledby="lbl-doctor"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ephem-strip">
+        <div><span style="color:var(--muted)">ephemeral_id: </span><strong style="color:var(--cyan)" id="ephemVal">0x12345678</strong></div>
+        <div style="color:var(--muted)"><span data-i18n="rotLbl">Rot.</span> <span id="rotTimer">15:00</span></div>
+        <div class="btn-row">
+          <button class="btn btn-sm" id="btnRotate" type="button" data-i18n="btnRot">Tourner</button>
+          <button class="btn btn-sm" id="btnGolden" type="button" data-i18n="btnGolden">Vecteur Spec 2027</button>
+        </div>
+      </div>
+
+      <!-- Offline 2-Device QR Sync -->
+      <div class="qr-sync-box">
+        <div class="qr-mount" id="qrSyncMount" aria-label="QR code de synchronisation locale"></div>
+        <div class="qr-info">
+          <h3 data-i18n="qrSyncT">Synchronisation 2 appareils (QR hors ligne)</h3>
+          <p data-i18n="qrSyncP">Scannez ce QR avec un second téléphone (ou ouvrez un second onglet) : le signal est transmis dans le fragment <code style="font-family:var(--mono);color:var(--cyan)">#sig=</code> sans aucun serveur.</p>
+          <div class="btn-row">
+            <button class="btn btn-sm" id="btnCopySyncUrl" type="button" data-i18n="btnCopyUrl">Copier lien #sig=</button>
+            <button class="btn btn-sm" id="btnCopySig" type="button" data-i18n="btnCopyJson">Copier JSON</button>
+          </div>
+        </div>
+      </div>
+
+      <pre class="code-view" id="signalJsonView" aria-live="polite">{}</pre>
+    </section>
+
+    <!-- Console 2: Camera / Sensor -->
+    <section class="panel console-pane" data-pane="sensor" aria-label="Console Caméra">
+      <div class="panel-head">
+        <h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.7" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span data-i18n="camHead">Téléphone 2 — Capteur &amp; Caméra</span>
+        </h2>
+        <span class="mono-tag" id="sensorSourceTag">SIMULATED CAFÉ</span>
+      </div>
+
+      <div class="sensor-toolbar">
+        <div class="seg-bar" role="group" aria-label="Source capteur">
+          <button type="button" id="btnModeSim" aria-pressed="true" data-i18n="modeSim">Café spatial simulé</button>
+          <button type="button" id="btnModeReal" aria-pressed="false" data-i18n="modeReal">Caméra réelle locale</button>
+        </div>
+
+        <div class="seg-bar" role="group" aria-label="Shader de masquage">
+          <button type="button" data-shader="blur" aria-pressed="true" data-i18n="shBlur">Flou gaussien</button>
+          <button type="button" data-shader="mosaic" aria-pressed="false" data-i18n="shMosaic">Mosaïque</button>
+          <button type="button" data-shader="silhouette" aria-pressed="false" data-i18n="shSil">Silhouette</button>
+          <button type="button" data-shader="hud" aria-pressed="false" data-i18n="shHud">HUD</button>
+        </div>
+      </div>
+
+      <div class="viewport-shell">
+        <video id="camSource" playsinline muted autoplay></video>
+        <canvas id="sensorCanvas" width="760" height="475" role="img" aria-label="Sortie optique du capteur avec masquage PERIMETER en direct"></canvas>
+      </div>
+
+      <div class="cam-banner" id="camBanner" hidden aria-live="polite"></div>
+
+      <div class="receipt-card ok" id="liveReceiptCard" aria-live="polite">
+        <div class="receipt-metrics">
+          <div class="rm-box"><span data-i18n="rSeen">Caméras vues</span><strong id="mSeen">2</strong></div>
+          <div class="rm-box"><span data-i18n="rHon">Ont respecté</span><strong id="mHon" style="color:var(--emerald-hi)">2</strong></div>
+          <div class="rm-box"><span data-i18n="rSto">Stockées</span><strong id="mSto" style="color:var(--emerald-hi)">0</strong></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--muted)">
+          <span>signal_hash: <strong style="color:var(--ink)" id="mHash">—</strong></span>
+          <span id="mTime">—</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Console 3: BLE/GATT Inspector, Session Ledger & Cryptographic Verifier -->
+  <section class="console-pane" data-pane="inspector" aria-label="Inspecteur BLE GATT et vérificateur de reçus">
+    <div class="inspector-grid">
+      <!-- BLE 10B + GATT 512B -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.7" aria-hidden="true"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/></svg>
+            <span data-i18n="bleInspT">Inspecteur BLE 10 B &amp; trame GATT</span>
+          </h2>
+          <span class="mono-tag" style="color:var(--cyan)">SPEC-V2 + SPEC-GATT</span>
+        </div>
+
+        <div style="font-family:var(--mono);font-size:11px;color:var(--muted);word-break:break-all">
+          SERVICE UUID: <strong style="color:var(--cyan)">50455249-4D45-5445-5200-000000000001</strong>
+        </div>
+
+        <div class="ble-segs" role="group" aria-label="Octets BLE">
+          <button class="ble-seg" type="button" data-bseg="ver" aria-pressed="true"><small>[0] VER</small><strong id="bHexVer">02</strong></button>
+          <button class="ble-seg" type="button" data-bseg="flags" aria-pressed="false"><small>[1] FLAGS</small><strong id="bHexFlags">0F</strong></button>
+          <button class="ble-seg" type="button" data-bseg="exp" aria-pressed="false"><small>[2..5] EXP LE</small><strong id="bHexExp">-- -- -- --</strong></button>
+          <button class="ble-seg" type="button" data-bseg="eid" aria-pressed="false"><small>[6..9] EID LE</small><strong id="bHexEid">-- -- -- --</strong></button>
+        </div>
+        <div id="bDecodeLine" style="font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-bottom:14px" aria-live="polite"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:12px">
+          <span data-i18n="gattLbl">Trame GATT (u16 LE len + UTF-8 JSON)</span>
+          <strong id="gattSizeLbl" style="color:var(--cyan)">0 / 512 B</strong>
+        </div>
+        <div class="gauge-track"><div class="gauge-fill" id="gattGauge" style="width:0%"></div></div>
+        <pre class="code-view" id="gattHexPreview" style="color:var(--cyan);max-height:110px"></pre>
+      </div>
+
+      <!-- Session Receipt Ledger -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.7" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span data-i18n="ledgerT">Journal de reçus (RAM locale)</span>
+          </h2>
+          <div class="btn-row">
+            <button class="btn btn-sm" id="btnExportLedger" type="button" data-i18n="btnExport">Exporter JSON</button>
+            <button class="btn btn-sm" id="btnClearLedger" type="button" data-i18n="btnClear">Effacer</button>
+          </div>
+        </div>
+        <p style="margin:0;font-size:12.5px;color:var(--muted)" data-i18n="ledgerSub">Un reçu réel (PERIMETER-2) est ajouté en mémoire vive à chaque bascule du bouclier ou des drapeaux. Rien n'est stocké sur disque ni envoyé.</p>
+        <div class="ledger-list" id="ledgerList" aria-live="polite"></div>
+      </div>
     </div>
-    <p class="legend" id="legend">PERIMETER désactivé : la caméra enregistre tout le monde, sans demander.</p>
+
+    <!-- Interactive Cryptographic Verifier -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.7" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          <span data-i18n="verHead">Vérificateur cryptographique de reçu (local · Perimeter.verifyReceipt)</span>
+        </h2>
+        <div class="btn-row">
+          <button class="btn btn-sm" id="btnLoadCurrent" type="button" data-i18n="btnLoadCur">Charger état actif</button>
+          <button class="btn btn-sm" id="btnLoadGoldenVer" type="button" data-i18n="btnLoadGold">Vecteur Spec 2027</button>
+          <button class="btn btn-sm btn-danger" id="btnTamperStored" type="button" data-i18n="btnTampSto">Falsifier stored: 1</button>
+          <button class="btn btn-sm btn-danger" id="btnTamperSubj" type="button" data-i18n="btnTampSub">Falsifier subject</button>
+          <button class="btn btn-sm btn-primary" id="btnRunVerify" type="button" data-i18n="btnVerify">Vérifier en local</button>
+        </div>
+      </div>
+
+      <div class="verify-grid">
+        <div class="verify-field">
+          <label for="receiptInput" data-i18n="lblRecIn">Reçu JSON (PERIMETER-2)</label>
+          <textarea id="receiptInput" spellcheck="false"></textarea>
+        </div>
+        <div class="verify-field">
+          <label for="signalInput" data-i18n="lblSigIn">Signal JSON (PERIMETER-1)</label>
+          <textarea id="signalInput" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div id="verifyResults" aria-live="polite"></div>
+    </div>
   </section>
 </main>
 
-<!-- v0.3 : vérificateur de reçu — tout se fait dans le navigateur, rien n'est envoyé. -->
-<section class="verify" aria-label="Vérifier un reçu">
-  <div class="phone">
-    <h2>🧾 Vérifier un reçu (local)</h2>
-    <p class="sub">Colle un reçu PERIMETER-2 et le signal qu'il prétend respecter. La vérification se fait ici, dans ton navigateur — rien n'est envoyé. Ce que ça prouve (et ne prouve pas) : voir VERIFY.md.</p>
-    <div class="row">
-      <button id="fillReceipt">Remplir avec un exemple</button>
-      <button id="checkReceipt">Vérifier le reçu</button>
-    </div>
-    <label for="receiptInput">Reçu JSON (PERIMETER-2)</label>
-    <textarea id="receiptInput" spellcheck="false" placeholder='{"version":"PERIMETER-2","cameras_seen":2,"honoured":2,"stored":0,"timestamp":…,"place_id":"cafe-lexemple","signal_hash":"…","camera_signature":null}'></textarea>
-    <label for="signalInput">Signal JSON (PERIMETER-1)</label>
-    <textarea id="signalInput" spellcheck="false" placeholder='{"version":"PERIMETER-1","subject":"ephemeral-lea-7f3a","flags":{…},"allow":[],"expires_at":1798765200,…}'></textarea>
-    <div id="checkResults" aria-live="polite"></div>
-  </div>
-</section>
-
 <footer>
-  <p><b>Comment lire cette démo :</b> quand PERIMETER est activé pour Léa, son visage est pixellisé en direct dans le viseur, son nom devient « Personne inconnue », le micro est coupé et rien n'est stocké. Désactive-le : elle réapparaît immédiatement. C'est la magie en 10 secondes — sans compte, sans cloud, sans photo envoyée.</p>
-  <p>Spec : SPEC.md (PERIMETER-1) · SPEC-V2.md (BLE, Ed25519, reçu v2) · Cœur Rust : crates/perimeter-core · Site : apps/site — voir le dossier du projet <code>~/workspace/projects/perimeter/</code>. Cette démo est autonome : elle ne charge aucun fichier hors de son dossier.</p>
-  <p><b>v0.2 — mode caméra réelle (optionnel) :</b> le bouton « Caméra réelle » utilise ta caméra via <code>getUserMedia</code>, uniquement si tu le demandes. Les images restent dans ton navigateur : rien n'est envoyé, rien n'est enregistré — quand PERIMETER est actif, tout le cadre est flouté. Nécessite HTTPS ou localhost ; en cas de refus, la démo revient à la scène simulée.</p>
-  <p><b>v0.3 — détection de visage (optionnelle, navigateur) :</b> en mode caméra réelle, si ton navigateur propose l'API <code>FaceDetector</code> (Chrome / Android), les visages détectés sont encadrés en vert — la détection se fait sur ton appareil, sans modèle téléchargé, sans envoi. Si l'API est absente, la démo l'indique et garde le repli « cadre entier flouté ». Le flou reste appliqué à tout le cadre quand PERIMETER est actif, jamais à un visage seul. <b>Vérificateur de reçu :</b> la section « Vérifier un reçu » contrôle un reçu en local (SHA-256 via <code>crypto.subtle</code>) — voir VERIFY.md pour ce que ça prouve et ne prouve pas.</p>
+  <p data-i18n="footTxt">PERIMETER Demo PWA v0.6 — fonctionne hors ligne et sur file:// grâce à sdk-web/honour.js (SHA-256 pur JS) et qr.js. Aucune image, aucun visage et aucune télémétrie ne quittent votre appareil. PERIMETER est un signal technique, pas un droit légal (SPEC.md §8).</p>
 </footer>
 
+<script src="../../sdk-web/honour.js"></script>
+<script src="qr.js"></script>
 <script>
-const state = {
-  active: false,
-  doctor: false,
-  flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
-  subject: 'ephemeral-lea-7f3a',
-  expires: 1798765200,
-  // v0.2 : mode caméra — 'sim' (scène dessinée) ou 'real' (vraie caméra, locale).
-  camMode: 'sim'
-};
-let camStream = null; // MediaStream, local uniquement, jamais envoyé ni enregistré.
+(function () {
+  'use strict';
 
-const canvas = document.getElementById('scene');
-const ctx = canvas.getContext('2d');
-// Repli pour les vieux navigateurs mobiles sans CanvasRenderingContext2D.roundRect
-if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
-  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
-    r = Math.min(typeof r === 'number' ? r : 0, w / 2, h / 2);
-    this.moveTo(x + r, y);
-    this.arcTo(x + w, y, x + w, y + h, r);
-    this.arcTo(x + w, y + h, x, y + h, r);
-    this.arcTo(x, y + h, x, y, r);
-    this.arcTo(x, y, x + w, y, r);
-    this.closePath();
-    return this;
-  };
-}
-const small = document.createElement('canvas'); // pour la pixellisation
-const sctx = small.getContext('2d');
-
-function signalJson() {
-  return {
-    version: 'PERIMETER-1',
-    subject: state.subject,
-    flags: state.flags,
-    allow: state.doctor ? [{ scope: 'doctor', until: state.expires }] : [],
-    expires_at: state.expires,
-    issued_at: 1798761600,
-    signature: null
-  };
-}
-
-async function startRealCamera() {
-  // v0.2 : caméra réelle, OPTIONNELLE, locale uniquement.
-  // getUserMedia exige HTTPS ou localhost ; rien n'est envoyé,
-  // rien n'est enregistré.
-  // v0.3 : détection de visage optionnelle via l'API FaceDetector
-  // du navigateur, quand elle existe — locale, sans modèle
-  // téléchargé, sans envoi. Sinon, repli « cadre entier flouté ».
-  const errEl = document.getElementById('camError');
-  errEl.hidden = true;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    errEl.textContent = 'Caméra réelle indisponible sur ce navigateur ou sans HTTPS — retour à la scène simulée.';
-    errEl.hidden = false;
-    setCamMode('sim');
-    return;
-  }
-  try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    document.getElementById('realCam').srcObject = camStream;
-    initFaceDetector();
-  } catch (e) {
-    const msg = e && e.name === 'NotAllowedError'
-      ? 'Caméra refusée — pas de souci, retour à la scène simulée.'
-      : 'Caméra indisponible (' + (e && e.name ? e.name : 'erreur') + ') — retour à la scène simulée.';
-    errEl.textContent = msg;
-    errEl.hidden = false;
-    setCamMode('sim');
-  }
-}
-
-function stopRealCamera() {
-  stopFaceDetection();
-  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
-  const v = document.getElementById('realCam');
-  v.srcObject = null;
-  document.getElementById('faceOverlay').hidden = true;
-}
-
-// v0.3 : détection de visage sur l'appareil (FaceDetector).
-// 'detector' = API présente et active, 'unavailable' = absente
-// ou en erreur (repli : cadre entier flouté, sans encadré).
-let faceDetector = null;
-let faceMode = 'unknown'; // 'detector' | 'unavailable'
-let faceCount = 0;
-let faceTimer = null;
-
-function initFaceDetector() {
-  faceMode = 'unknown';
-  faceCount = 0;
-  if (typeof FaceDetector === 'undefined') {
-    faceMode = 'unavailable';
-    render();
-    return;
-  }
-  try {
-    faceDetector = new FaceDetector({ fastMode: true });
-    faceMode = 'detector';
-    document.getElementById('faceOverlay').hidden = false;
-    scheduleFaceDetection();
-  } catch (e) {
-    faceDetector = null;
-    faceMode = 'unavailable';
-  }
-  render();
-}
-
-function scheduleFaceDetection() {
-  if (faceTimer) return;
-  faceTimer = setInterval(async () => {
-    if (!faceDetector || state.camMode !== 'real') return;
-    const video = document.getElementById('realCam');
-    if (!video.videoWidth) return;
-    try {
-      const faces = await faceDetector.detect(video);
-      faceCount = faces.length;
-      drawFaceBoxes(faces, video);
-    } catch (e) {
-      // L'API a échoué en cours de route : on bascule sur le repli.
-      faceDetector = null;
-      faceMode = 'unavailable';
-      document.getElementById('faceOverlay').hidden = true;
-      clearInterval(faceTimer);
-      faceTimer = null;
+  var I18N = {
+    fr: {
+      title: 'PERIMETER — Démo PWA deux appareils & caméra locale (v0.6)',
+      navHome: 'Accueil', navPlace: 'Studio Lieu', navPilot: 'Kit Pilote',
+      h1: 'Démo PERIMETER — Émetteur, Capteur &amp; Vérification',
+      sub: 'Deux appareils synchronisés hors ligne (BroadcastChannel ou QR), caméra locale optionnelle et vérification cryptographique SHA-256 via sdk-web/honour.js.',
+      simBanner: '<strong>Transparence technique :</strong> le BLE et la scène de café sont simulés localement ; en mode caméra réelle, les pixels restent exclusivement dans votre navigateur (zéro envoi, zéro stockage). Les encodages BLE 10 octets / GATT et les vérifications SHA-256 sont réels.',
+      tabEmit: '1. Émetteur', tabSens: '2. Capteur', tabInsp: '3. BLE & Reçus',
+      emitHead: 'Téléphone 1 — Moi, j\'émets',
+      shieldLbl: 'Bouclier PERIMETER',
+      shieldOn: 'Diffusion active — signal éphémère sans identité.',
+      shieldOff: 'Diffusion arrêtée — radio coupée, rien n\'est émis.',
+      fFace: 'Ne pas enregistrer mon visage',
+      fVoice: 'Ne pas utiliser ma voix',
+      fId: 'Ne pas m\'identifier',
+      fRet: 'Ne rien retenir de moi',
+      fDoc: 'Autoriser le médecin (1 h)',
+      rotLbl: 'Rot.', btnRot: 'Tourner', btnGolden: 'Vecteur Spec 2027',
+      qrSyncT: 'Synchronisation 2 appareils (QR hors ligne)',
+      qrSyncP: 'Scannez ce QR avec un second téléphone (ou ouvrez un second onglet) : le signal est transmis dans le fragment <code style="font-family:var(--mono);color:var(--cyan)">#sig=</code> sans aucun serveur.',
+      btnCopyUrl: 'Copier lien #sig=', btnCopyJson: 'Copier JSON', copied: 'Copié',
+      camHead: 'Téléphone 2 — Capteur &amp; Caméra',
+      modeSim: 'Café spatial simulé', modeReal: 'Caméra réelle locale',
+      shBlur: 'Flou gaussien', shMosaic: 'Mosaïque', shSil: 'Silhouette', shHud: 'HUD',
+      rSeen: 'Caméras vues', rHon: 'Ont respecté', rSto: 'Stockées',
+      bleInspT: 'Inspecteur BLE 10 B &amp; trame GATT',
+      gattLbl: 'Trame GATT (u16 LE len + UTF-8 JSON)',
+      ledgerT: 'Journal de reçus (RAM locale)',
+      ledgerSub: 'Un reçu réel (PERIMETER-2) est ajouté en mémoire vive à chaque bascule du bouclier ou des drapeaux. Rien n\'est stocké sur disque ni envoyé.',
+      btnExport: 'Exporter JSON', btnClear: 'Effacer', btnLoadRow: 'Vérifier',
+      verHead: 'Vérificateur cryptographique de reçu (local · Perimeter.verifyReceipt)',
+      btnLoadCur: 'Charger état actif', btnLoadGold: 'Vecteur Spec 2027',
+      btnTampSto: 'Falsifier stored: 1', btnTampSub: 'Falsifier subject', btnVerify: 'Vérifier en local',
+      lblRecIn: 'Reçu JSON (PERIMETER-2)', lblSigIn: 'Signal JSON (PERIMETER-1)',
+      footTxt: 'PERIMETER Demo PWA v0.6 — fonctionne hors ligne et sur file:// grâce à sdk-web/honour.js (SHA-256 pur JS) et qr.js. Aucune image, aucun visage et aucune télémétrie ne quittent votre appareil. PERIMETER est un signal technique, pas un droit légal (SPEC.md §8).',
+      syncBc: 'BroadcastChannel · synchro multi-onglets',
+      syncQr: 'Signal importé depuis QR / #sig=',
+      syncRx: 'Reçu en direct d\'un autre onglet',
+      camOkFace: 'Caméra réelle active (100 % locale, zéro envoi) · FaceDetector actif : masquage ciblé sur chaque visage détecté.',
+      camOkFull: 'Caméra réelle active (100 % locale, zéro envoi) · FaceDetector indisponible : repli sûr « cadre entier masqué » quand no-face est actif.',
+      camDenied: 'Accès caméra refusé ou indisponible (HTTPS / localhost requis). Retour sur la scène simulée.',
+      checks: {
+        hash: 'Hash SHA-256 du signal canonique identique (signal_hash)',
+        valid: 'Signal valide et non expiré au moment du reçu',
+        stored: 'Aucune donnée stockée (stored === 0)',
+        honoured: 'Toutes les caméras vues ont respecté (honoured === cameras_seen)',
+        future: 'Horodatage du reçu non daté dans le futur',
+        edNone: 'Signature Ed25519 du lieu (optionnelle) : absente (camera_signature: null) — reçu non signé par un lieu.',
+        edPresent: 'Signature Ed25519 du lieu présente (128 car. hex) — vérifiable hors ligne avec `cargo run --features ed25519 -- verify-receipt`.',
+        edMalformed: 'Champ camera_signature mal formé (128 caractères hex attendus pour Ed25519).',
+        pass: 'REÇU VÉRIFIÉ EN LOCAL (5/5 CONTRÔLES PASSÉS)',
+        fail: 'REÇU REJETÉ / FALSIFICATION DÉTECTÉE',
+        honesty: 'Rappel honnête (VERIFY.md) : un reçu vérifié prouve la cohérence mathématique, pas qu\'une caméra malveillante n\'a pas menti.'
+      },
+      hud: {
+        active: 'PERIMETER ACTIF', inactive: 'AUCUN SIGNAL',
+        anon: 'ANON · NON IDENTIFIÉ', leaId: 'LÉA · ID #402', noSig: 'SANS SIGNAL',
+        muted: 'VOIX COUPÉE', audio: 'AUDIO ACTIF',
+        ram: '0 B STOCKÉ · RAM', disk: 'STOCKAGE DISQUE',
+        realFull: 'REPLI SÛR · CADRE ENTIER MASQUÉ', realFace: 'MASQUAGE LOCAL SUR VISAGE'
+      }
+    },
+    en: {
+      title: 'PERIMETER — Two-Device & Local Camera Demo PWA (v0.6)',
+      navHome: 'Home', navPlace: 'Place Studio', navPilot: 'Pilot Kit',
+      h1: 'PERIMETER Demo — Emitter, Sensor &amp; Verification',
+      sub: 'Offline two-device sync (BroadcastChannel or QR), optional real local camera with live shaders, and local SHA-256 verification via sdk-web/honour.js.',
+      simBanner: '<strong>Technical honesty:</strong> BLE and the café scene are simulated locally; in real camera mode, pixels never leave your browser (zero upload, zero storage). The 10-byte BLE / GATT wire framing and SHA-256 receipt verification are genuine.',
+      tabEmit: '1. Emitter', tabSens: '2. Sensor', tabInsp: '3. BLE & Receipts',
+      emitHead: 'Phone 1 — Emitter Shield',
+      shieldLbl: 'PERIMETER Shield',
+      shieldOn: 'Broadcast active — ephemeral signal, zero identity.',
+      shieldOff: 'Broadcast stopped — radio off, nothing emitted.',
+      fFace: 'Do not record my face',
+      fVoice: 'Do not use my voice',
+      fId: 'Do not identify me',
+      fRet: 'Retain nothing about me',
+      fDoc: 'Allow: doctor (1h)',
+      rotLbl: 'Rot.', btnRot: 'Rotate', btnGolden: 'Load Spec Golden Vector (2027)',
+      qrSyncT: 'Instant 2-Device Sync (Offline QR)',
+      qrSyncP: 'Scan this QR with a second phone (or open a second tab): the signal transfers locally in the <code style="font-family:var(--mono);color:var(--cyan)">#sig=</code> URL hash with zero server.',
+      btnCopyUrl: 'Copy #sig= link', btnCopyJson: 'Copy JSON', copied: 'Copied',
+      camHead: 'Phone 2 — Sensor &amp; Camera',
+      modeSim: 'Simulated Spatial Café', modeReal: 'Real Local Camera',
+      shBlur: 'Gaussian Blur', shMosaic: 'Pixel Mosaic', shSil: 'Silhouette', shHud: 'HUD Telemetry',
+      rSeen: 'Cameras seen', rHon: 'Honoured', rSto: 'Stored',
+      bleInspT: '10-Byte BLE &amp; GATT Frame Inspector',
+      gattLbl: 'GATT Frame (u16 LE len + UTF-8 JSON)',
+      ledgerT: 'Session Receipt Ledger (Local RAM)',
+      ledgerSub: 'A real PERIMETER-2 receipt is appended in memory on each Shield or flag change. Nothing is persisted to disk or transmitted.',
+      btnExport: 'Export JSON', btnClear: 'Clear', btnLoadRow: 'Verify',
+      verHead: 'Cryptographic Receipt Verifier (Local · Perimeter.verifyReceipt)',
+      btnLoadCur: 'Sync Active State', btnLoadGold: 'Load Golden Vector (2027)',
+      btnTampSto: 'Tamper stored: 1', btnTampSub: 'Tamper subject', btnVerify: 'Verify Locally',
+      lblRecIn: 'Receipt JSON (PERIMETER-2)', lblSigIn: 'Signal JSON (PERIMETER-1)',
+      footTxt: 'PERIMETER Demo PWA v0.6 — works offline and on file:// via sdk-web/honour.js (pure-JS SHA-256) and qr.js. Zero pixels, faces, or telemetry ever leave your device. PERIMETER is a technical signal, not a legal right (SPEC.md §8).',
+      syncBc: 'BroadcastChannel · live tab sync',
+      syncQr: 'Signal loaded from QR / #sig=',
+      syncRx: 'Live update received from peer tab',
+      camOkFace: 'Real camera active (100% local, zero upload) · FaceDetector active: redacting detected face boxes locally.',
+      camOkFull: 'Real camera active (100% local, zero upload) · FaceDetector unavailable: fail-closed full-frame redaction active when no-face is on.',
+      camDenied: 'Camera permission denied or unavailable (HTTPS / localhost required). Reverted to simulated scene.',
+      checks: {
+        hash: 'Canonical signal SHA-256 matches (signal_hash)',
+        valid: 'Signal valid & unexpired at receipt timestamp',
+        stored: 'Zero frames stored (stored === 0)',
+        honoured: 'All seen cameras honoured (honoured === cameras_seen)',
+        future: 'Receipt timestamp not in the future',
+        edNone: 'Optional venue Ed25519 signature: absent (camera_signature: null) — unsigned receipt.',
+        edPresent: 'Venue Ed25519 signature present (128 hex chars) — verify offline with `cargo run --features ed25519 -- verify-receipt`.',
+        edMalformed: 'Malformed camera_signature field (128 hex chars expected for Ed25519).',
+        pass: 'RECEIPT VERIFIED LOCALLY (5/5 CHECKS PASSED)',
+        fail: 'RECEIPT REJECTED / TAMPERING DETECTED',
+        honesty: 'Honest note (VERIFY.md): a verified receipt proves mathematical consistency, not that a malicious camera did not lie.'
+      },
+      hud: {
+        active: 'PERIMETER ACTIVE', inactive: 'NO SIGNAL',
+        anon: 'ANON · UNTRACKED', leaId: 'LÉA · MATCH #402', noSig: 'OPT-OUT OFF',
+        muted: 'AUDIO MUTED', audio: 'AUDIO LIVE',
+        ram: '0 B STORED · RAM', disk: 'DISK BUFFER',
+        realFull: 'FAIL-CLOSED · FULL-FRAME REDACTION', realFace: 'LOCAL FACE REDACTION'
+      }
     }
-    render();
-  }, 400);
-}
+  };
 
-function stopFaceDetection() {
-  if (faceTimer) { clearInterval(faceTimer); faceTimer = null; }
-  faceDetector = null;
-  faceCount = 0;
-}
-
-function drawFaceBoxes(faces, video) {
-  const overlay = document.getElementById('faceOverlay');
-  const rect = video.getBoundingClientRect();
-  overlay.width = rect.width;
-  overlay.height = rect.height;
-  const octx = overlay.getContext('2d');
-  octx.clearRect(0, 0, overlay.width, overlay.height);
-  const sx = overlay.width / video.videoWidth;
-  const sy = overlay.height / video.videoHeight;
-  octx.strokeStyle = '#16a34a';
-  octx.lineWidth = 3;
-  faces.forEach(f => {
-    const b = f.boundingBox;
-    octx.strokeRect(b.x * sx, b.y * sy, b.width * sx, b.height * sy);
-  });
-}
-
-function setCamMode(mode) {
-  state.camMode = mode;
-  document.getElementById('modeSim').classList.toggle('on', mode === 'sim');
-  document.getElementById('modeSim').classList.toggle('off', mode !== 'sim');
-  document.getElementById('modeReal').classList.toggle('on', mode === 'real');
-  document.getElementById('modeReal').classList.toggle('off', mode !== 'real');
-  if (mode === 'real') { startRealCamera(); } else { stopRealCamera(); }
-  render();
-}
-
-function render() {
-  // v0.2 : bascule scène simulée / caméra réelle + flou du cadre entier.
-  const real = state.camMode === 'real';
-  document.getElementById('scene').hidden = real;
-  document.getElementById('realCam').hidden = !real;
-  document.getElementById('camLabel').hidden = !real;
-  const video = document.getElementById('realCam');
-  video.classList.toggle('blurred', real && state.active && state.flags['no-face']);
-  // v0.3 : libellé du mode de détection — honnête sur ce qui est actif.
-  if (real) {
-    const label = document.getElementById('camLabel');
-    const modeText = faceMode === 'detector'
-      ? 'Détection de visage : <b>FaceDetector du navigateur</b> (sur ton appareil, sans modèle téléchargé) — ' + faceCount + ' visage(s) détecté(s), encadré(s) en vert.'
-      : faceMode === 'unavailable'
-        ? 'Détection de visage : <b>indisponible sur ce navigateur</b> — repli : tout le cadre est flouté, aucun visage encadré.'
-        : 'Détection de visage : en cours de démarrage…';
-    const blurText = (state.active && state.flags['no-face'])
-      ? ' Quand PERIMETER est actif, <b>tout le cadre est flouté</b>, jamais un visage seul.'
-      : ' PERIMETER désactivé : le cadre est visible.';
-    label.innerHTML = '<b>Caméra réelle — rien n\'est envoyé, rien n\'est enregistré.</b> ' + modeText + blurText;
+  function randomU32() {
+    if (window.crypto && crypto.getRandomValues) {
+      var a = new Uint32Array(1);
+      crypto.getRandomValues(a);
+      return a[0] >>> 0;
+    }
+    return Math.floor(Math.random() * 0xffffffff) >>> 0;
   }
-  document.getElementById('signalJson').textContent = JSON.stringify(signalJson(), null, 2);
-  const btn = document.getElementById('togglePerimeter');
-  btn.textContent = state.active ? '🛡 Désactiver PERIMETER' : '🛡 Activer PERIMETER';
-  btn.classList.toggle('warn', state.active);
-  document.getElementById('toggleDoctor').classList.toggle('off', !state.doctor);
-  document.getElementById('broadcastStatus').innerHTML = state.active
-    ? 'Diffusion : <b>active (BLE simulé)</b> — les caméras proches reçoivent ton signal.'
-    : 'Diffusion : <b>arrêtée</b> — personne ne sait que tu es là.';
-  const r = document.getElementById('receipt');
-  if (state.active) {
-    r.classList.remove('bad');
-    document.getElementById('rSeen').textContent = '2';
-    document.getElementById('rHonoured').textContent = '2';
-    document.getElementById('rStored').textContent = '0';
-    document.getElementById('rTime').textContent = new Date().toLocaleTimeString('fr-FR');
-    document.getElementById('legend').textContent = state.camMode === 'real'
-      ? (faceMode === 'detector'
-        ? 'Caméra réelle : ' + faceCount + ' visage(s) détecté(s) sur ton appareil (FaceDetector), cadre entier flouté, rien envoyé, rien stocké.'
-        : 'Caméra réelle : tout le cadre est flouté, rien n’est envoyé, rien n’est stocké. Détection de visage indisponible sur ce navigateur — le flou porte sur tout le cadre.')
-      : 'PERIMETER respecté : Léa est floutée, non identifiée, micro coupé, rien stocké. Marc et Sam, sans signal, restent visibles.';
-  } else {
-    r.classList.add('bad');
-    document.getElementById('rSeen').textContent = '2';
-    document.getElementById('rHonoured').textContent = '0';
-    document.getElementById('rStored').textContent = '2';
-    document.getElementById('rTime').textContent = '—';
-    document.getElementById('legend').textContent = state.camMode === 'real'
-      ? 'Caméra réelle, PERIMETER désactivé : le cadre est visible, rien n’est envoyé ni stocké par cette démo.'
-      : 'PERIMETER désactivé : la caméra enregistre tout le monde, sans demander.';
+  function hex2(n) { return ('0' + (n & 0xff).toString(16).toUpperCase()).slice(-2); }
+  function hex8(n) { return ('00000000' + (n >>> 0).toString(16).toUpperCase()).slice(-8); }
+
+  function encodeBle10(flags, expiresAt, ephemeralId) {
+    if (window.Perimeter && typeof window.Perimeter.encodeBleAdvertisement === 'function') {
+      try {
+        var r = window.Perimeter.encodeBleAdvertisement({ flags: flags, expires_at: expiresAt, ephemeral_id: ephemeralId });
+        if (r && r.length === 10) return Array.from(r);
+      } catch (e) {}
+    }
+    var mask = (flags['no-face'] ? 1 : 0) | (flags['no-voice'] ? 2 : 0) | (flags['no-identify'] ? 4 : 0) | (flags['no-retain'] ? 8 : 0);
+    var exp = expiresAt >>> 0, eid = ephemeralId >>> 0;
+    return [0x02, mask & 0x0f, exp & 0xff, (exp >>> 8) & 0xff, (exp >>> 16) & 0xff, (exp >>> 24) & 0xff, eid & 0xff, (eid >>> 8) & 0xff, (eid >>> 16) & 0xff, (eid >>> 24) & 0xff];
   }
-  document.querySelectorAll('.switch').forEach(el => {
-    const on = state.flags[el.dataset.flag];
-    el.classList.toggle('on', on);
-    el.setAttribute('aria-checked', on ? 'true' : 'false');
-  });
-}
 
-function drawPerson(x, y, scale, skin, shirt, name, opts) {
-  // opts: {blurred, identified, muted}
-  const t = Date.now() / 900;
-  const bob = Math.sin(t + x) * 3;
-  const hx = x, hy = y + bob;
-  // corps
-  ctx.fillStyle = shirt;
-  ctx.beginPath();
-  ctx.roundRect(hx - 42 * scale, hy + 28 * scale, 84 * scale, 95 * scale, 14 * scale);
-  ctx.fill();
-  // tête : dessinée d'abord sur un petit canvas si floutée (pixellisation)
-  if (opts.blurred) {
-    small.width = 24; small.height = 24;
-    sctx.fillStyle = skin; sctx.beginPath(); sctx.arc(12, 12, 11, 0, Math.PI * 2); sctx.fill();
-    sctx.fillStyle = '#1f2937'; sctx.fillRect(4, 4, 16, 5);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(small, hx - 30 * scale, hy - 30 * scale, 60 * scale, 60 * scale);
-    ctx.imageSmoothingEnabled = true;
-    ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 3;
-    ctx.strokeRect(hx - 32 * scale, hy - 32 * scale, 64 * scale, 64 * scale);
-  } else {
-    ctx.fillStyle = skin;
-    ctx.beginPath(); ctx.arc(hx, hy, 30 * scale, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1f2937';
-    ctx.beginPath(); ctx.arc(hx, hy - 8 * scale, 28 * scale, Math.PI, 0); ctx.fill();
-    ctx.fillStyle = '#1f2937';
-    ctx.beginPath(); ctx.arc(hx - 11 * scale, hy - 2 * scale, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(hx + 11 * scale, hy - 2 * scale, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(hx, hy + 8 * scale, 8 * scale, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  function encodeGattFrame(signalObj) {
+    if (window.Perimeter && typeof window.Perimeter.encodeGattSignal === 'function') {
+      try {
+        var r = window.Perimeter.encodeGattSignal(signalObj);
+        if (r && r.length >= 2) return Array.from(r);
+      } catch (e) {}
+    }
+    var jsonStr = JSON.stringify(signalObj);
+    var payload = typeof TextEncoder !== 'undefined' ? Array.from(new TextEncoder().encode(jsonStr)) : jsonStr.split('').map(function (c) { return c.charCodeAt(0) & 0xff; });
+    var len = payload.length;
+    return [len & 0xff, (len >>> 8) & 0xff].concat(payload);
   }
-  // étiquette
-  const label = opts.identified ? name : 'Personne inconnue — non identifiée';
-  ctx.font = 'bold 15px system-ui, sans-serif';
-  const w = ctx.measureText(label).width + 16;
-  ctx.fillStyle = opts.blurred ? '#052e1b' : 'rgba(2,6,23,.85)';
-  ctx.beginPath(); ctx.roundRect(hx - w / 2, hy + 132 * scale, w, 26, 8); ctx.fill();
-  ctx.fillStyle = opts.blurred ? '#86efac' : '#fff';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, hx, hy + 145 * scale);
-  if (opts.muted) {
-    ctx.font = '13px system-ui, sans-serif';
-    ctx.fillStyle = '#fca5a5';
-    ctx.fillText('🔇 micro coupé', hx, hy + 168 * scale);
+
+  var state = {
+    lang: 'fr',
+    active: true,
+    doctor: false,
+    flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+    subject: 'ephemeral-lea-7f3a',
+    ephemeralId: 0x12345678,
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    rotSeconds: 900,
+    camMode: 'sim',
+    shader: 'blur',
+    bleSeg: 'ver',
+    activeTab: 'emitter',
+    ledger: []
+  };
+
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('perimeter-demo-sync') : null;
+  var senderId = 'tab-' + hex8(randomU32());
+  var lastQrUrl = '';
+
+  function detectLang() {
+    try {
+      var q = new URLSearchParams(window.location.search).get('lang');
+      if (q === 'en' || q === 'fr') return q;
+      var s = localStorage.getItem('perimeter_lang');
+      if (s === 'en' || s === 'fr') return s;
+    } catch (e) {}
+    return 'fr';
   }
-  if (opts.blurred) {
-    ctx.font = '13px system-ui, sans-serif';
-    ctx.fillStyle = '#86efac';
-    ctx.fillText('🛡 floutée — rien stocké', hx, hy + 168 * scale);
-  }
-}
 
-function draw() {
-  // v0.2 : en mode caméra réelle, on ne dessine pas la scène simulée.
-  if (state.camMode === 'real') { requestAnimationFrame(draw); return; }
-  // fond café
-  ctx.fillStyle = '#dbeafe'; ctx.fillRect(0, 0, 640, 420);
-  ctx.fillStyle = '#fde68a'; ctx.fillRect(0, 300, 640, 120);
-  ctx.fillStyle = '#92400e'; ctx.fillRect(40, 250, 560, 14);
-  ctx.fillStyle = '#fff'; ctx.fillRect(90, 180, 110, 70); ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'left'; ctx.fillText('CAFÉ', 120, 220);
-  ctx.fillStyle = '#7dd3a8'; ctx.beginPath(); ctx.arc(540, 70, 34, 0, Math.PI * 2); ctx.fill();
-  const leaBlurred = state.active && state.flags['no-face'];
-  const leaIdentified = !(state.active && state.flags['no-identify']);
-  drawPerson(150, 150, 1, '#f2c89b', '#2563eb', 'Léa — PERIMETER activé', { blurred: leaBlurred, identified: leaIdentified, muted: state.active && state.flags['no-voice'] });
-  drawPerson(320, 150, 1, '#e8b88a', '#dc2626', 'Marc — pas de signal', { blurred: false, identified: true, muted: false });
-  drawPerson(490, 150, 1, '#d9a06b', '#059669', 'Sam — pas de signal', { blurred: false, identified: true, muted: false });
-  ctx.fillStyle = 'rgba(2,6,23,.75)';
-  ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText('● REC  10:42:07', 12, 22);
-  ctx.fillText(state.active ? 'PERIMETER respecté — 1 personne floutée' : 'Aucun signal PERIMETER reçu', 12, 44);
-  requestAnimationFrame(draw);
-}
-
-document.getElementById('modeSim').addEventListener('click', () => setCamMode('sim'));
-document.getElementById('modeReal').addEventListener('click', () => setCamMode('real'));
-document.getElementById('togglePerimeter').addEventListener('click', () => { state.active = !state.active; render(); });
-document.getElementById('toggleDoctor').addEventListener('click', () => { state.doctor = !state.doctor; render(); });
-document.querySelectorAll('.switch').forEach(el => {
-  const flip = () => { state.flags[el.dataset.flag] = !state.flags[el.dataset.flag]; render(); };
-  el.addEventListener('click', flip);
-  el.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } });
-});
-
-// v0.3 : vérificateur de reçu — tout se fait ici, dans le navigateur.
-// Même chaîne canonique que perimeter-core (Signal::canonical_string)
-// et même SHA-256 que signal_hash(). Rien n'est envoyé (voir VERIFY.md).
-async function sha256Hex(text) {
-  if (!window.crypto || !crypto.subtle) throw new Error('crypto.subtle indisponible (contexte non sécurisé)');
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-function canonicalString(sig) {
-  const f = sig.flags || {};
-  const bit = v => v ? '1' : '0';
-  const allow = (sig.allow || [])
-    .map(a => a.scope + ':' + a.until)
-    .sort()
-    .join(',');
-  return 'PERIMETER-1|' + sig.subject + '|' + bit(f['no-face']) + '|' + bit(f['no-voice']) + '|' + bit(f['no-identify']) + '|' + bit(f['no-retain']) + '|' + sig.expires_at + '|' + allow;
-}
-
-document.getElementById('fillReceipt').addEventListener('click', async () => {
-  const sig = signalJson();
-  const results = document.getElementById('checkResults');
-  try {
-    const hash = await sha256Hex(canonicalString(sig));
-    const receipt = {
-      version: 'PERIMETER-2',
-      cameras_seen: 2, honoured: 2, stored: 0,
-      timestamp: Math.floor(Date.now() / 1000),
-      place_id: 'cafe-lexemple',
-      signal_hash: hash,
-      camera_signature: null
+  function buildSignal() {
+    var now = Math.floor(Date.now() / 1000);
+    return {
+      version: 'PERIMETER-1',
+      subject: state.subject,
+      flags: {
+        'no-face': !!state.flags['no-face'],
+        'no-voice': !!state.flags['no-voice'],
+        'no-identify': !!state.flags['no-identify'],
+        'no-retain': !!state.flags['no-retain']
+      },
+      allow: state.doctor ? [{ scope: 'doctor', until: Math.min(state.expiresAt, now + 3600) }] : [],
+      expires_at: state.expiresAt
     };
+  }
+
+  function buildCurrentReceipt(sig) {
+    var parsed = window.Perimeter.parseSignal(sig);
+    var honoured = state.active ? 2 : 0;
+    var stored = (state.active && state.flags['no-retain']) ? 0 : 2;
+    return window.Perimeter.buildReceipt(parsed, {
+      camerasSeen: 2,
+      honoured: honoured,
+      stored: stored,
+      placeId: 'cafe-lexemple'
+    });
+  }
+
+  function encodeCompactSync(sig) {
+    // Compact payload for fast V3–V6 QR scanning across phones
+    var mask = (sig.flags['no-face'] ? 1 : 0) | (sig.flags['no-voice'] ? 2 : 0) | (sig.flags['no-identify'] ? 4 : 0) | (sig.flags['no-retain'] ? 8 : 0);
+    var compact = [state.active ? 1 : 0, mask, state.doctor ? 1 : 0, state.expiresAt, state.ephemeralId, sig.subject].join(',');
+    return btoa(compact).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function tryDecodeCompactSync(hashStr) {
+    if (!hashStr || hashStr.indexOf('#sig=') !== 0) return false;
+    try {
+      var raw = hashStr.slice(5).replace(/-/g, '+').replace(/_/g, '/');
+      while (raw.length % 4) raw += '=';
+      var parts = atob(raw).split(',');
+      if (parts.length < 6) return false;
+      var mask = parseInt(parts[1], 10);
+      state.active = parts[0] === '1';
+      state.flags['no-face'] = !!(mask & 1);
+      state.flags['no-voice'] = !!(mask & 2);
+      state.flags['no-identify'] = !!(mask & 4);
+      state.flags['no-retain'] = !!(mask & 8);
+      state.doctor = parts[2] === '1';
+      state.expiresAt = parseInt(parts[3], 10) || (Math.floor(Date.now() / 1000) + 3600);
+      state.ephemeralId = (parseInt(parts[4], 10) >>> 0);
+      state.subject = parts.slice(5).join(',') || ('ephemeral-' + hex8(state.ephemeralId).toLowerCase());
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function broadcastState() {
+    if (!bc) return;
+    bc.postMessage({
+      from: senderId,
+      active: state.active,
+      doctor: state.doctor,
+      flags: state.flags,
+      subject: state.subject,
+      ephemeralId: state.ephemeralId,
+      expiresAt: state.expiresAt
+    });
+  }
+
+  if (bc) {
+    bc.onmessage = function (ev) {
+      var d = ev.data;
+      if (!d || d.from === senderId) return;
+      state.active = !!d.active;
+      state.doctor = !!d.doctor;
+      state.flags = Object.assign({}, d.flags);
+      state.subject = d.subject || state.subject;
+      state.ephemeralId = d.ephemeralId >>> 0;
+      state.expiresAt = d.expiresAt;
+      document.getElementById('syncText').textContent = I18N[state.lang].syncRx;
+      renderAll(false, true);
+    };
+  }
+
+  function appendLedger(sig, receipt) {
+    state.ledger.unshift({
+      ts: receipt.timestamp,
+      signal: JSON.parse(JSON.stringify(sig)),
+      receipt: JSON.parse(JSON.stringify(receipt)),
+      active: state.active
+    });
+    if (state.ledger.length > 25) state.ledger.pop();
+    renderLedger();
+  }
+
+  function renderLedger() {
+    var el = document.getElementById('ledgerList');
+    var dict = I18N[state.lang];
+    el.innerHTML = '';
+    state.ledger.forEach(function (entry, idx) {
+      var row = document.createElement('div');
+      row.className = 'ledger-item';
+      var t = new Date(entry.ts * 1000).toTimeString().slice(0, 8);
+      var ok = entry.receipt.stored === 0 && entry.receipt.honoured === entry.receipt.cameras_seen;
+      row.innerHTML =
+        '<div><strong style="color:' + (ok ? 'var(--emerald-hi)' : 'var(--crimson-hi)') + '">' + (ok ? 'OK' : 'EXP') + '</strong> ' +
+        '<span style="color:var(--muted)">' + t + '</span> · ' +
+        entry.receipt.honoured + '/' + entry.receipt.cameras_seen + ' · st=' + entry.receipt.stored + ' · ' +
+        '<span style="color:var(--cyan)">' + entry.receipt.signal_hash.slice(0, 10) + '…</span></div>';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-sm';
+      btn.textContent = dict.btnLoadRow;
+      btn.addEventListener('click', function () {
+        document.getElementById('receiptInput').value = JSON.stringify(entry.receipt, null, 2);
+        document.getElementById('signalInput').value = JSON.stringify(entry.signal, null, 2);
+        runVerification();
+        setMobileTab('inspector');
+      });
+      row.appendChild(btn);
+      el.appendChild(row);
+    });
+  }
+
+  function renderAll(pushBroadcast, recordLedger) {
+    var dict = I18N[state.lang];
+    var sig = buildSignal();
+    var receipt = buildCurrentReceipt(sig);
+
+    // Master & Flags UI
+    document.getElementById('masterCard').classList.toggle('on', state.active);
+    document.getElementById('sw-master').setAttribute('aria-checked', state.active ? 'true' : 'false');
+    document.getElementById('shieldSub').textContent = state.active ? dict.shieldOn : dict.shieldOff;
+    var txTag = document.getElementById('txModeTag');
+    txTag.textContent = state.active ? 'BLE SIM · -12 dBm' : 'RADIO OFF';
+    txTag.style.color = state.active ? 'var(--emerald-hi)' : 'var(--crimson-hi)';
+
+    document.querySelectorAll('[data-flag]').forEach(function (b) {
+      b.setAttribute('aria-checked', state.flags[b.getAttribute('data-flag')] ? 'true' : 'false');
+    });
+    document.getElementById('sw-doctor').setAttribute('aria-checked', state.doctor ? 'true' : 'false');
+
+    document.getElementById('ephemVal').textContent = '0x' + hex8(state.ephemeralId);
+    var mm = ('0' + Math.floor(state.rotSeconds / 60)).slice(-2);
+    var ss = ('0' + (state.rotSeconds % 60)).slice(-2);
+    document.getElementById('rotTimer').textContent = mm + ':' + ss;
+
+    document.getElementById('signalJsonView').textContent = state.active ? JSON.stringify(sig, null, 2) : '// ' + dict.shieldOff;
+
+    // Live QR Sync Code
+    var baseUrl = window.location.href.split('#')[0];
+    if (baseUrl.length > 90) baseUrl = 'https://hakille.github.io/PERIMETER/apps/demo/index.html';
+    lastQrUrl = baseUrl + '#sig=' + encodeCompactSync(sig);
+    if (window.PerimeterQR) {
+      try {
+        document.getElementById('qrSyncMount').innerHTML = window.PerimeterQR.toSvg(lastQrUrl, { fg: '#070a10', bg: '#ffffff', margin: 2 });
+      } catch (e) {
+        document.getElementById('qrSyncMount').textContent = 'QR';
+      }
+    }
+
+    // Live Receipt Card
+    document.getElementById('mSeen').textContent = String(receipt.cameras_seen);
+    document.getElementById('mHon').textContent = String(receipt.honoured);
+    document.getElementById('mHon').style.color = receipt.honoured === receipt.cameras_seen ? 'var(--emerald-hi)' : 'var(--crimson-hi)';
+    document.getElementById('mSto').textContent = String(receipt.stored);
+    document.getElementById('mSto').style.color = receipt.stored === 0 ? 'var(--emerald-hi)' : 'var(--crimson-hi)';
+    document.getElementById('mHash').textContent = receipt.signal_hash.slice(0, 14) + '…' + receipt.signal_hash.slice(-8);
+    document.getElementById('mTime').textContent = new Date(receipt.timestamp * 1000).toTimeString().slice(0, 8);
+    var rc = document.getElementById('liveReceiptCard');
+    rc.className = 'receipt-card ' + (receipt.stored === 0 && receipt.honoured === receipt.cameras_seen ? 'ok' : 'bad');
+
+    // BLE 10-Byte Inspector
+    var ble = encodeBle10(state.flags, state.expiresAt, state.ephemeralId);
+    var bVer = hex2(ble[0]), bFl = hex2(ble[1]), bExp = ble.slice(2, 6).map(hex2).join(' '), bEid = ble.slice(6, 10).map(hex2).join(' ');
+    document.getElementById('bHexVer').textContent = state.active ? bVer : '--';
+    document.getElementById('bHexFlags').textContent = state.active ? bFl : '--';
+    document.getElementById('bHexExp').textContent = state.active ? bExp : '-- -- -- --';
+    document.getElementById('bHexEid').textContent = state.active ? bEid : '-- -- -- --';
+
+    var dec = document.getElementById('bDecodeLine');
+    if (!state.active) {
+      dec.textContent = dict.shieldOff;
+    } else if (state.bleSeg === 'ver') {
+      dec.textContent = '[0] version = 0x' + bVer + ' (SPEC-V2 §2.2)';
+    } else if (state.bleSeg === 'flags') {
+      dec.textContent = '[1] flags = 0x' + bFl + ' (no-face:' + (state.flags['no-face']?1:0) + ' no-voice:' + (state.flags['no-voice']?1:0) + ' no-id:' + (state.flags['no-identify']?1:0) + ' no-retain:' + (state.flags['no-retain']?1:0) + ')';
+    } else if (state.bleSeg === 'exp') {
+      dec.textContent = '[2..5] expires_at u32 LE = ' + state.expiresAt + ' (' + new Date(state.expiresAt * 1000).toISOString().slice(0, 19).replace('T', ' ') + ' UTC)';
+    } else {
+      dec.textContent = '[6..9] ephemeral_id u32 LE = 0x' + hex8(state.ephemeralId);
+    }
+
+    // GATT Frame Inspector (u16 LE len + UTF-8 JSON, max 512 B)
+    var gatt = encodeGattFrame(sig);
+    var gLen = gatt.length;
+    var pct = Math.min(100, (gLen / 512) * 100);
+    document.getElementById('gattSizeLbl').textContent = gLen + ' / 512 B';
+    var gFill = document.getElementById('gattGauge');
+    gFill.style.width = pct.toFixed(1) + '%';
+    gFill.classList.toggle('over', gLen > 512);
+    var hdrHex = hex2(gatt[0]) + ' ' + hex2(gatt[1]);
+    document.getElementById('gattHexPreview').textContent =
+      '[0..1] u16 LE length = ' + hdrHex + ' (' + (gLen - 2) + ' B JSON)\n' +
+      '[2..' + (gLen - 1) + '] ' + JSON.stringify(sig);
+
+    if (recordLedger) appendLedger(sig, receipt);
+    if (pushBroadcast) broadcastState();
+    if (state.camMode === 'sim') drawSimFrame(performance.now());
+  }
+
+  function loadVerifierFrom(sig, receipt) {
     document.getElementById('receiptInput').value = JSON.stringify(receipt, null, 2);
     document.getElementById('signalInput').value = JSON.stringify(sig, null, 2);
-    results.innerHTML = '<p class="check ok">Exemple rempli — appuie sur « Vérifier le reçu ».</p>';
-  } catch (e) {
-    results.innerHTML = '<p class="check no">SHA-256 indisponible ici (contexte non sécurisé : ouvre la démo en HTTPS ou localhost).</p>';
+    runVerification();
   }
-});
 
-document.getElementById('checkReceipt').addEventListener('click', async () => {
-  const results = document.getElementById('checkResults');
-  let receipt, sig;
-  try {
-    receipt = JSON.parse(document.getElementById('receiptInput').value);
-    sig = JSON.parse(document.getElementById('signalInput').value);
-  } catch (e) {
-    results.innerHTML = '<p class="check no">JSON invalide : ' + e.message + '</p>';
-    return;
+  function loadGoldenVector(intoVerifierOnly) {
+    var goldenSig = {
+      version: 'PERIMETER-1',
+      subject: 'ephemeral-lea-7f3a',
+      flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+      allow: [],
+      expires_at: 1798765200
+    };
+    if (!intoVerifierOnly) {
+      state.active = true;
+      state.doctor = false;
+      state.flags = { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true };
+      state.subject = 'ephemeral-lea-7f3a';
+      state.expiresAt = 1798765200;
+      state.ephemeralId = 0x12345678;
+      state.rotSeconds = 900;
+      renderAll(true, true);
+    }
+    var parsed = window.Perimeter.parseSignal(goldenSig);
+    var rec = window.Perimeter.buildReceipt(parsed, {
+      camerasSeen: 2, honoured: 2, stored: 0, placeId: 'cafe-lexemple'
+    });
+    loadVerifierFrom(goldenSig, rec);
   }
-  const now = Math.floor(Date.now() / 1000);
-  const checks = [];
-  try {
-    const hash = await sha256Hex(canonicalString(sig));
-    checks.push(['Hash du signal : le reçu parle bien de ce signal', receipt.signal_hash === hash]);
-  } catch (e) {
-    results.innerHTML = '<p class="check no">SHA-256 indisponible ici (contexte non sécurisé : ouvre la démo en HTTPS ou localhost).</p>';
-    return;
-  }
-  checks.push(['Signal valide au moment du reçu (non expiré)', now >= 0 && receipt.timestamp <= sig.expires_at]);
-  checks.push(['Rien stocké (stored == 0)', receipt.stored === 0]);
-  checks.push(['Toutes les caméras vues ont respecté (honoured == cameras_seen)', receipt.honoured === receipt.cameras_seen]);
-  checks.push(['Reçu non daté dans le futur', receipt.timestamp <= now]);
-  const ok = checks.every(c => c[1]);
-  results.innerHTML = checks.map(c => '<div class="check ' + (c[1] ? 'ok' : 'no') + '">' + (c[1] ? '✓' : '✗') + ' ' + c[0] + '</div>').join('')
-    + '<div class="verdict" style="color:' + (ok ? '#86efac' : '#fca5a5') + '">' + (ok ? 'REÇU VÉRIFIÉ ✓' : 'REÇU NON VÉRIFIÉ ✗') + '</div>'
-    + '<p class="note" style="font-size:13px;color:#9fb0cc">Ce que ça prouve — et ne prouve pas — voir VERIFY.md : un reçu est une affirmation vérifiable, pas une preuve qu\'une caméra n\'a pas menti.</p>';
-});
 
-render();
-draw();
-if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+  function runVerification() {
+    var resEl = document.getElementById('verifyResults');
+    var dict = I18N[state.lang].checks;
+    var receipt, sig;
+    try {
+      receipt = JSON.parse(document.getElementById('receiptInput').value);
+      sig = window.Perimeter.parseSignal(document.getElementById('signalInput').value);
+    } catch (e) {
+      resEl.innerHTML = '<div class="verdict-banner bad">ERROR: ' + e.message + '</div>';
+      return;
+    }
+
+    var out = window.Perimeter.verifyReceipt(receipt, sig);
+    var c = out.checks;
+    var rows = [
+      { ok: c.signal_hash_matches, label: dict.hash },
+      { ok: c.signal_valid_at_receipt, label: dict.valid },
+      { ok: c.stored_is_zero, label: dict.stored },
+      { ok: c.honoured_all_seen, label: dict.honoured },
+      { ok: c.timestamp_not_in_future, label: dict.future }
+    ];
+
+    var html = '<div class="check-list">';
+    rows.forEach(function (r) {
+      html += '<div class="check-row ' + (r.ok ? 'ok' : 'bad') + '"><strong>' + (r.ok ? 'PASS' : 'FAIL') + '</strong><span>' + r.label + '</span></div>';
+    });
+
+    // Optional 6th Ed25519 signature status row
+    var cs = receipt.camera_signature;
+    if (cs === null || cs === undefined) {
+      html += '<div class="check-row info"><strong>INFO</strong><span>' + dict.edNone + '</span></div>';
+    } else if (typeof cs === 'string' && /^[0-9a-fA-F]{128}$/.test(cs)) {
+      html += '<div class="check-row ok"><strong>ED25519</strong><span>' + dict.edPresent + '</span></div>';
+    } else {
+      html += '<div class="check-row bad"><strong>WARN</strong><span>' + dict.edMalformed + '</span></div>';
+    }
+    html += '</div>';
+
+    html += '<div class="verdict-banner ' + (out.ok ? 'ok' : 'bad') + '">' + (out.ok ? dict.pass : dict.fail) + '</div>';
+    html += '<p style="margin:8px 0 0;font-size:12px;color:var(--muted)">' + dict.honesty + '</p>';
+    resEl.innerHTML = html;
+  }
+
+  // ------------------------------------------------------------------
+  // Sensor Canvas Engine (HiDPI Simulated Café + Real Local Camera)
+  // ------------------------------------------------------------------
+  var canvas = document.getElementById('sensorCanvas');
+  var ctx = canvas.getContext('2d');
+  var video = document.getElementById('camSource');
+  var offCanvas = document.createElement('canvas');
+  var offCtx = offCanvas.getContext('2d');
+  var LW = 760, LH = 475;
+  var simRafId = null;
+  var realRafId = null;
+  var camStream = null;
+  var faceDetector = null;
+  var detectedFaces = [];
+  var lastDetectMs = 0;
+
+  function resizeSensorCanvas() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(LW * dpr);
+    canvas.height = Math.round(LH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function rrect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function drawCornerReticles(x, y, w, h, color, lw) {
+    var cl = Math.min(14, w * 0.22, h * 0.22);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw || 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y + cl); ctx.lineTo(x, y); ctx.lineTo(x + cl, y);
+    ctx.moveTo(x + w - cl, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + cl);
+    ctx.moveTo(x, y + h - cl); ctx.lineTo(x, y + h); ctx.lineTo(x + cl, y + h);
+    ctx.moveTo(x + w - cl, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - cl);
+    ctx.stroke();
+  }
+
+  function applyShaderToRegion(srcCanvas, x, y, w, h) {
+    ctx.save();
+    if (state.shader === 'blur') {
+      ctx.beginPath();
+      rrect(ctx, x, y, w, h, 10);
+      ctx.clip();
+      ctx.filter = 'blur(18px)';
+      ctx.drawImage(srcCanvas, x, y, w, h, x, y, w, h);
+      ctx.filter = 'none';
+      ctx.restore();
+      drawCornerReticles(x, y, w, h, '#34d399', 2);
+    } else if (state.shader === 'mosaic') {
+      var step = Math.max(10, Math.round(Math.min(w, h) / 7));
+      var sw = Math.max(2, Math.round(w / step));
+      var sh = Math.max(2, Math.round(h / step));
+      var tmp = document.createElement('canvas');
+      tmp.width = sw; tmp.height = sh;
+      var tctx = tmp.getContext('2d');
+      tctx.imageSmoothingEnabled = false;
+      tctx.drawImage(srcCanvas, x, y, w, h, 0, 0, sw, sh);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(tmp, 0, 0, sw, sh, x, y, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.restore();
+      drawCornerReticles(x, y, w, h, '#34d399', 2);
+    } else if (state.shader === 'silhouette') {
+      rrect(ctx, x, y, w, h, 12);
+      ctx.fillStyle = '#070a10';
+      ctx.fill();
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.strokeStyle = '#eef2f8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.35, y + h * 0.65);
+      ctx.lineTo(x + w * 0.65, y + h * 0.35);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // HUD Telemetry Privacy Mask
+      ctx.beginPath();
+      rrect(ctx, x, y, w, h, 8);
+      ctx.clip();
+      ctx.filter = 'blur(12px) brightness(0.45)';
+      ctx.drawImage(srcCanvas, x, y, w, h, x, y, w, h);
+      ctx.filter = 'none';
+      ctx.fillStyle = 'rgba(7, 10, 16, 0.55)';
+      ctx.fillRect(x, y, w, h);
+      ctx.restore();
+      drawCornerReticles(x, y, w, h, '#38bdf8', 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('REDACTED · 0x' + hex8(state.ephemeralId).slice(0, 4), x + w / 2, y + h / 2 + 4);
+    }
+  }
+
+  function drawSimPerson(x, y, opts) {
+    ctx.save();
+    ctx.fillStyle = opts.coat;
+    ctx.beginPath();
+    ctx.moveTo(x - 52, y + 168);
+    ctx.quadraticCurveTo(x - 50, y + 90, x - 20, y + 82);
+    ctx.lineTo(x + 20, y + 82);
+    ctx.quadraticCurveTo(x + 50, y + 90, x + 52, y + 168);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = opts.skin;
+    ctx.fillRect(x - 10, y + 66, 20, 20);
+
+    var fx = x - 34, fy = y + 4, fw = 68, fh = 68;
+    if (opts.redact) {
+      if (state.shader === 'blur') {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(x, y + 38, 33, 0, Math.PI * 2); ctx.clip();
+        var g = ctx.createRadialGradient(x, y + 38, 3, x, y + 38, 34);
+        g.addColorStop(0, 'rgba(148,163,184,0.6)');
+        g.addColorStop(1, 'rgba(15,23,42,0.92)');
+        ctx.fillStyle = g;
+        ctx.fillRect(fx, fy, fw, fh);
+        ctx.restore();
+      } else if (state.shader === 'mosaic') {
+        var cell = 8.5;
+        ctx.save(); rrect(ctx, fx, fy, fw, fh, 10); ctx.clip();
+        for (var my = 0; my < 8; my++) {
+          for (var mx = 0; mx < 8; mx++) {
+            var sh = 24 + ((mx * 19 + my * 29) % 38);
+            ctx.fillStyle = 'rgb(' + sh + ',' + (sh + 14) + ',' + (sh + 18) + ')';
+            ctx.fillRect(fx + mx * cell, fy + my * cell, cell + 0.5, cell + 0.5);
+          }
+        }
+        ctx.restore();
+      } else if (state.shader === 'silhouette') {
+        ctx.fillStyle = '#070a10';
+        ctx.beginPath(); ctx.arc(x, y + 38, 33, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.strokeStyle = '#eef2f8'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(x - 12, y + 50); ctx.lineTo(x + 12, y + 26); ctx.stroke();
+      } else {
+        // HUD Telemetry mode
+        rrect(ctx, fx, fy, fw, fh, 8);
+        ctx.fillStyle = 'rgba(7, 10, 16, 0.90)'; ctx.fill();
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('NO-FACE', x, y + 34);
+        ctx.fillText('0x' + hex8(state.ephemeralId).slice(0, 4), x, y + 48);
+      }
+    } else {
+      ctx.fillStyle = opts.skin;
+      ctx.beginPath(); ctx.arc(x, y + 38, 31, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = opts.hair;
+      ctx.beginPath(); ctx.arc(x, y + 32, 31, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+      ctx.fillStyle = '#0d121c';
+      ctx.beginPath(); ctx.arc(x - 10, y + 36, 2.4, 0, Math.PI * 2); ctx.arc(x + 10, y + 36, 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#0d121c'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(x, y + 43, 8, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    }
+
+    drawCornerReticles(x - 40, y - 2, 80, 80, opts.protected ? '#34d399' : (opts.isLea ? '#ef4444' : 'rgba(148,163,184,0.45)'), opts.isLea ? 1.8 : 1.2);
+
+    // Label directly below shoulders
+    var tw = 142, th = 24;
+    rrect(ctx, x - tw / 2, y + 178, tw, th, 6);
+    ctx.fillStyle = opts.protected ? 'rgba(16,185,129,0.16)' : (opts.isLea ? 'rgba(239,68,68,0.16)' : 'rgba(13,18,28,0.88)');
+    ctx.fill();
+    ctx.strokeStyle = opts.protected ? 'rgba(52,211,153,0.5)' : (opts.isLea ? 'rgba(239,68,68,0.5)' : 'rgba(226,232,240,0.15)');
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = opts.protected ? '#34d399' : (opts.isLea ? '#f87171' : '#cbd5e1');
+    ctx.fillText(opts.label, x, y + 190.5);
+    ctx.restore();
+  }
+
+  function drawHudChrome(hudLabel, rightLabel) {
+    var dict = I18N[state.lang].hud;
+    drawCornerReticles(14, 14, LW - 28, LH - 28, 'rgba(226,232,240,0.25)', 1.4);
+
+    var d = new Date();
+    var ts = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+    ctx.fillStyle = 'rgba(7, 10, 16, 0.80)';
+    rrect(ctx, 24, 20, 152, 26, 6); ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(37, 33, 3.8, 0, Math.PI * 2); ctx.fill();
+    ctx.font = '600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#eef2f8';
+    ctx.fillText('REC ' + ts, 48, 33.5);
+
+    ctx.fillStyle = 'rgba(7, 10, 16, 0.80)';
+    rrect(ctx, LW - 252, 20, 228, 26, 6); ctx.fill();
+    ctx.textAlign = 'right';
+    ctx.fillStyle = state.active ? '#38bdf8' : '#94a3b8';
+    ctx.fillText(rightLabel, LW - 34, 33.5);
+
+    ctx.fillStyle = 'rgba(7, 10, 16, 0.84)';
+    rrect(ctx, 24, LH - 46, 300, 26, 6); ctx.fill();
+    ctx.strokeStyle = state.active ? 'rgba(52,211,153,0.48)' : 'rgba(239,68,68,0.48)';
+    ctx.lineWidth = 1; ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = state.active ? '#34d399' : '#f87171';
+    ctx.fillText(hudLabel, 34, LH - 32.5);
+
+    var noRet = state.active && state.flags['no-retain'];
+    ctx.fillStyle = 'rgba(7, 10, 16, 0.84)';
+    rrect(ctx, LW - 208, LH - 46, 184, 26, 6); ctx.fill();
+    ctx.strokeStyle = noRet ? 'rgba(52,211,153,0.48)' : 'rgba(239,68,68,0.52)';
+    ctx.stroke();
+    ctx.textAlign = 'right';
+    ctx.fillStyle = noRet ? '#34d399' : '#f87171';
+    ctx.fillText(noRet ? dict.ram : dict.disk, LW - 34, LH - 32.5);
+  }
+
+  function drawSimFrame(nowMs) {
+    var dict = I18N[state.lang].hud;
+    ctx.clearRect(0, 0, LW, LH);
+
+    var bg = ctx.createLinearGradient(0, 0, 0, LH);
+    bg.addColorStop(0, '#090f1a');
+    bg.addColorStop(0.68, '#111a2b');
+    bg.addColorStop(1, '#080d16');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, LW, LH);
+
+    ctx.fillStyle = 'rgba(226,232,240,0.03)';
+    ctx.fillRect(62, 62, 180, 170);
+    ctx.fillRect(290, 62, 180, 170);
+    ctx.fillRect(518, 62, 180, 170);
+    ctx.fillStyle = '#141d2e';
+    ctx.fillRect(0, 316, LW, 159);
+    ctx.fillStyle = 'rgba(226,232,240,0.10)';
+    ctx.fillRect(0, 316, LW, 1.5);
+
+    var sig = buildSignal();
+    var dec = window.Perimeter.decide(sig, Math.floor(Date.now() / 1000), [{ x: 131, y: 166, w: 68, h: 68 }]);
+    var leaBlur = state.active && dec.blur;
+    var leaAnon = state.active && state.flags['no-identify'];
+    var leaMuted = state.active && state.flags['no-voice'];
+
+    drawSimPerson(165, 162, {
+      coat: '#1b2c44', skin: '#dcb896', hair: '#1f2937',
+      isLea: true, protected: state.active, redact: leaBlur,
+      label: leaAnon ? dict.anon : dict.leaId
+    });
+
+    // Audio badge under Léa
+    rrect(ctx, 94, 372, 142, 28, 6);
+    ctx.fillStyle = 'rgba(7,10,16,0.85)'; ctx.fill();
+    ctx.strokeStyle = leaMuted ? 'rgba(52,211,153,0.45)' : 'rgba(239,68,68,0.45)';
+    ctx.lineWidth = 1; ctx.stroke();
+    for (var i = 0; i < 7; i++) {
+      var bh = leaMuted ? 2 : (reducedMotion ? 8 : (4 + Math.abs(Math.sin(nowMs * 0.006 + i)) * 11));
+      ctx.fillStyle = leaMuted ? '#34d399' : '#f87171';
+      ctx.fillRect(104 + i * 5, 386 - bh / 2, 3, bh);
+    }
+    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = leaMuted ? '#34d399' : '#f87171';
+    ctx.fillText(leaMuted ? dict.muted : dict.audio, 146, 386.5);
+
+    drawSimPerson(380, 162, {
+      coat: '#262336', skin: '#cf9e76', hair: '#18181b',
+      isLea: false, protected: false, redact: false,
+      label: 'MARC · ' + dict.noSig
+    });
+    drawSimPerson(595, 162, {
+      coat: '#1c2f2d', skin: '#b8845c', hair: '#171717',
+      isLea: false, protected: false, redact: false,
+      label: 'SAM · ' + dict.noSig
+    });
+
+    drawHudChrome(
+      state.active ? (dict.active + ' · ' + state.shader.toUpperCase()) : dict.inactive,
+      state.active ? ('BLE 0x' + hex8(state.ephemeralId) + ' · -58 dBm') : 'BLE SCAN · 0 FOUND'
+    );
+  }
+
+  function startSimLoop() {
+    stopRealLoop();
+    if (simRafId !== null) return;
+    if (reducedMotion) { drawSimFrame(performance.now()); return; }
+    function step(ts) {
+      if (state.camMode !== 'sim') { simRafId = null; return; }
+      drawSimFrame(ts);
+      simRafId = requestAnimationFrame(step);
+    }
+    simRafId = requestAnimationFrame(step);
+  }
+
+  function stopSimLoop() {
+    if (simRafId !== null) { cancelAnimationFrame(simRafId); simRafId = null; }
+  }
+
+  function stopRealLoop() {
+    if (realRafId !== null) { cancelAnimationFrame(realRafId); realRafId = null; }
+    if (camStream) {
+      camStream.getTracks().forEach(function (t) { t.stop(); });
+      camStream = null;
+    }
+    video.srcObject = null;
+    detectedFaces = [];
+  }
+
+  function drawRealFrame(nowMs) {
+    if (state.camMode !== 'real') { realRafId = null; return; }
+    var dict = I18N[state.lang].hud;
+
+    if (video.readyState >= 2 && video.videoWidth > 0) {
+      offCanvas.width = LW;
+      offCanvas.height = LH;
+      // Cover-fit video into LW x LH
+      var vw = video.videoWidth, vh = video.videoHeight;
+      var scale = Math.max(LW / vw, LH / vh);
+      var dw = vw * scale, dh = vh * scale;
+      var ox = (LW - dw) / 2, oy = (LH - dh) / 2;
+      offCtx.drawImage(video, ox, oy, dw, dh);
+
+      // Run optional FaceDetector every ~180ms locally
+      if (faceDetector && nowMs - lastDetectMs > 180) {
+        lastDetectMs = nowMs;
+        faceDetector.detect(offCanvas).then(function (faces) {
+          detectedFaces = faces.map(function (f) {
+            return { x: f.boundingBox.x, y: f.boundingBox.y, w: f.boundingBox.width, h: f.boundingBox.height };
+          });
+        }).catch(function () {});
+      }
+
+      ctx.drawImage(offCanvas, 0, 0);
+
+      var sig = buildSignal();
+      var dec = window.Perimeter.decide(sig, Math.floor(Date.now() / 1000), detectedFaces);
+      if (state.active && dec.blur) {
+        if (dec.regions.length > 0) {
+          dec.regions.forEach(function (r) {
+            var pad = 12;
+            applyShaderToRegion(offCanvas, Math.max(0, r.x - pad), Math.max(0, r.y - pad), Math.min(LW, r.w + pad * 2), Math.min(LH, r.h + pad * 2));
+          });
+          drawHudChrome(dict.realFace + ' (' + dec.regions.length + ')', 'LOCAL CAMERA · 0 UPLOAD');
+        } else {
+          // Honest fail-closed full-frame redaction when no face box is available
+          applyShaderToRegion(offCanvas, 0, 0, LW, LH);
+          drawHudChrome(dict.realFull, 'LOCAL CAMERA · 0 UPLOAD');
+        }
+      } else {
+        drawHudChrome(state.active ? dict.active : dict.inactive, 'LOCAL CAMERA · 0 UPLOAD');
+      }
+    }
+    realRafId = requestAnimationFrame(drawRealFrame);
+  }
+
+  function setCamMode(mode) {
+    var dict = I18N[state.lang];
+    var banner = document.getElementById('camBanner');
+    if (mode === 'sim') {
+      state.camMode = 'sim';
+      stopRealLoop();
+      banner.hidden = true;
+      document.getElementById('btnModeSim').setAttribute('aria-pressed', 'true');
+      document.getElementById('btnModeReal').setAttribute('aria-pressed', 'false');
+      document.getElementById('sensorSourceTag').textContent = 'SIMULATED CAFÉ';
+      startSimLoop();
+      return;
+    }
+
+    stopSimLoop();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      banner.className = 'cam-banner err';
+      banner.textContent = dict.camDenied;
+      banner.hidden = false;
+      setCamMode('sim');
+      return;
+    }
+
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+      .then(function (stream) {
+        camStream = stream;
+        video.srcObject = stream;
+        video.play().catch(function () {});
+        state.camMode = 'real';
+        document.getElementById('btnModeSim').setAttribute('aria-pressed', 'false');
+        document.getElementById('btnModeReal').setAttribute('aria-pressed', 'true');
+        document.getElementById('sensorSourceTag').textContent = 'LOCAL CAMERA';
+
+        if (typeof window.FaceDetector === 'function') {
+          try { faceDetector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 6 }); }
+          catch (e) { faceDetector = null; }
+        } else {
+          faceDetector = null;
+        }
+        banner.className = 'cam-banner';
+        banner.textContent = faceDetector ? dict.camOkFace : dict.camOkFull;
+        banner.hidden = false;
+        realRafId = requestAnimationFrame(drawRealFrame);
+      })
+      .catch(function () {
+        banner.className = 'cam-banner err';
+        banner.textContent = dict.camDenied;
+        banner.hidden = false;
+        state.camMode = 'sim';
+        document.getElementById('btnModeSim').setAttribute('aria-pressed', 'true');
+        document.getElementById('btnModeReal').setAttribute('aria-pressed', 'false');
+        startSimLoop();
+      });
+  }
+
+  function setMobileTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('[data-tab]').forEach(function (b) {
+      b.setAttribute('aria-selected', b.getAttribute('data-tab') === tab ? 'true' : 'false');
+    });
+    document.querySelectorAll('.console-pane').forEach(function (p) {
+      p.classList.toggle('mob-hidden', p.getAttribute('data-pane') !== tab);
+    });
+  }
+
+  function applyLang(lang) {
+    state.lang = lang === 'en' ? 'en' : 'fr';
+    document.documentElement.lang = state.lang;
+    try { localStorage.setItem('perimeter_lang', state.lang); } catch (e) {}
+    var dict = I18N[state.lang];
+    document.title = dict.title;
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (typeof dict[k] === 'string') el.innerHTML = dict[k];
+    });
+    document.getElementById('langFr').setAttribute('aria-pressed', state.lang === 'fr' ? 'true' : 'false');
+    document.getElementById('langEn').setAttribute('aria-pressed', state.lang === 'en' ? 'true' : 'false');
+    if (document.getElementById('syncText').textContent.indexOf('#sig') === -1) {
+      document.getElementById('syncText').textContent = dict.syncBc;
+    }
+    renderAll(false, false);
+    renderLedger();
+    if (document.getElementById('receiptInput').value.trim()) runVerification();
+  }
+
+  function rotateId() {
+    state.ephemeralId = randomU32();
+    state.subject = 'ephemeral-' + hex8(state.ephemeralId).toLowerCase();
+    state.expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    state.rotSeconds = 900;
+  }
+
+  // Wire Controls
+  document.getElementById('langFr').addEventListener('click', function () { applyLang('fr'); });
+  document.getElementById('langEn').addEventListener('click', function () { applyLang('en'); });
+
+  document.querySelectorAll('[data-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setMobileTab(btn.getAttribute('data-tab')); });
+  });
+
+  document.getElementById('sw-master').addEventListener('click', function () {
+    state.active = !state.active;
+    rotateId();
+    renderAll(true, true);
+  });
+  document.getElementById('sw-doctor').addEventListener('click', function () {
+    state.doctor = !state.doctor;
+    renderAll(true, true);
+  });
+  document.querySelectorAll('[data-flag]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var f = btn.getAttribute('data-flag');
+      state.flags[f] = !state.flags[f];
+      rotateId();
+      renderAll(true, true);
+    });
+  });
+  document.getElementById('btnRotate').addEventListener('click', function () {
+    rotateId();
+    renderAll(true, true);
+  });
+  document.getElementById('btnGolden').addEventListener('click', function () { loadGoldenVector(false); });
+  document.getElementById('btnLoadGoldenVer').addEventListener('click', function () { loadGoldenVector(true); });
+
+  document.getElementById('btnModeSim').addEventListener('click', function () { setCamMode('sim'); });
+  document.getElementById('btnModeReal').addEventListener('click', function () { setCamMode('real'); });
+
+  document.querySelectorAll('[data-shader]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.shader = btn.getAttribute('data-shader');
+      document.querySelectorAll('[data-shader]').forEach(function (b) {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      if (state.camMode === 'sim') drawSimFrame(performance.now());
+    });
+  });
+
+  document.querySelectorAll('[data-bseg]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.bleSeg = btn.getAttribute('data-bseg');
+      document.querySelectorAll('[data-bseg]').forEach(function (b) {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      renderAll(false, false);
+    });
+  });
+
+  function copyWithFeedback(btn, text, origKey) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+    navigator.clipboard.writeText(text).then(function () {
+      btn.textContent = I18N[state.lang].copied;
+      setTimeout(function () { btn.textContent = I18N[state.lang][origKey]; }, 1300);
+    }).catch(function () {});
+  }
+  document.getElementById('btnCopySyncUrl').addEventListener('click', function () {
+    copyWithFeedback(this, lastQrUrl, 'btnCopyUrl');
+  });
+  document.getElementById('btnCopySig').addEventListener('click', function () {
+    copyWithFeedback(this, JSON.stringify(buildSignal(), null, 2), 'btnCopyJson');
+  });
+
+  document.getElementById('btnExportLedger').addEventListener('click', function () {
+    var blob = new Blob([JSON.stringify(state.ledger, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'perimeter-session-receipts.json';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+  document.getElementById('btnClearLedger').addEventListener('click', function () {
+    state.ledger = [];
+    renderLedger();
+  });
+
+  document.getElementById('btnLoadCurrent').addEventListener('click', function () {
+    var sig = buildSignal();
+    loadVerifierFrom(sig, buildCurrentReceipt(sig));
+  });
+  document.getElementById('btnTamperStored').addEventListener('click', function () {
+    try {
+      var r = JSON.parse(document.getElementById('receiptInput').value);
+      r.stored = 1;
+      document.getElementById('receiptInput').value = JSON.stringify(r, null, 2);
+      runVerification();
+    } catch (e) {}
+  });
+  document.getElementById('btnTamperSubj').addEventListener('click', function () {
+    try {
+      var s = JSON.parse(document.getElementById('signalInput').value);
+      s.subject = s.subject + '-tampered';
+      document.getElementById('signalInput').value = JSON.stringify(s, null, 2);
+      runVerification();
+    } catch (e) {}
+  });
+  document.getElementById('btnRunVerify').addEventListener('click', runVerification);
+
+  // 1s rotation timer
+  setInterval(function () {
+    if (state.active) {
+      state.rotSeconds--;
+      if (state.rotSeconds <= 0) {
+        rotateId();
+        renderAll(true, true);
+        return;
+      }
+      var mm = ('0' + Math.floor(state.rotSeconds / 60)).slice(-2);
+      var ss = ('0' + (state.rotSeconds % 60)).slice(-2);
+      document.getElementById('rotTimer').textContent = mm + ':' + ss;
+    }
+    if (reducedMotion && state.camMode === 'sim') drawSimFrame(performance.now());
+  }, 1000);
+
+  window.addEventListener('resize', function () {
+    resizeSensorCanvas();
+    if (state.camMode === 'sim') drawSimFrame(performance.now());
+  });
+
+  // Boot
+  resizeSensorCanvas();
+  var fromHash = tryDecodeCompactSync(window.location.hash);
+  applyLang(detectLang());
+  if (fromHash) {
+    document.getElementById('syncText').textContent = I18N[state.lang].syncQr;
+    setMobileTab('sensor');
+  } else {
+    setMobileTab('emitter');
+  }
+  var initSig = buildSignal();
+  var initRec = buildCurrentReceipt(initSig);
+  appendLedger(initSig, initRec);
+  loadVerifierFrom(initSig, initRec);
+  startSimLoop();
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+})();
 </script>
 </body>
 </html>

@@ -19,8 +19,33 @@ final class PerimeterModel: ObservableObject {
     /// Exception explicite, 1 h, jamais activée par défaut (SPEC.md §5).
     @Published var doctorAllowed: Bool = false { didSet { save() } }
 
-    /// Identifiant éphémère et pseudonyme — jamais un nom, jamais une photo.
-    let subject = "ephemeral-ios-\(Int.random(in: 1000...9999))"
+    /// Identifiant éphémère 32 bits (SPEC-V2.md §2.4), tournant toutes les
+    /// 15 minutes (`ephemeralIdRotationSecs = 900`). Jamais un nom ni une photo.
+    @Published private(set) var ephemeralId: UInt32 = UInt32.random(in: UInt32.min...UInt32.max)
+    @Published private(set) var ephemeralRotatedAt: Date = Date()
+
+    /// Durée de rotation de l'`ephemeral_id` (15 minutes, SPEC-V2.md §2.4).
+    static let ephemeralIdRotationSecs: TimeInterval = 15 * 60
+    /// Durée de validité par défaut d'un signal (1 heure glissante).
+    static let signalLifetimeSecs: Int = 3600
+
+    /// Identifiant pseudonyme dérivé de l'`ephemeralId` courant.
+    var subject: String {
+        String(format: "ephemeral-ios-%08x", ephemeralId)
+    }
+
+    /// Fait tourner l'`ephemeralId` si 15 minutes se sont écoulées.
+    func rotateEphemeralIdIfNeeded(now: Date = Date()) {
+        if now.timeIntervalSince(ephemeralRotatedAt) >= Self.ephemeralIdRotationSecs {
+            forceRotateEphemeralId(now: now)
+        }
+    }
+
+    /// Force une rotation immédiate de l'`ephemeralId`.
+    func forceRotateEphemeralId(now: Date = Date()) {
+        ephemeralId = UInt32.random(in: UInt32.min...UInt32.max)
+        ephemeralRotatedAt = now
+    }
 
     // MARK: - Reçu (local, SPEC.md §9)
 
@@ -34,10 +59,16 @@ final class PerimeterModel: ObservableObject {
 
     // MARK: - Signal JSON (PERIMETER-1, SPEC.md §3)
 
-    /// Le JSON exact émis. Signature absente en v0.1 démo :
-    /// un signal non signé est accepté, affiché « non vérifiable ».
+    /// Le JSON exact émis avec expiration dynamique (`now + 3600`).
+    /// Signature absente tant que le pont UniFFI `perimeter-core` n'est pas
+    /// branché : un signal non signé est accepté mais affiché « non vérifiable ».
     var signalJSON: String {
-        """
+        let now = Int(Date().timeIntervalSince1970)
+        let expiresAt = now + Self.signalLifetimeSecs
+        let allowJSON = doctorAllowed
+            ? "[{\"scope\": \"doctor\", \"until\": \(expiresAt)}]"
+            : "[]"
+        return """
         {
           "version": "PERIMETER-1",
           "subject": "\(subject)",
@@ -47,9 +78,9 @@ final class PerimeterModel: ObservableObject {
             "no-identify": \(noIdentify),
             "no-retain": \(noRetain)
           },
-          "allow": \(doctorAllowed ? "[{\\"scope\\": \\"doctor\\", \\"until\\": 1798765200}]" : "[]"),
-          "expires_at": 1798765200,
-          "issued_at": 1798761600,
+          "allow": \(allowJSON),
+          "expires_at": \(expiresAt),
+          "issued_at": \(now),
           "signature": null
         }
         """

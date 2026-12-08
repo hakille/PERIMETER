@@ -2,17 +2,16 @@
 
 **Projet unique :** PERIMETER
 **Statut :** 🟢 En cours
-**Version :** v0.5 construite (PERIMETER-2, 2026-12-07)
+**Version :** v0.6.0 construite (PERIMETER-2, 2026-12-08)
 **Développeur :** Amadou, solo — Rust + TypeScript
 **Démarré :** 2026-12-07
-**Dépôt :** `~/workspace/projects/perimeter/` + dépôt public GitHub
-`hakille/PERIMETER` (https://github.com/hakille/PERIMETER) —
-créé par Amadou le 2026-12-07, v0.4 poussée sur `main` (commit
-`ad7f1dfde3caae02b932076248a094a31166d812`, 71 fichiers). Icônes PNG,
-vidéo et `.github/workflows/ci.yml` à ajouter ensuite par un
-`git push` classique (voir « GitHub — snapshot » ci-dessous).
-**La v0.5 n'a pas été poussée sur GitHub** (consigne : ne pas
-pousser) — fichiers en local seulement, prêts pour un prochain push.
+**Dépôt public GitHub :** `hakille/PERIMETER`
+(https://github.com/hakille/PERIMETER) — créé par Amadou le
+2026-12-07 ; v0.1 → v0.5, vision long terme + Paris (`5aa5919`),
+mapping OpenXR (`932c20c`) et validation UDL `uniffi 0.28.3`
+(`e6a6a55`) poussés sur `main`. La v0.6.0 ajoute la restructuration
+`docs/`, le durcissement sécurité Rust, le SDK Web v0.6, la refonte
+site/démo, les correctifs natifs et la CI complète.
 
 ## Vision long terme
 
@@ -184,28 +183,48 @@ direct et te donnent un reçu.
       (spec lunettes : Ray-Ban Meta, Vision Pro, Android XR —
       aucun accord, aucun partenariat inventé). `ROADMAP.md`
       (v1.0 = 6 éléments, aucun coché, ordre de travail).
-      **Reste à faire : pousser la v0.5 sur GitHub (consigne :
-      non poussée), tester le BLE et le GATT sur de vrais
-      appareils, utiliser le SDK dans une vraie caméra.**
-- [ ] GitHub : dépôt public `hakille/PERIMETER` créé par Amadou le
-      2026-12-07 ; v0.4 poussée sur `main` (commit
-      `ad7f1dfde3caae02b932076248a094a31166d812`, 71 fichiers).
-      Reste : ajouter les icônes PNG (`apps/demo/icon-192.png`,
-      `icon-512.png`), la vidéo et `.github/workflows/ci.yml`
-      par un `git push` classique, puis pousser la v0.5.
+      **Poussée sur GitHub** (commit `290c3e3`).
+- [x] Jalons post-v0.5 poussés sur `main` :
+      vision long terme + 5 premiers lieux préparés à **Paris**
+      (`5aa5919`, [`../outreach/PARIS.md`](../outreach/PARIS.md) —
+      ville choisie, personne encore contacté), brouillon de
+      mapping OpenXR (`932c20c`, [`../specs/SPEC-OPENXR.md`](../specs/SPEC-OPENXR.md),
+      issue #216), validation de `crates/perimeter-core/src/perimeter.udl`
+      avec `uniffi 0.28.3` (`e6a6a55`, parse OK — liaisons
+      mobiles non encore générées).
+- [x] v0.6.0 — Restructuration `docs/`, durcissement sécurité
+      Rust, SDK Web v0.6, refonte site/démo, correctifs natifs
+      et CI complète (2026-12-08) :
+      - Documentation réorganisée sous `docs/{specs,guides,vision,outreach}/`
+        + hub [`../README.md`](../README.md) (incluant `SPEC-OPENXR.md`).
+      - `perimeter-core` 0.6.0 : architecture modulaire, parseur
+        JSON RFC 8259, protection anti-injection de délimiteurs,
+        bornes `u32`, `verify_strict` Ed25519 + zéroïsation de
+        clé secrète, correctif `place-keygen` `/dev/urandom`,
+        `KeyRing`, `ReceiptChain` / Merkle, `GattSession` + ATT
+        MTU, `OpenXrPolicyEngine`, vecteurs d'or, `[Throws]` UDL.
+      - `sdk-web` v0.6.0 (UMD + ESM + TS, BLE/GATT/Ed25519/rédaction),
+        refonte `apps/site` & `apps/demo` (Simulateur de terrain,
+        QR SVG hors-ligne, icônes PWA & SW corrigés), correctifs
+        apps natives, CI GitHub Actions (`.github/workflows/ci.yml`).
+      - **Reste à faire sur le terrain :** test BLE/GATT entre
+        deux appareils physiques, premier lieu pilote à Paris,
+        vidéo 60 s réelle, soumissions boutiques, vague 1 outreach.
 - [ ] Soumettre la spec à la conversation CNIL / CEPD et aux
-      attributs EUDI Wallet — **préparé** : voir `CONTACTS-MONDE.md`
+      attributs EUDI Wallet — **préparé** : voir
+      [`../outreach/CONTACTS-MONDE.md`](../outreach/CONTACTS-MONDE.md)
       (vague 1 : CNIL, EDPB, W3C/IETF). En attente de la validation
       d'Amadou pour envoyer le premier lot.
 
 ## Outils utilisés
 
-- Rust (cargo 1.100.1, édition 2021) — `perimeter-core`, zéro
-  dépendance externe par défaut ; `ed25519-dalek` 2.x en option
-  (feature flag `ed25519`, v0.3)
-- TypeScript / JavaScript vanilla + HTML / CSS — démo PWA et site
-  (aucun framework, aucun build, aucune donnée envoyée)
-- Python 3 (`http.server`) — pour servir la démo et le site en local
+- Rust (édition 2021) — `perimeter-core`, zéro dépendance externe
+  par défaut ; `ed25519-dalek` 2.x en option (feature flag
+  `ed25519`)
+- TypeScript / JavaScript vanilla + HTML / CSS — `sdk-web`, démo
+  PWA et site (aucun framework lourd, aucune donnée envoyée)
+- Python 3 (`http.server` + scripts CI `check_spec.py`, `check_links.py`)
+- Node.js 22 (tests `sdk-web`, `check_web.mjs`, `check_parity.mjs`)
 - Recherche : rapport `universal-never-seen-idea-20261207-1025`
 
 ## Décisions prises
@@ -229,76 +248,67 @@ direct et te donnent un reçu.
 7. **Ce que PERIMETER ne fera pas :** assistant, chat, paiement,
    score de vérité, base centrale de visages, app à ouvrir.
 8. **v0.2 — honnêteté Ed25519 :** le format est réel et testé,
-   la cryptographie ne l'est pas. `sign_ed25519` /
-   `verify_ed25519` refusent explicitement
-   (`Ed25519NotAvailable`) — jamais de fausse signature.
-9. **v0.3 — Ed25519 réel :** `ed25519-dalek` 2.x derrière le
-   feature flag `ed25519` (désactivé par défaut). Avec le flag,
-   signature et vérification réelles, testées (25 tests) ;
-   sans le flag, refus explicite, zéro dépendance (24 tests).
-   La clé secrète est fournie par l'appelant et vit dans le
-   trousseau de l'OS sur un vrai appareil — jamais dans un
-   fichier, un log ou un reçu.
-10. **v0.3 — reçu vérifiable, pas preuve absolue :** un reçu
-    vérifié prouve que le reçu parle de ce signal et affirme
-    que rien n'a été stocké — pas qu'une caméra n'a pas menti.
-    Voir `VERIFY.md`. C'est dit partout où un reçu apparaît.
+   la cryptographie ne l'est pas encore en v0.2 (`sign_ed25519` /
+   `verify_ed25519` refusaient explicitement
+   `Ed25519NotAvailable` — jamais de fausse signature).
 9. **v0.2 — BLE :** annonce = indice non signé (10 octets),
    signal complet signé via GATT / `.well-known`. En cas de
    doute, la caméra floute. Pas de connexion persistante,
    pas d'appairage, radio arrêtée quand PERIMETER est désactivé.
+10. **v0.3 — Ed25519 réel :** `ed25519-dalek` 2.x derrière le
+    feature flag `ed25519` (désactivé par défaut). La clé
+    secrète est fournie par l'appelant et vit dans le trousseau
+    de l'OS sur un vrai appareil — jamais dans un fichier, un
+    log ou un reçu.
+11. **v0.3 — reçu vérifiable, pas preuve absolue :** un reçu
+    vérifié prouve que le reçu parle de ce signal et affirme
+    que rien n'a été stocké — pas qu'une caméra n'a pas menti.
+    Voir [`../guides/VERIFY.md`](../guides/VERIFY.md). C'est dit
+    partout où un reçu apparaît.
+12. **v0.6 — durcissement défense en profondeur :** parseur JSON
+    strict RFC 8259, interdiction des délimiteurs canoniques dans
+    `subject`/`scope`, `verify_strict` Ed25519 + zéroïsation en
+    mémoire, `GattSession` fail-safe blur-on-doubt, chaîne de
+    reçus Merkle et CI de parité Rust ↔ SDK Web.
 
 ## Risques suivis
 
-Voir `PLAN.md` : géants qui ignorent, usurpation, fatigue des
-bannières, détournement de l'appariement, standard régulateur
-incompatible. Mitigations dans le plan.
+Voir [`PLAN.md`](PLAN.md) et [`ANALYSIS.md`](ANALYSIS.md) : géants
+qui ignorent, usurpation, fatigue des bannières, détournement de
+l'appariement, standard régulateur incompatible. Mitigations dans
+le plan.
 
-## GitHub — snapshots poussés (2026-12-07)
+## GitHub — historique des poussées sur `main`
 
-- **Poussé (5e fois) :** v0.4, 71 fichiers UTF-8 — commit
-  `ad7f1dfde3caae02b932076248a094a31166d812` sur `main`
-  (reçus signés par le lieu, GATT, SECURITY, CHANGELOG,
-  CONTRIBUTING, EUDI, UniFFI `.udl`, site FR/EN).
-- **Poussé (4e fois) :** v0.3, 65 fichiers UTF-8 — commit
-  `9022157a962e7558498170edf1f35999b59e9cd3` sur `main`
-  (Ed25519 réel, VERIFY, PLACE, BRIDGE, FaceDetector, PRESS).
-- **Poussé (3e fois) :** v0.2, 60 fichiers UTF-8 — commit
-  `0ad82b1223d8e2fe2ca14063306cdefa23551373` sur `main`
-  (SPEC-V2, BLE, CI script, PRIVACY, STORE, démo caméra réelle).
-  `.github/workflows/ci.yml` n'a pas pu passer par cette
-  intégration (403, scope workflows) : il reste en local.
-- **Poussé (2e fois) :** 52 fichiers UTF-8 — commit
-  `2a4902bc0a257340eeff854d5cc47793d1f60c2f` sur `main`
-  (apps natives, `CONTACTS-MONDE.md`, démo, vidéo README).
-- **Poussé (1re fois) :** 20 fichiers UTF-8, 115,2 Ko au total — commit
-  `aba05b3a4a86573a1d8adafb9fbbca5ccfebad73` sur `main`
-  (après le commit initial du dépôt `ecda614c661131e2ea87354a2331dc66adf8a55c`).
-  Enregistrement de synchro :
-  `~/workspace/projects/perimeter.muse-github-snapshot-sync.json`.
-- **Non poussée :** la v0.5 (SDK Web `honour.js`, échange simulé
-  de bout en bout, kit pilote, spec lunettes, feuille de route
-  v1.0) — en local seulement, en attente d'une décision
-  d'Amadou pour le prochain push.
-- **Manifeste utilisé pour le push :** `/tmp/perimeter-push-manifest.bin`
-  (NUL-delimited, hors du dossier source, vérifié le 2026-12-07).
-  Commande utilisée :
-  `github push-files --owner hakille --repo PERIMETER --branch main
-  --message "PERIMETER-1 v0.1 : spec, crate Rust, démo, site"
-  --source-dir ~/workspace/projects/perimeter
-  --paths-file /tmp/perimeter-push-manifest.bin`.
-- **Exclus du snapshot (raison technique) :** `apps/demo/icon-192.png`
-  et `icon-512.png` (PNG binaire — `push-files` exige du contenu
-  UTF-8 et rejetterait tout le snapshot) et tout `video/`
-  (`perimeter-teaser-10s.mp4`, `.webp`, métadonnées temporaires).
-  À ajouter ensuite par un `git push` classique depuis la machine
-  d'Amadou. Le manifeste de la démo les référence : en leur absence
-  ils répondent 404 sans casser la démo (l'icône SVG reste).
+- **v0.6.0 (2026-12-08) :** restructuration `docs/`, durcissement
+  sécurité & modularisation `perimeter-core`, `sdk-web` v0.6,
+  refonte `apps/site` & `apps/demo`, correctifs `apps-native`,
+  CI complète `.github/workflows/ci.yml`.
+- **Post-v0.5 (2026-12-07 / 2026-12-08) :**
+  - `e6a6a55` — Validation `perimeter.udl` avec `uniffi 0.28.3` (parse OK).
+  - `932c20c` — Brouillon PERIMETER × OpenXR (`SPEC-OPENXR.md`, issue #216).
+  - `5aa5919` — Vision long terme (`VISION`, `ANALYSIS`, `VERSIONS`,
+    `PLAN-LONG-TERME`) + préparation 5 lieux à Paris (`PARIS.md`).
+- **v0.5 (`290c3e3`) :** SDK Web `honour.js`, échange simulé de
+  bout en bout, kit pilote, spec lunettes, feuille de route v1.0.
+- **v0.4 (`ad7f1df`) :** reçus signés par le lieu, GATT,
+  `SECURITY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `EUDI.md`,
+  interface UniFFI `.udl`, site FR/EN.
+- **v0.3 (`9022157`) :** Ed25519 réel, `VERIFY.md`, `PLACE.md`,
+  `BRIDGE.md`, FaceDetector, `PRESS.md`.
+- **v0.2 (`0ad82b1`) :** `SPEC-V2.md`, BLE, script CI,
+  `PRIVACY.md`, `STORE.md`, démo caméra réelle.
+- **v0.1 (`aba05b3`, `2a4902b`) :** spec PERIMETER-1, crate Rust,
+  démo, site, apps natives initiales, `CONTACTS-MONDE.md`.
+
+> Note : les vidéos/images IA du teaser (`video/perimeter-teaser-10s.mp4`,
+> `.webp`) restent volontairement exclues du dépôt Git (voir
+> [`../../video/README.md`](../../video/README.md)).
 
 ## Outreach mondial — CONTACTS-MONDE.md
 
 **Statut :** 🟡 **prêt à envoyer, en attente de validation d'Amadou**
-**Fichier :** `CONTACTS-MONDE.md` (2026-12-07)
+**Fichier :** [`../outreach/CONTACTS-MONDE.md`](../outreach/CONTACTS-MONDE.md)
 
 - **16 organisations, canaux publics vérifiés uniquement** (recherche
   web, 2026-12-07 ; aucune adresse devinée, aucune adresse
@@ -315,24 +325,32 @@ incompatible. Mitigations dans le plan.
   Meta, Apple ; vague 3 = Microsoft, EUDI, ONG, C2PA, Khronos.
   Succès = une réponse, un commentaire, un aiguillage — pas un
   oui/non. Post public après la vague 1.
-- **Rien n'a été envoyé.** Aucun e-mail, formulaire, message ni
-  post soumis ; personne contacté. Le tableau de suivi est dans
-  `CONTACTS-MONDE.md` §4.
+- **Rien n'a été envoyé** sur les 3 vagues (hormis le fil technique
+  OpenXR #216). Le tableau de suivi est dans
+  [`../outreach/CONTACTS-MONDE.md`](../outreach/CONTACTS-MONDE.md) §4.
 - **Première décision attendue d'Amadou :** valider l'envoi du
   premier lot (CNIL + EDPB + W3C/IETF).
 
 ## Comment lancer
 
-```sh
-cd ~/workspace/projects/perimeter/crates/perimeter-core
-cargo test
-cargo run -- example
+Depuis la racine du dépôt :
 
-cd ~/workspace/projects/perimeter/apps/demo
+```sh
+cd crates/perimeter-core
+cargo test
+cargo test --features ed25519
+cargo run -- example
+cargo run -- exchange
+
+cd ../../sdk-web
+node honour.test.js
+node --test test/sdk.test.mjs
+
+cd ../apps/demo
 python3 -m http.server 8000
 # http://localhost:8000
 
-cd ~/workspace/projects/perimeter/apps/site
+cd ../site
 python3 -m http.server 8001
 # http://localhost:8001
 ```

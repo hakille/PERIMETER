@@ -1,89 +1,127 @@
-# SDK Web PERIMETER — `honour.js` (v0.5)
+# `@perimeter-protocol/sdk-web` (v0.6.0)
 
-Une minuscule bibliothèque pour une caméra (ou une app de caméra)
-qui veut respecter PERIMETER. **Zéro dépendance, zéro build** :
-un seul fichier, à charger tel quel dans un navigateur ou dans
-Node. Tout est local : rien n'est envoyé, aucun visage n'est
-uploadé, aucune reconnaissance faciale — la détection des
-visages reste le travail de la caméra, le SDK ne fait que
-décider *quoi* flouter à partir des rectangles que la caméra
-lui donne.
+Zero-dependency **Browser + Edge + Node** SDK for the PERIMETER protocol, with **100% byte-for-byte parity** with Rust [`crates/perimeter-core`](../crates/perimeter-core/).
 
-Les règles sont les mêmes que dans `perimeter-core` (Rust) :
-même chaîne canonique (SPEC.md §3.2), même SHA-256 du signal
-(SPEC-V2.md §5), mêmes 5 contrôles de reçu (VERIFY.md). La
-chaîne canonique et le hash sont testés contre la crate Rust
-(`honour.test.js` vérifie le hash du signal d'exemple contre
-`signal_hash()` — valeur calculée indépendamment en Python).
+- **Zero runtime dependencies** — pure JS + standard WebCrypto (`crypto.subtle`) and optional Web Bluetooth (`navigator.bluetooth`).
+- **Dual module support** — native ESM (`src/index.js` + subpath exports `./ble`, `./gatt`, `./crypto`, `./receipt`, `./redaction`, `./bluetooth`), CommonJS (`honour.cjs`), and single-file browser UMD (`honour.js` working on `file://`, HTTP, and HTTPS via `globalThis.Perimeter`).
+- **Strict TypeScript definitions** — complete `index.d.ts` covering every function, option, error code, and return type.
+- **Privacy by architecture** — zero face detection, zero biometric identification, zero network calls, zero persistent tracking of `ephemeral_id` or MAC addresses.
 
-## Intégration en 10 lignes (exemple complet)
+Specification references:
+- [`docs/specs/SPEC.md`](../docs/specs/SPEC.md) — PERIMETER-1 signal, canonical string, Golden Rule, `allow` scopes, conflict resolution (§7.5)
+- [`docs/specs/SPEC-V2.md`](../docs/specs/SPEC-V2.md) — BLE 10-byte format (§2.2), Ed25519 v2 canonical string (§4.2), key rotation (§4.3), ReceiptV2 & place signatures (§5)
+- [`docs/specs/SPEC-GATT.md`](../docs/specs/SPEC-GATT.md) — GATT u16 LE payload framing (§2.2), 7-step ephemeral read & 5s timeout (§3), ATT MTU chunking (§6)
+- [`docs/guides/VERIFY.md`](../docs/guides/VERIFY.md) — 5+1 local receipt verification checks (and what a receipt does / does not prove)
+- [`docs/guides/PLACE.md`](../docs/guides/PLACE.md) — `.well-known/perimeter` place manifest & `place_public_key`
+
+---
+
+## Quick Start
+
+### Browser (`<script>` UMD — works on `file://`, HTTP, HTTPS)
 
 ```html
 <script src="honour.js"></script>
 <script>
-  // 1. La caméra reçoit un signal PERIMETER (BLE, GATT, .well-known, QR).
-  const signal = Perimeter.parseSignal(signalJson); // lance une Error si invalide
-
-  // 2. La caméra détecte des visages, localement, comme d'habitude.
-  const faceRects = detectFacesLocally(frame); // [{x, y, w, h}, …] — jamais envoyés
-
-  // 3. Le SDK décide quoi flouter.
+  const signal = Perimeter.parseSignal(signalJson);
+  const faceRects = detectFacesLocally(frame); // [{ x, y, w, h }, ...] — never uploaded
   const decision = Perimeter.decide(signal, Date.now() / 1000, faceRects);
-  if (decision.blur) blurRegions(frame, decision.regions); // flouter AVANT tout stockage
 
-  // 4. La caméra émet un reçu (local, montré à la personne).
+  const redactor = Perimeter.createRedactionPipeline({ mode: 'blur', radius: 14, shape: 'ellipse' });
+  redactor.redactCanvas(canvas, decision); // redact BEFORE any storage or transmission
+
   const receipt = Perimeter.buildReceipt(signal, {
-    camerasSeen: 1, honoured: 1, stored: 0, placeId: 'cafe-lexemple'
+    camerasSeen: 1,
+    honoured: 1,
+    stored: 0,
+    placeId: 'cafe-lexemple',
   });
-
-  // 5. La personne (ou le lieu) vérifie le reçu, en local.
   const check = Perimeter.verifyReceipt(receipt, signal);
-  console.log(check.ok ? 'REÇU VÉRIFIÉ ✓' : 'REÇU NON VÉRIFIÉ');
+  console.log(check.ok ? 'RECEIPT VERIFIED' : 'RECEIPT FAILED');
 </script>
 ```
 
-En Node : `const Perimeter = require('./honour.js');` — même API.
+### Node / Edge (ESM)
 
-## API
-
-| Fonction | Rôle |
-|---|---|
-| `parseSignal(json \| objet)` | Parse et valide un signal PERIMETER-1 (mêmes règles que `Signal::from_json` en Rust). Lance une `Error` si invalide. |
-| `isExpired(signal, now?)` | `true` si le signal est expiré (`now` = secondes Unix, défaut = maintenant). |
-| `canonicalString(signal)` | Chaîne canonique signée (SPEC.md §3.2) — identique à `Signal::canonical_string()` en Rust. |
-| `signalHash(signal)` | SHA-256 hex de la chaîne canonique — le `signal_hash` du reçu v2. |
-| `sha256Hex(text)` | SHA-256 hex (pur JS, synchrone — fonctionne même sans contexte sécurisé, donc sans `crypto.subtle`). |
-| `decide(signal, now?, faceRects)` | Décision de floutage : `{ blur, regions, reason }`. `regions` = les rectangles à flouter (copie), ou `[]` si le signal est expiré ou sans `no-face`. |
-| `buildReceipt(signal, opts)` | Construit un reçu v2 : `{ camerasSeen, honoured, stored, timestamp, placeId, signalHash }`. Le hash est calculé si absent. |
-| `verifyReceipt(receipt, signal, now?)` | Les 5 contrôles de VERIFY.md : `{ checks, ok }`. Voir VERIFY.md pour ce que ça prouve — et ne prouve pas (un reçu vérifié n'est pas une preuve qu'une caméra n'a pas menti). |
-
-## Tests
-
-```sh
-node sdk-web/honour.test.js        # 19 tests, Node, aucun framework
-# ou ouvrir sdk-web/honour.test.html dans un navigateur (mêmes contrôles, version courte)
-node --check sdk-web/honour.js    # syntaxe
+```js
+import {
+  parseSignal,
+  signSignalEd25519,
+  verifySignalEd25519,
+  encodeBleAdvertisement,
+  encodeGattSignal,
+  decodeGattSignal,
+  decide,
+  mergeSignals,
+  buildReceipt,
+  signReceiptEd25519,
+  verifyReceiptSigned,
+  verifyReceiptChain,
+} from '@perimeter-protocol/sdk-web';
 ```
 
-## Ce que le SDK ne fait pas
+### Subpath Imports (Tree-Shakeable ESM)
 
-- **Pas de détection de visage.** `decide()` reçoit des rectangles
-  déjà détectés par la caméra (Vision, ML Kit, FaceDetector…).
-  Le SDK ne voit jamais une image.
-- **Pas de signature Ed25519.** La vérification d'une signature
-  de signal ou de reçu signé par le lieu reste dans
-  `perimeter-core` (Rust, feature `ed25519`) — voir VERIFY.md §6.
-  Le SDK vérifie le hash, pas la signature.
-- **Pas de BLE / GATT.** La réception radio reste du code natif
-  (CoreBluetooth, `BluetoothLeAdvertiser`) — voir `apps-native/`
-  et SPEC-GATT.md. Le SDK ne fait que la logique métier.
-- **Pas de réseau.** Aucun appel, aucun envoi, aucun journal.
+- `@perimeter-protocol/sdk-web/ble` — `encodeBleAdvertisement`, `decodeBleAdvertisement`, `bleFromSignal`, `isBleExpired`, `randomEphemeralId`
+- `@perimeter-protocol/sdk-web/gatt` — `encodeGattPayload`, `decodeGattPayload`, `encodeGattSignal`, `decodeGattSignal`, `encodeGattReceipt`, `decodeGattReceipt`, `chunkAttPayload`, `reassembleAttChunks`
+- `@perimeter-protocol/sdk-web/crypto` — `sha256Bytes`, `sha256Hex`, `hmacSha256Bytes`, `hmacSha256Hex`, `utf8Bytes`, `utf8DecodeStrict`, `bytesToHex`, `hexToBytes`, `constantTimeEqual`, `isEd25519Supported`, `deriveEd25519PublicKey`, `signEd25519`, `verifyEd25519`
+- `@perimeter-protocol/sdk-web/receipt` — `parseReceipt`, `serializeReceipt`, `buildReceipt`, `receiptCanonicalString`, `verifyReceipt`, `signReceiptEd25519`, `verifyReceiptSignature`, `verifyReceiptSigned`, `computeReceiptMerkleRoot`, `verifyReceiptChain`
+- `@perimeter-protocol/sdk-web/redaction` — `createRedactionPipeline` (Canvas2D + pure `ImageData` blur, pixelate, silhouette, `failClosedOnNoRegions`)
+- `@perimeter-protocol/sdk-web/bluetooth` — `getWebBluetoothCapabilities`, `createBleScanner` (SPEC-GATT §3 7-step ephemeral reader)
 
-## Fichiers
+### CommonJS
 
-| Fichier | Quoi |
+```js
+const Perimeter = require('@perimeter-protocol/sdk-web'); // or require('./honour.cjs')
+```
+
+---
+
+## Architecture & Module Map
+
+| File | Role |
 |---|---|
-| `honour.js` | Le SDK (UMD : navigateur + Node) |
-| `honour.test.js` | 19 tests Node (`node:assert`, aucun framework) |
-| `honour.test.html` | Les mêmes contrôles, dans le navigateur |
-| `README.md` | Ce fichier |
+| `src/constants.js` | Protocol versions, provisional BLE/GATT UUIDs, lifetimes, timeouts, known flags |
+| `src/errors.js` | `PerimeterError` & `ERROR_CODES` matching `perimeter-core` |
+| `src/crypto.js` | Pure-JS SHA-256 (64-bit length), HMAC-SHA-256, UTF-8 codecs, constant-time compare, WebCrypto Ed25519 (RFC 8410 PKCS#8 + custom provider + honest `ED25519_NOT_AVAILABLE` refusal) |
+| `src/signal.js` | Strict `parseSignal` (UTF-8 byte length, delimiter/control-char hardening, Golden Rule on unknown truthy flags, UTF-8 canonical sort), `serializeSignal`, HMAC/Ed25519 sign/verify, key rotation, `parseWellKnown` |
+| `src/ble.js` | Strict 10-byte PERIMETER-2 BLE advertisement binary codec + CSPRNG `randomEphemeralId` |
+| `src/gatt.js` | 2-byte u16 LE GATT payload framing (<= 512 bytes, fatal UTF-8), signal/receipt codecs, ATT MTU chunking/reassembly |
+| `src/policy.js` | `decide(signal, now, faceRects, opts)` (with `allow` scope support & integer-second flooring) and `mergeSignals(signals, now)` (SPEC §7.5 most-protective-wins) |
+| `src/receipt.js` | Strict `ReceiptV2` parser/serializer, `verifyReceipt`, async `verifyReceiptSigned`, `computeReceiptMerkleRoot` (domain-separated SHA-256), `verifyReceiptChain` (key rotation window + replay detection) |
+| `src/redaction.js` | Local `Canvas2D` & pure `ImageData` redaction (`blur`, `pixelate`, `silhouette`, `rect`/`ellipse`, `failClosedOnNoRegions`) |
+| `src/bluetooth.js` | Web Bluetooth capability check & `createBleScanner` (5s `AbortController` timeout, guaranteed `disconnect()` in `finally`, 15-min ephemeral deduplication wiped on `stop()`, injectable mock transport) |
+| `src/index.js` | ESM barrel re-exporting all modules |
+| `honour.js` / `honour.cjs` | Generated single-file zero-dep UMD & CJS bundles (kept in sync via `scripts/build-umd.mjs`) |
+| `index.d.ts` | Strict TypeScript definitions |
+| `test/golden-vectors.json` | Deterministic golden vectors matching Rust `crates/perimeter-core` |
+| `honour.test.js` | Standalone Node runner testing Browser UMD (`vm`), CJS, and ESM parity |
+| `test/sdk.test.mjs` | Comprehensive `node --test` suite across all modules |
+| `honour.test.html` | Obsidian-styled browser test suite |
+
+---
+
+## Development & Verification
+
+```sh
+# Rebuild honour.js and honour.cjs from src/
+node sdk-web/scripts/build-umd.mjs
+
+# Syntax check
+node --check sdk-web/honour.js
+node --check sdk-web/honour.cjs
+
+# Run both test suites (zero dependencies, zero python3)
+node sdk-web/honour.test.js
+node --test sdk-web/test/sdk.test.mjs
+```
+
+Open `sdk-web/honour.test.html` directly in any browser to execute the browser suite locally.
+
+---
+
+## Explicit Non-Goals (Privacy & Honesty)
+
+- **No face detection or recognition.** The camera runs its own local detector and passes bounding boxes `[{ x, y, w, h }]` to `decide()` / `redactCanvas()`.
+- **No fake Ed25519 signatures.** When WebCrypto Ed25519 is unavailable (and no custom `provider` is injected), `signEd25519` / `verifyEd25519` refuse explicitly with `PerimeterError('ED25519_NOT_AVAILABLE')` (see [`docs/specs/SPEC-V2.md`](../docs/specs/SPEC-V2.md) §4.5).
+- **No network or telemetry.** Everything executes 100% locally.

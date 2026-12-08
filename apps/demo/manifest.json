@@ -1,1 +1,31 @@
-{"background_color":"#0b1220","description":"Démo simulée : un téléphone émet « ne me capte pas », l'autre floute en direct.","display":"standalone","icons":[{"sizes":"192x192","src":"icon-192.png","type":"image/png"},{"sizes":"512x512","src":"icon-512.png","type":"image/png"},{"sizes":"512x512","src":"icon.svg","type":"image/svg+xml"}],"lang":"fr","name":"PERIMETER — Démo deux téléphones","short_name":"PERIMETER Démo","start_url":"index.html","theme_color":"#0b1220"}
+{
+  "name": "PERIMETER — Privacy Signal & Sensor Demo",
+  "short_name": "PERIMETER",
+  "description": "Offline two-device & spatial camera privacy demo for the PERIMETER-1/2 open protocol. Zero cloud, local SHA-256 verification.",
+  "lang": "fr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#070a10",
+  "theme_color": "#070a10",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

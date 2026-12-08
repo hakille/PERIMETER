@@ -1,93 +1,149 @@
-# PERIMETER — Design System (partagé, toutes plateformes)
+# PERIMETER — Design System v0.6 « Obsidian Optical Precision »
 
-**Standard visé : Apple Human Interface Guidelines.** Calme, protecteur,
-lisible en 10 secondes. Une seule idée par écran. Aucune fioriture :
-PERIMETER doit disparaître après adoption, comme `robots.txt`.
+**Standard visé : Apple Human Interface Guidelines + précision optique sombre.**
+Calme, protecteur, lisible en 10 secondes. Une seule idée par écran.
+Aucune fioriture : PERIMETER doit disparaître après adoption, comme `robots.txt`.
 
 > Règle d'or : si une personne extérieure ne comprend pas l'écran
-> en 10 secondes sans explication, on simplifie l'écran — jamais la spec.
+> en 10 secondes sans explication, on simplifie l'écran — jamais la spec
+> ([`SPEC.md`](../docs/specs/SPEC.md)).
 
 ---
 
-## 1. Couleurs
+## 1. Couleurs — Dark-First Obsidian & parité claire WCAG AA
 
-| Rôle | Clair | Sombre |
+L'esthétique **Obsidian Optical Precision** privilégie un fond sombre en couches
+fines (`#070a10` → `#0d121c` → `#131a28`) pour réduire la fatigue visuelle en
+condition réelle (café, transports, soirée) tout en garantissant une parité
+complète en mode clair (`@media (prefers-color-scheme: light)`, contraste
+texte ≥ 4,5:1 — WCAG AA).
+
+| Rôle | Sombre (Obsidian, défaut) | Clair (parité WCAG AA) |
 |---|---|---|
-| Fond | `#F2F2F7` (fond groupé iOS) | `#0B1220` |
-| Surface / carte | `#FFFFFF` | `#111C33` |
-| Texte principal | `#1C1C1E` | `#E8EEF7` |
-| Texte secondaire | `#6B7280` | `#9FB0CC` |
-| Accent (protégé) | `#16A34A` / `#34C759` (vert système iOS) | `#16A34A` / `#7DD3A8` |
-| Alerte (non protégé) | `#DC2626` | `#F87171` |
-| Avertissement (démo) | `#B45309` fond `#FEF3C7` | `#F59E0B` sur `#1A1200` |
-| Bordure | `#E5E7EB` | `#22314F` |
+| Fond principal (`canvas`) | `#070a10` | `#f4f6fa` |
+| Surface / carte (`surface`) | `#0d121c` | `#ffffff` |
+| Surface élevée (`elevated`) | `#131a28` | `#edf1f7` |
+| Surface code / hex (`code`) | `#05080d` | `#0b1120` |
+| Bordure 1 px (`hairline`) | `rgba(148, 163, 184, 0.16)` | `rgba(15, 23, 42, 0.11)` |
+| Texte principal (`ink`) | `#f1f5f9` | `#0f172a` |
+| Texte secondaire | `#94a3b8` | `#475569` |
+| Accent émeraude (protégé) | `#10b981` / `#34d399` | `#059669` / `#047857` |
+| Alerte cramoisi (non protégé / échec) | `#ef4444` / `#f87171` | `#dc2626` / `#b91c1c` |
+| Information bleu ciel (vérifié non signé) | `#38bdf8` | `#0284c7` |
+| Avertissement ambre (démo / sig. invalide) | `#f59e0b` (texte `#fde68a`) | `#b45309` (fond `#fef3c7`) |
 
-**Pourquoi ce vert :** il dit « protégé » sans dire « sécurité militaire ».
-Le rouge n'apparaît que quand PERIMETER est désactivé — l'état dangereux
-doit être visible, pas l'état normal. **Contraste :** texte ≥ 4,5:1 (WCAG AA)
-sur fond et sur surface, dans les deux thèmes. Pas de texte gris clair
-sur fond clair, jamais.
+**Pourquoi cet émeraude :** il indique « protégé » sans tonalité militaire.
+Le rouge n'apparaît que lorsque PERIMETER est désactivé ou qu'un contrôle de
+reçu échoue — l'état exposé doit être immédiatement lisible.
 
-## 2. Typographie
+## 2. Typographie & iconographie
 
-- **iOS / macOS :** SF Pro (police système, `system-ui`). **Android :**
-  Roboto / police système. **Windows :** Segoe UI. **Web :** `system-ui`.
-  Aucune police téléchargée : zéro dépendance, zéro suivi, lancement rapide.
-- Échelle (pt) : titre 28 gras · titre de section 20 gras · corps 17 ·
-  corps secondaire 15 · légende 13 · note 12. Interligne 1,3–1,5.
-- **Dynamic Type partout :** les textes grandissent avec le réglage
-  d'accessibilité de l'utilisateur, sans casser la mise en page
-  (les cartes s'allongent, rien ne se coupe).
+- **Polices système natives uniquement :**
+  - iOS / macOS : SF Pro (`system-ui`) · SF Mono
+  - Android : Roboto (`system-ui`) · `FontFamily.Monospace`
+  - Windows : Segoe UI · Cascadia Code / Consolas
+  - Web : `system-ui` · `ui-monospace`
+  - Zéro police téléchargée : aucun appel réseau, zéro suivi, démarrage instantané.
+- **Échelle (pt / px) :** titre 24–28 gras · titre de section 15–20 semi-gras ·
+  corps 15–17 · légende 12–13 · lecture hexadécimale / JSON 12 monospace.
+- **Dynamic Type / polices système partout :** les cartes s'adaptent sans
+  tronquer les libellés.
+- **Iconographie vectorielle nette :** icônes SF Symbols (Apple), vecteurs
+  Compose/Android, SVG inline (Windows/Web). **Aucun emoji brut** dans les
+  contrôles, badges ou boutons d'action.
 
-## 3. Espacement, rayons, cibles
+## 3. Espacement, rayons, cibles & interrupteurs
 
-- Grille 4 pt : marges 16/20, écarts 8/12, padding carte 16.
-- Rayons : cartes 12, feuilles 16, boutons et interrupteurs 999 (pilule).
-- **Cibles tactiles ≥ 44 pt** (Apple HIG) : boutons min. 44 de haut,
-  interrupteurs 56 × 34 (même taille que dans la démo PWA), rangées
-  de drapeaux pleine largeur. Aucun élément cliquable plus petit.
-- Un seul appel à l'action par écran : le grand bouton
-  « Activer PERIMETER » / « Désactiver PERIMETER ».
+- Grille 4 pt : marges 16–20, écarts 8–16, padding carte 14–16.
+- Rayons : cartes `14 px` (ou `12 pt` natif iOS), blocs internes `10 px`,
+  boutons et interrupteurs `999 px` (pilule).
+- **Cibles tactiles ≥ 44 pt / 48 dp** (Apple HIG & Material 3) :
+  - Bouton principal : hauteur min. `52–56 pt/dp`.
+  - **Interrupteurs pilules `56 × 34`** (Web / Windows) et `Toggle`/`Switch`
+    natifs pleine largeur sur iOS, macOS et Android.
+  - Contour `:focus-visible` `2.5 px` émeraude sur tous les contrôles clavier.
 
-## 4. Mouvement
+## 4. Mouvement & `prefers-reduced-motion`
 
-- Interrupteur : 150 ms, ease-out. Feuille / panneau : 200 ms.
-- Aucun rebond, aucune animation décorative, aucun parallaxe.
-- `prefers-reduced-motion` / « Réduire les animations » respecté :
-  les transitions deviennent instantanées.
-- Le floutage apparaît/disparaît en fondu court (150 ms) — jamais
-  en clignotant, pour ne pas attirer l'œil sur la personne floutée.
+- Interrupteurs et changements d'état : `150 ms ease-out`.
+- Panneaux repliables : `150–200 ms`.
+- Aucun rebond, aucun parallaxe, aucune animation décorative en boucle.
+- **`@media (prefers-reduced-motion: reduce)` obligatoire** (et respect du
+  réglage système « Réduire les animations » sur iOS/macOS/Android) : toutes
+  les durées d'animation et de transition deviennent quasi instantanées (`0.01 ms`).
+- Le floutage apparaît/disparaît en fondu court (`150 ms`) — jamais en
+  clignotant. Sur Android API 26–30 (où `Modifier.blur` est sans effet),
+  un masque pixélisé opaque + bordure émeraude garantit la lisibilité visuelle.
 
-## 5. Accessibilité
+## 5. Composants protocole v0.6
 
-- Chaque interrupteur est un vrai contrôle accessible
-  (`role="switch"` / `Toggle` natif) avec libellé vocal complet
-  en français, ex. : « Ne pas enregistrer mon visage, activé ».
-- Le reçu est annoncé par VoiceOver/TalkBack quand il change.
-- La vue caméra simulée porte toujours le libellé
-  « Démo simulée — aucun visage réel reconnu ».
-- Mode sombre natif sur chaque OS, suivi du réglage système
-  (pas de bascule forcée dans l'app).
+### 5.1 Pilule de télémétrie BLE & budget GATT
 
-## 6. Structure d'écran (identique sur tous les OS)
+Affichée sur la console bureau (Windows Tauri) et prévue sur mobile une fois
+la radio testée sur matériel réel ([`SPEC-V2.md`](../docs/specs/SPEC-V2.md),
+[`SPEC-GATT.md`](../docs/specs/SPEC-GATT.md)) :
 
-1. **En-tête :** PERIMETER + état (« Protégé » vert / « Non protégé » rouge).
-2. **Grand interrupteur** activer / désactiver.
-3. **Les 4 drapeaux** : `no-face`, `no-voice`, `no-identify`, `no-retain`
-   — chacun : titre français, sous-titre avec le nom du drapeau en code,
-   interrupteur à droite.
-4. **Exception médecin (1 h)** : bouton secondaire, jamais activée par défaut.
-5. **Vue caméra (simulée)** : trois personnes, Léa floutée quand
-   PERIMETER est actif, avec l'étiquette « Démo simulée ».
-6. **Reçu** : « 2 caméras vues, 2 ont respecté, 0 stockée »,
-   avec l'heure. Le reçu ne quitte jamais l'appareil.
-7. **Signal JSON** (repliable) : le JSON PERIMETER-1 exact émis.
+- **Annonce BLE (10 octets)** : lecture hexadécimale espacée (`02 0F ...`),
+  affichage du suffixe d'UUID (`…0001`), de l'`ephemeral_id` courant et du
+  compte à rebours de rotation (15 min = `900 s`).
+- **Jauge de budget GATT (`…0002`)** : barre de progression `N / 512 octets`
+  (vert < 80 %, ambre ≥ 80 %, rouge si rejet > 512 o).
+- **Statut radio honnête** : indique toujours si la radio est active, simulée
+  ou non branchée sur la plateforme courante.
 
-Même ordre, mêmes mots, mêmes couleurs sur iOS, Android, macOS,
-Windows et Web. Seule la coquille change (barre de navigation
-iOS, barre d'outils Android, barre de menus macOS/Windows).
+### 5.2 Badges 4 états du Reçu v2
 
-## 7. Copie française partagée (ne pas retraduire par plateforme)
+Alignés sur `ReceiptCheck` dans `perimeter-core` et [`VERIFY.md`](../docs/guides/VERIFY.md) :
+
+| État (`state`) | Badge FR | Couleur | Signification |
+|---|---|---|---|
+| `verified_signed` | **Vérifié & signé** | Émeraude (`badge-ok`) | 5/5 contrôles locaux OK **et** signature Ed25519 du lieu valide |
+| `verified_unsigned` | **Vérifié (non signé)** | Bleu ciel (`badge-info`) | 5/5 contrôles locaux OK ; reçu non signé ou clé du lieu non fournie |
+| `invalid_signature` | **Signature invalide** | Ambre (`badge-warn`) | Signature présente mais invalide (reçu altéré ou mauvaise clé) |
+| `failed` | **Échec** | Cramoisi (`badge-danger`) | Au moins un des 5 contrôles échoue (`stored > 0`, hash différent, expiré, futur) |
+
+Sous le badge, 5 pastilles de contrôle indiquent individuellement : `hash`,
+`signal valide`, `0 stocké`, `toutes respectées`, `horodatage`.
+
+### 5.3 Exception explicite (ex. médecin 1 h)
+
+- Jamais activée par défaut (`aria-pressed="false"`).
+- État actif nettement distinct : fond teinté émeraude, bordure émeraude,
+  pastille « Autorisé (1 h) » et annonce d'état vocalisée.
+
+## 6. Accessibilité
+
+- Chaque drapeau est un seul contrôle `switch` accessible (`role="switch"` /
+  `Toggle` iOS / `Modifier.toggleable(role = Role.Switch)` Android avec
+  `Switch(onCheckedChange = null)` pour éviter toute double annonce TalkBack).
+- Le reçu et les résultats de vérification utilisent une région `aria-live="polite"`
+  ou les annonces d'accessibilité natives.
+- La vue caméra simulée porte toujours un libellé explicite précisant qu'aucun
+  visage réel n'est reconnu.
+- Thème clair/sombre suivi automatiquement du système.
+
+## 7. Structure d'écran (identique sur tous les OS)
+
+1. **En-tête :** PERIMETER + version + bandeau « Démo simulée » honnête.
+2. **Carte d'état + grand interrupteur** activer / désactiver (sous-titre dynamique).
+3. **Les 4 drapeaux** : `no-face`, `no-voice`, `no-identify`, `no-retain`.
+4. **Exception médecin (1 h)** : bouton secondaire avec état actif explicite.
+5. **Télémétrie BLE (10 o) & budget GATT (512 o)** (bureau / mode avancé).
+6. **Vue caméra (simulée)** : trois personnes, Léa floutée quand actif.
+7. **Reçu local & vérificateur v2** : compteurs + badge 4 états + 5 pastilles.
+8. **Signal JSON** (repliable `<details>` / `DisclosureGroup`, monospace).
+
+## 8. Spécifications WebView bureau (Windows Tauri 2)
+
+- Fenêtre par défaut : `1060 × 740` (min. `760 × 540`), fond initial `#070a10`
+  pour éviter tout flash blanc au démarrage.
+- `withGlobalTauri: true` avec `capabilities/default.json` (`core:default` uniquement).
+- CSP stricte : `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'`
+  — aucune requête réseau externe autorisée.
+- Grille 2 colonnes au-dessus de `780 px`, pile 1 colonne en dessous.
+- Persistance locale via `localStorage` (aucun serveur, aucun compte).
+
+## 9. Copie française partagée (ne pas retraduire par plateforme)
 
 | Clé | Texte |
 |---|---|
@@ -101,40 +157,12 @@ iOS, barre d'outils Android, barre de menus macOS/Windows).
 | Reçu | « 2 caméras vues, 2 ont respecté, 0 stockée » |
 | Démo | « Démo simulée — aucun visage réel n'est reconnu, aucune photo n'est envoyée. » |
 
-## 8. Performance (budgets, v0.1)
+## 10. Budgets de performance
 
 | Budget | Cible |
 |---|---|
 | Lancement à froid | < 1 s (écran d'accueil affiché) |
 | Fréquence d'animation | 60 images/s, aucun blocage du thread principal |
-| Parse / validation d'un signal | < 1 ms (code Rust partagé, zéro dépendance) |
+| Parse / validation / encodage BLE & GATT | < 1 ms (`perimeter-core` Rust) |
 | Floutage | GPU / vue native, jamais sur le thread UI |
 | Réseau au lancement | zéro — tout est local ; aucun suivi, aucune télémétrie |
-| Taille | app native légère : pas de SDK d'IA embarqué en v0.1 |
-
-**Choix justifié :** PERIMETER est un signal, pas un modèle.
-La détection de visages appartient à la caméra, pas à l'app :
-l'app ne fait que décider *quoi* flouter, avec `perimeter-core`.
-C'est ce qui rend l'app rapide, petite, et vérifiable.
-
-## 9. Ce qu'on ne fait pas (design)
-
-- Pas de flux d'inscription, pas de compte, pas d'onboarding
-  en 5 écrans : l'app s'ouvre sur l'interrupteur.
-- Pas de badge, pas de gamification, pas de notification
-  pour ramener l'utilisateur : PERIMETER est silencieux par défaut.
-- Pas de pop-up de consentement à chaque coin de rue :
-  réglé une fois, vérifiable par le reçu.
-- Pas de photo réelle dans la démo : personnages dessinés,
-  visages simulés — pour ne jamais montrer un vrai visage
-  sans consentement, même en démo.
-
-## 10. Nettoyage de la démo Web existante (`apps/demo/`)
-
-La démo PWA suivait déjà ce système (fond sombre `#0B1220`,
-vert `#16A34A`, interrupteurs 56 × 34, cibles 44 px).
-Nettoyages appliqués en v0.1 native : `color-scheme: dark`,
-lissage de police, contour de focus visible au clavier
-(`:focus-visible`), mêmes libellés français que les apps
-natives. Aucun changement de comportement : la démo reste
-une simulation, étiquetée comme telle.

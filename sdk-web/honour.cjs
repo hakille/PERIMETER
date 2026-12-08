@@ -1,0 +1,3400 @@
+// honour.js — PERIMETER Web SDK (v0.6.0)
+//
+// GENERATED FROM sdk-web/src/*.js via `node sdk-web/scripts/build-umd.mjs`.
+// Do NOT hand-edit — edit files in sdk-web/src/ and re-run build-umd.mjs.
+//
+// Zero-dependency UMD bundle:
+//   - Browser (<script src="honour.js"> on file://, HTTP, HTTPS): exposes `globalThis.Perimeter`
+//   - CommonJS (require('./honour.cjs') or require('@perimeter-protocol/sdk-web')): exports full API
+//   - ESM: import from '@perimeter-protocol/sdk-web' (sdk-web/src/index.js)
+//
+// 100% parity with Rust `crates/perimeter-core`, `docs/specs/SPEC.md`,
+// `docs/specs/SPEC-V2.md`, `docs/specs/SPEC-GATT.md`, and `docs/guides/VERIFY.md`.
+// Zero face detection, zero biometrics, zero network calls.
+// License: Apache-2.0.
+
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  if (root) {
+    root.Perimeter = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function () {
+  'use strict';
+
+  // ==========================================================================
+  // src/constants.js
+  // ==========================================================================
+  /**
+   * PERIMETER Protocol constants (v0.6.0).
+   * Parity with `crates/perimeter-core/src/lib.rs`, `docs/specs/SPEC.md`,
+   * `docs/specs/SPEC-V2.md`, and `docs/specs/SPEC-GATT.md`.
+   */
+
+  const SDK_VERSION = '0.6.0';
+
+  /** PERIMETER-1 signal version string (docs/specs/SPEC.md §3.1). */
+  const VERSION = 'PERIMETER-1';
+
+  /** PERIMETER-2 receipt & Ed25519 canonical version string (docs/specs/SPEC-V2.md §4.2, §5). */
+  const VERSION_V2 = 'PERIMETER-2';
+
+  /** Provisional BLE service UUID (ASCII "PERIMETER" + 0x00 + ...0001; docs/specs/SPEC-V2.md §2.1). */
+  const PERIMETER_BLE_SERVICE_UUID = '50455249-4D45-5445-5200-000000000001';
+
+  /** Provisional GATT signal characteristic UUID (docs/specs/SPEC-GATT.md §2.1). */
+  const PERIMETER_GATT_SIGNAL_CHAR_UUID = '50455249-4D45-5445-5200-000000000002';
+
+  /** Provisional GATT receipt characteristic UUID (docs/specs/SPEC-GATT.md §2.1). */
+  const PERIMETER_GATT_RECEIPT_CHAR_UUID = '50455249-4D45-5445-5200-000000000003';
+
+  /** BLE advertisement format version byte (docs/specs/SPEC-V2.md §2.2). */
+  const BLE_ADVERTISEMENT_VERSION = 0x02;
+
+  /** Exact BLE advertisement payload length in bytes (docs/specs/SPEC-V2.md §2.2). */
+  const BLE_ADVERTISEMENT_LEN = 10;
+
+  /** Ephemeral ID rotation period: 15 minutes in seconds (docs/specs/SPEC-V2.md §2.4). */
+  const EPHEMERAL_ID_ROTATION_SECS = 900;
+
+  /** Maximum Ed25519 key lifetime: 30 days in seconds (docs/specs/SPEC-V2.md §4.3). */
+  const ED25519_KEY_LIFETIME_SECS = 2592000;
+
+  /** Old Ed25519 key verification grace window: 7 days in seconds (docs/specs/SPEC-V2.md §4.3). */
+  const ED25519_GRACE_SECS = 604800;
+
+  /** Maximum GATT payload size in bytes including 2-byte u16 LE length header (docs/specs/SPEC-GATT.md §2.2). */
+  const GATT_MAX_PAYLOAD_BYTES = 512;
+
+  /** Maximum total duration of a single ephemeral GATT session in seconds (docs/specs/SPEC-GATT.md §3). */
+  const GATT_SESSION_TIMEOUT_SECS = 5;
+
+  /** Canonical list of PERIMETER-1 protection flags (docs/specs/SPEC.md §4). */
+  const KNOWN_FLAGS = Object.freeze([
+    'no-face',
+    'no-voice',
+    'no-identify',
+    'no-retain',
+  ]);
+
+  // ==========================================================================
+  // src/errors.js
+  // ==========================================================================
+  /**
+   * Structured error class & error codes matching `perimeter-core`.
+   */
+
+  const ERROR_CODES = Object.freeze({
+    INVALID_JSON: 'INVALID_JSON',
+    MISSING_FIELD: 'MISSING_FIELD',
+    UNSUPPORTED_VERSION: 'UNSUPPORTED_VERSION',
+    EXPIRED: 'EXPIRED',
+    BAD_SIGNATURE: 'BAD_SIGNATURE',
+    INVALID_SUBJECT: 'INVALID_SUBJECT',
+    INVALID_FLAG: 'INVALID_FLAG',
+    INVALID_CANONICAL_FIELD: 'INVALID_CANONICAL_FIELD',
+    INVALID_BLE_FRAME: 'INVALID_BLE_FRAME',
+    INVALID_GATT_PAYLOAD: 'INVALID_GATT_PAYLOAD',
+    PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+    ED25519_NOT_AVAILABLE: 'ED25519_NOT_AVAILABLE',
+    INVALID_KEY: 'INVALID_KEY',
+  });
+
+  class PerimeterError extends Error {
+    /**
+     * @param {string} code
+     * @param {string} message
+     * @param {Record<string, unknown>} [details]
+     */
+    constructor(code, message, details) {
+      super(message);
+      this.name = 'PerimeterError';
+      this.code = code;
+      if (details !== undefined) {
+        this.details = details;
+      }
+      if (Object.setPrototypeOf) {
+        Object.setPrototypeOf(this, new.target.prototype);
+      }
+    }
+  }
+
+  // ==========================================================================
+  // src/crypto.js
+  // ==========================================================================
+  /**
+   * Zero-dependency cryptography primitives for PERIMETER:
+   * - Synchronous pure-JS SHA-256 (FIPS 180-4) with proper 64-bit bit-length encoding
+   * - Synchronous HMAC-SHA-256 (RFC 2104 / RFC 4231)
+   * - Spec-compliant UTF-8 encode/decode (unpaired surrogate -> U+FFFD, fatal decode)
+   * - Constant-time comparison
+   * - Async WebCrypto Ed25519 (RFC 8410 PKCS#8) with injectable custom provider and
+   *   honest ED25519_NOT_AVAILABLE refusal when unavailable (docs/specs/SPEC-V2.md §4.5).
+   */
+
+
+  const SHA256_K = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ]);
+
+  /** RFC 8410 PKCS#8 v1 prefix for a 32-byte raw Ed25519 seed (16 bytes). */
+  const ED25519_PKCS8_PREFIX = new Uint8Array([
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
+    0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
+  ]);
+
+  const HEX_CHARS = '0123456789abcdef';
+
+  /**
+   * Pure-JS fallback UTF-8 encoder. Replaces unpaired UTF-16 surrogates with
+   * U+FFFD (0xEF 0xBF 0xBD) to match WHATWG TextEncoder & Rust UTF-8 semantics.
+   * @param {string} text
+   * @returns {Uint8Array}
+   */
+  function utf8BytesFallback(text) {
+    if (typeof text !== 'string') {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'utf8Bytes expects a string');
+    }
+    const out = [];
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (code < 0x80) {
+        out.push(code);
+      } else if (code < 0x800) {
+        out.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+      } else if (code >= 0xd800 && code <= 0xdbff) {
+        if (i + 1 < text.length) {
+          const next = text.charCodeAt(i + 1);
+          if (next >= 0xdc00 && next <= 0xdfff) {
+            const cp = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+            out.push(
+              0xf0 | (cp >> 18),
+              0x80 | ((cp >> 12) & 0x3f),
+              0x80 | ((cp >> 6) & 0x3f),
+              0x80 | (cp & 0x3f)
+            );
+            i++;
+            continue;
+          }
+        }
+        // Unpaired high surrogate -> U+FFFD
+        out.push(0xef, 0xbf, 0xbd);
+      } else if (code >= 0xdc00 && code <= 0xdfff) {
+        // Unpaired low surrogate -> U+FFFD
+        out.push(0xef, 0xbf, 0xbd);
+      } else {
+        out.push(
+          0xe0 | (code >> 12),
+          0x80 | ((code >> 6) & 0x3f),
+          0x80 | (code & 0x3f)
+        );
+      }
+    }
+    return new Uint8Array(out);
+  }
+
+  /**
+   * Encode a JS string as UTF-8 bytes.
+   * @param {string} text
+   * @returns {Uint8Array}
+   */
+  function utf8Bytes(text) {
+    if (typeof text !== 'string') {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'utf8Bytes expects a string');
+    }
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(text);
+    }
+    return utf8BytesFallback(text);
+  }
+
+  /**
+   * Strict (fatal) UTF-8 byte decoder. Rejects overlong sequences, UTF-16 surrogates,
+   * code points > U+10FFFF, and truncated sequences.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} input
+   * @returns {string}
+   */
+  function utf8DecodeStrict(input) {
+    const bytes = toUint8Array(input, ERROR_CODES.INVALID_GATT_PAYLOAD);
+    if (typeof TextDecoder !== 'undefined') {
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Invalid UTF-8 byte sequence');
+      }
+    }
+    let out = '';
+    let i = 0;
+    while (i < bytes.length) {
+      const b0 = bytes[i++];
+      if (b0 < 0x80) {
+        out += String.fromCharCode(b0);
+      } else if (b0 >= 0xc2 && b0 <= 0xdf) {
+        if (i >= bytes.length) {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Truncated 2-byte UTF-8 sequence');
+        }
+        const b1 = bytes[i++];
+        if ((b1 & 0xc0) !== 0x80) {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Invalid UTF-8 continuation byte');
+        }
+        out += String.fromCharCode(((b0 & 0x1f) << 6) | (b1 & 0x3f));
+      } else if (b0 >= 0xe0 && b0 <= 0xef) {
+        if (i + 1 >= bytes.length) {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Truncated 3-byte UTF-8 sequence');
+        }
+        const b1 = bytes[i++];
+        const b2 = bytes[i++];
+        if ((b1 & 0xc0) !== 0x80 || (b2 & 0xc0) !== 0x80) {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Invalid UTF-8 continuation byte');
+        }
+        if ((b0 === 0xe0 && b1 < 0xa0) || (b0 === 0xed && b1 >= 0xa0)) {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Overlong or surrogate UTF-8 sequence');
+        }
+        out += String.fromCharCode(((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f));
+      } else if (b0 >= 0xf0 && b0 <= 0xf4) {
+        if (i + 2 >= bytes.length) {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Truncated 4-byte UTF-8 sequence');
+        }
+        const b1 = bytes[i++];
+        const b2 = bytes[i++];
+        const b3 = bytes[i++];
+        if ((b1 & 0xc0) !== 0x80 || (b2 & 0xc0) !== 0x80 || (b3 & 0xc0) !== 0x80) {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Invalid UTF-8 continuation byte');
+        }
+        if ((b0 === 0xf0 && b1 < 0x90) || (b0 === 0xf4 && b1 > 0x8f)) {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Out-of-range UTF-8 code point');
+        }
+        const cp = (((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f)) - 0x10000;
+        out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+      } else {
+        throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Invalid UTF-8 leading byte');
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Convert bytes/string/buffer into a Uint8Array.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[] | string} input
+   * @param {string} [errorCode]
+   * @returns {Uint8Array}
+   */
+  function toUint8Array(input, errorCode = ERROR_CODES.INVALID_JSON) {
+    if (typeof input === 'string') {
+      return utf8Bytes(input);
+    }
+    if (input instanceof Uint8Array) {
+      return input;
+    }
+    if (input instanceof ArrayBuffer) {
+      return new Uint8Array(input);
+    }
+    if (ArrayBuffer.isView(input)) {
+      return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    }
+    if (Array.isArray(input)) {
+      const out = new Uint8Array(input.length);
+      for (let i = 0; i < input.length; i++) {
+        const v = input[i];
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 255) {
+          throw new PerimeterError(errorCode, `Invalid byte value at index ${i}`);
+        }
+        out[i] = v;
+      }
+      return out;
+    }
+    throw new PerimeterError(errorCode, 'Expected Uint8Array, ArrayBuffer, byte array, or string');
+  }
+
+  /**
+   * Encode bytes as lowercase hex string.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} bytes
+   * @returns {string}
+   */
+  function bytesToHex(bytes) {
+    const arr = toUint8Array(bytes);
+    let out = '';
+    for (let i = 0; i < arr.length; i++) {
+      const b = arr[i];
+      out += HEX_CHARS[b >>> 4] + HEX_CHARS[b & 0x0f];
+    }
+    return out;
+  }
+
+  /**
+   * Decode strict hex string to Uint8Array.
+   * @param {string} hex
+   * @param {number} [expectedByteLength]
+   * @param {string} [errorCode]
+   * @returns {Uint8Array}
+   */
+  function hexToBytes(hex, expectedByteLength, errorCode = ERROR_CODES.INVALID_KEY) {
+    if (typeof hex !== 'string' || hex.length % 2 !== 0 || (hex.length > 0 && !/^[0-9a-fA-F]+$/.test(hex))) {
+      throw new PerimeterError(errorCode, 'Invalid hex string');
+    }
+    const byteLen = hex.length / 2;
+    if (expectedByteLength !== undefined && byteLen !== expectedByteLength) {
+      throw new PerimeterError(
+        errorCode,
+        `Expected ${expectedByteLength} bytes (${expectedByteLength * 2} hex chars), got ${byteLen} bytes`
+      );
+    }
+    const out = new Uint8Array(byteLen);
+    for (let i = 0; i < byteLen; i++) {
+      out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+  }
+
+  /**
+   * Constant-time equality comparison for strings or byte arrays.
+   * @param {string | Uint8Array | ArrayBufferView | number[]} a
+   * @param {string | Uint8Array | ArrayBufferView | number[]} b
+   * @returns {boolean}
+   */
+  function constantTimeEqual(a, b) {
+    const ba = typeof a === 'string' ? utf8Bytes(a) : toUint8Array(a);
+    const bb = typeof b === 'string' ? utf8Bytes(b) : toUint8Array(b);
+    const maxLen = Math.max(ba.length, bb.length);
+    let diff = ba.length ^ bb.length;
+    for (let i = 0; i < maxLen; i++) {
+      diff |= (ba[i] ?? 0) ^ (bb[i] ?? 0);
+    }
+    return diff === 0;
+  }
+
+  function rotr32(x, n) {
+    return (x >>> n) | (x << (32 - n));
+  }
+
+  /**
+   * Synchronous pure-JS SHA-256 returning a 32-byte Uint8Array.
+   * Properly computes the 64-bit big-endian bit length (high 32 bits + low 32 bits).
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[] | string} input
+   * @returns {Uint8Array}
+   */
+  function sha256Bytes(input) {
+    const msg = toUint8Array(input);
+    const byteLen = msg.length;
+    // Total padded length: multiple of 64 bytes with 1 byte 0x80 + 8 bytes bit-length
+    const totalLen = Math.ceil((byteLen + 9) / 64) * 64;
+    const padded = new Uint8Array(totalLen);
+    padded.set(msg, 0);
+    padded[byteLen] = 0x80;
+
+    // 64-bit big-endian bit length: bitLen = byteLen * 8
+    // high 32 bits = floor(byteLen / 2^29) = floor(byteLen / 0x20000000)
+    // low 32 bits  = (byteLen << 3) >>> 0
+    const bitLenHi = Math.floor(byteLen / 0x20000000) >>> 0;
+    const bitLenLo = (byteLen << 3) >>> 0;
+    const lenOff = totalLen - 8;
+    padded[lenOff] = (bitLenHi >>> 24) & 0xff;
+    padded[lenOff + 1] = (bitLenHi >>> 16) & 0xff;
+    padded[lenOff + 2] = (bitLenHi >>> 8) & 0xff;
+    padded[lenOff + 3] = bitLenHi & 0xff;
+    padded[lenOff + 4] = (bitLenLo >>> 24) & 0xff;
+    padded[lenOff + 5] = (bitLenLo >>> 16) & 0xff;
+    padded[lenOff + 6] = (bitLenLo >>> 8) & 0xff;
+    padded[lenOff + 7] = bitLenLo & 0xff;
+
+    let h0 = 0x6a09e667;
+    let h1 = 0xbb67ae85;
+    let h2 = 0x3c6ef372;
+    let h3 = 0xa54ff53a;
+    let h4 = 0x510e527f;
+    let h5 = 0x9b05688c;
+    let h6 = 0x1f83d9ab;
+    let h7 = 0x5be0cd19;
+
+    const w = new Uint32Array(64);
+
+    for (let off = 0; off < totalLen; off += 64) {
+      for (let i = 0; i < 16; i++) {
+        const p = off + i * 4;
+        w[i] = ((padded[p] << 24) | (padded[p + 1] << 16) | (padded[p + 2] << 8) | padded[p + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+
+      let a = h0;
+      let b = h1;
+      let c = h2;
+      let d = h3;
+      let e = h4;
+      let f = h5;
+      let g = h6;
+      let hh = h7;
+
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (hh + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+        const S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+
+        hh = g;
+        g = f;
+        f = e;
+        e = (d + t1) >>> 0;
+        d = c;
+        c = b;
+        b = a;
+        a = (t1 + t2) >>> 0;
+      }
+
+      h0 = (h0 + a) >>> 0;
+      h1 = (h1 + b) >>> 0;
+      h2 = (h2 + c) >>> 0;
+      h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0;
+      h5 = (h5 + f) >>> 0;
+      h6 = (h6 + g) >>> 0;
+      h7 = (h7 + hh) >>> 0;
+    }
+
+    const out = new Uint8Array(32);
+    const state = [h0, h1, h2, h3, h4, h5, h6, h7];
+    for (let i = 0; i < 8; i++) {
+      const v = state[i];
+      out[i * 4] = (v >>> 24) & 0xff;
+      out[i * 4 + 1] = (v >>> 16) & 0xff;
+      out[i * 4 + 2] = (v >>> 8) & 0xff;
+      out[i * 4 + 3] = v & 0xff;
+    }
+    return out;
+  }
+
+  /**
+   * Synchronous pure-JS SHA-256 returning a 64-char lowercase hex string.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[] | string} input
+   * @returns {string}
+   */
+  function sha256Hex(input) {
+    return bytesToHex(sha256Bytes(input));
+  }
+
+  /**
+   * Synchronous pure-JS HMAC-SHA-256 (RFC 2104) returning a 32-byte Uint8Array.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[] | string} key
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[] | string} message
+   * @returns {Uint8Array}
+   */
+  function hmacSha256Bytes(key, message) {
+    const keyBytes = toUint8Array(key);
+    const msgBytes = toUint8Array(message);
+    const k = new Uint8Array(64);
+    if (keyBytes.length > 64) {
+      k.set(sha256Bytes(keyBytes), 0);
+    } else {
+      k.set(keyBytes, 0);
+    }
+
+    const inner = new Uint8Array(64 + msgBytes.length);
+    const outer = new Uint8Array(64 + 32);
+    for (let i = 0; i < 64; i++) {
+      inner[i] = k[i] ^ 0x36;
+      outer[i] = k[i] ^ 0x5c;
+    }
+    inner.set(msgBytes, 64);
+    outer.set(sha256Bytes(inner), 64);
+    return sha256Bytes(outer);
+  }
+
+  /**
+   * Synchronous pure-JS HMAC-SHA-256 returning a 64-char lowercase hex string.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[] | string} key
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[] | string} message
+   * @returns {string}
+   */
+  function hmacSha256Hex(key, message) {
+    return bytesToHex(hmacSha256Bytes(key, message));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Async WebCrypto Ed25519 (with custom provider injection + honest refusal)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Pure-JS base64url decoder (no Node Buffer dependency).
+   * @param {string} b64url
+   * @returns {Uint8Array}
+   */
+  function base64UrlToBytes(b64url) {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    let str = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    while (str.length % 4 !== 0) str += '=';
+    const out = [];
+    for (let i = 0; i < str.length; i += 4) {
+      const c0 = alphabet.indexOf(str[i]);
+      const c1 = alphabet.indexOf(str[i + 1]);
+      const c2 = str[i + 2] === '=' ? -1 : alphabet.indexOf(str[i + 2]);
+      const c3 = str[i + 3] === '=' ? -1 : alphabet.indexOf(str[i + 3]);
+      if (c0 < 0 || c1 < 0 || (str[i + 2] !== '=' && c2 < 0) || (str[i + 3] !== '=' && c3 < 0)) {
+        throw new PerimeterError(ERROR_CODES.INVALID_KEY, 'Invalid base64url public key encoding');
+      }
+      const triple = (c0 << 18) | (c1 << 12) | ((c2 < 0 ? 0 : c2) << 6) | (c3 < 0 ? 0 : c3);
+      out.push((triple >>> 16) & 0xff);
+      if (c2 >= 0) out.push((triple >>> 8) & 0xff);
+      if (c3 >= 0) out.push(triple & 0xff);
+    }
+    return new Uint8Array(out);
+  }
+
+  function normalizeEd25519Seed(secretKey) {
+    if (typeof secretKey === 'string') {
+      return hexToBytes(secretKey, 32, ERROR_CODES.INVALID_KEY);
+    }
+    const bytes = toUint8Array(secretKey, ERROR_CODES.INVALID_KEY);
+    if (bytes.length !== 32) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_KEY,
+        `Ed25519 secret key must be 32 bytes, got ${bytes.length}`
+      );
+    }
+    return bytes;
+  }
+
+  function normalizeEd25519PublicKey(publicKey) {
+    if (typeof publicKey === 'string') {
+      return hexToBytes(publicKey, 32, ERROR_CODES.INVALID_KEY);
+    }
+    const bytes = toUint8Array(publicKey, ERROR_CODES.INVALID_KEY);
+    if (bytes.length !== 32) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_KEY,
+        `Ed25519 public key must be 32 bytes, got ${bytes.length}`
+      );
+    }
+    return bytes;
+  }
+
+  function normalizeEd25519Signature(signature) {
+    if (typeof signature === 'string') {
+      return hexToBytes(signature, 64, ERROR_CODES.BAD_SIGNATURE);
+    }
+    const bytes = toUint8Array(signature, ERROR_CODES.BAD_SIGNATURE);
+    if (bytes.length !== 64) {
+      throw new PerimeterError(
+        ERROR_CODES.BAD_SIGNATURE,
+        `Ed25519 signature must be 64 bytes, got ${bytes.length}`
+      );
+    }
+    return bytes;
+  }
+
+  function wrapEd25519Pkcs8(seedBytes) {
+    const pkcs8 = new Uint8Array(48);
+    pkcs8.set(ED25519_PKCS8_PREFIX, 0);
+    pkcs8.set(seedBytes, 16);
+    return pkcs8;
+  }
+
+  function getSubtle(opts) {
+    if (opts && opts.subtle !== undefined) {
+      return opts.subtle;
+    }
+    return typeof globalThis !== 'undefined' && globalThis.crypto ? globalThis.crypto.subtle : null;
+  }
+
+  let cachedWebCryptoEd25519Support = null;
+
+  /**
+   * Probes whether Ed25519 is available via a custom provider or WebCrypto SubtleCrypto.
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   * @returns {Promise<boolean>}
+   */
+  async function isEd25519Supported(opts = {}) {
+    if (opts && opts.provider !== undefined) {
+      return Boolean(
+        opts.provider &&
+        typeof opts.provider.derivePublicKey === 'function' &&
+        typeof opts.provider.sign === 'function' &&
+        typeof opts.provider.verify === 'function'
+      );
+    }
+    const subtle = getSubtle(opts);
+    if (!subtle || typeof subtle.importKey !== 'function') {
+      return false;
+    }
+    if (!opts || opts.subtle === undefined) {
+      if (cachedWebCryptoEd25519Support !== null) {
+        return cachedWebCryptoEd25519Support;
+      }
+    }
+    try {
+      const probeSeed = new Uint8Array(32).fill(1);
+      const key = await subtle.importKey('pkcs8', wrapEd25519Pkcs8(probeSeed), { name: 'Ed25519' }, true, ['sign']);
+      const jwk = await subtle.exportKey('jwk', key);
+      const supported = Boolean(jwk && typeof jwk.x === 'string');
+      if (!opts || opts.subtle === undefined) {
+        cachedWebCryptoEd25519Support = supported;
+      }
+      return supported;
+    } catch {
+      if (!opts || opts.subtle === undefined) {
+        cachedWebCryptoEd25519Support = false;
+      }
+      return false;
+    }
+  }
+
+  function isUnsupportedCryptoError(err) {
+    if (!err) return false;
+    if (err.name === 'NotSupportedError' || err.code === 'ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE') {
+      return true;
+    }
+    const msg = String(err.message || '');
+    return /unrecognized|not supported|unsupported|ed25519/i.test(msg);
+  }
+
+  /**
+   * Derive a 64-char lowercase hex Ed25519 public key from a 32-byte seed (or 64-char hex seed).
+   * Refuses honestly with ED25519_NOT_AVAILABLE when Ed25519 is unavailable.
+   * @param {Uint8Array | string} secretKey
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   * @returns {Promise<string>}
+   */
+  async function deriveEd25519PublicKey(secretKey, opts = {}) {
+    const seed = normalizeEd25519Seed(secretKey);
+    if (opts && opts.provider !== undefined) {
+      if (!opts.provider || typeof opts.provider.derivePublicKey !== 'function') {
+        throw new PerimeterError(
+          ERROR_CODES.ED25519_NOT_AVAILABLE,
+          'Ed25519 is not available (provider disabled or incomplete)'
+        );
+      }
+      const pub = await opts.provider.derivePublicKey(seed);
+      return bytesToHex(normalizeEd25519PublicKey(pub));
+    }
+    const subtle = getSubtle(opts);
+    if (!subtle) {
+      throw new PerimeterError(
+        ERROR_CODES.ED25519_NOT_AVAILABLE,
+        'Ed25519 is not available: WebCrypto SubtleCrypto is unavailable in this environment'
+      );
+    }
+    try {
+      const key = await subtle.importKey('pkcs8', wrapEd25519Pkcs8(seed), { name: 'Ed25519' }, true, ['sign']);
+      const jwk = await subtle.exportKey('jwk', key);
+      if (!jwk || typeof jwk.x !== 'string') {
+        throw new PerimeterError(ERROR_CODES.ED25519_NOT_AVAILABLE, 'WebCrypto Ed25519 JWK export did not include public key x');
+      }
+      const pubBytes = base64UrlToBytes(jwk.x);
+      if (pubBytes.length !== 32) {
+        throw new PerimeterError(ERROR_CODES.INVALID_KEY, 'Derived Ed25519 public key is not 32 bytes');
+      }
+      return bytesToHex(pubBytes);
+    } catch (err) {
+      if (err instanceof PerimeterError) throw err;
+      throw new PerimeterError(
+        ERROR_CODES.ED25519_NOT_AVAILABLE,
+        `Ed25519 is not available in WebCrypto: ${err && err.message ? err.message : String(err)}`
+      );
+    }
+  }
+
+  /**
+   * Sign arbitrary message bytes/string with a 32-byte Ed25519 seed.
+   * Returns a 128-char lowercase hex signature (64 bytes).
+   * @param {string | Uint8Array | ArrayBufferView | number[]} message
+   * @param {Uint8Array | string} secretKey
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   * @returns {Promise<string>}
+   */
+  async function signEd25519(message, secretKey, opts = {}) {
+    const msgBytes = toUint8Array(message);
+    const seed = normalizeEd25519Seed(secretKey);
+    if (opts && opts.provider !== undefined) {
+      if (!opts.provider || typeof opts.provider.sign !== 'function') {
+        throw new PerimeterError(
+          ERROR_CODES.ED25519_NOT_AVAILABLE,
+          'Ed25519 is not available (provider disabled or incomplete)'
+        );
+      }
+      const sig = await opts.provider.sign(msgBytes, seed);
+      return bytesToHex(normalizeEd25519Signature(sig));
+    }
+    const subtle = getSubtle(opts);
+    if (!subtle) {
+      throw new PerimeterError(
+        ERROR_CODES.ED25519_NOT_AVAILABLE,
+        'Ed25519 is not available: WebCrypto SubtleCrypto is unavailable in this environment'
+      );
+    }
+    try {
+      const key = await subtle.importKey('pkcs8', wrapEd25519Pkcs8(seed), { name: 'Ed25519' }, false, ['sign']);
+      const sigBuf = await subtle.sign('Ed25519', key, msgBytes);
+      return bytesToHex(new Uint8Array(sigBuf));
+    } catch (err) {
+      if (err instanceof PerimeterError) throw err;
+      throw new PerimeterError(
+        ERROR_CODES.ED25519_NOT_AVAILABLE,
+        `Ed25519 signing failed or is unavailable: ${err && err.message ? err.message : String(err)}`
+      );
+    }
+  }
+
+  /**
+   * Verify an Ed25519 signature over arbitrary message bytes/string.
+   * Refuses honestly with ED25519_NOT_AVAILABLE when Ed25519 is unavailable.
+   * @param {string | Uint8Array | ArrayBufferView | number[]} message
+   * @param {Uint8Array | string} publicKey
+   * @param {Uint8Array | string} signature
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   * @returns {Promise<boolean>}
+   */
+  async function verifyEd25519(message, publicKey, signature, opts = {}) {
+    const msgBytes = toUint8Array(message);
+    const pubBytes = normalizeEd25519PublicKey(publicKey);
+    const sigBytes = normalizeEd25519Signature(signature);
+    if (opts && opts.provider !== undefined) {
+      if (!opts.provider || typeof opts.provider.verify !== 'function') {
+        throw new PerimeterError(
+          ERROR_CODES.ED25519_NOT_AVAILABLE,
+          'Ed25519 is not available (provider disabled or incomplete)'
+        );
+      }
+      return Boolean(await opts.provider.verify(msgBytes, pubBytes, sigBytes));
+    }
+    const subtle = getSubtle(opts);
+    if (!subtle) {
+      throw new PerimeterError(
+        ERROR_CODES.ED25519_NOT_AVAILABLE,
+        'Ed25519 is not available: WebCrypto SubtleCrypto is unavailable in this environment'
+      );
+    }
+    let key;
+    try {
+      key = await subtle.importKey('raw', pubBytes, { name: 'Ed25519' }, false, ['verify']);
+    } catch (err) {
+      if (isUnsupportedCryptoError(err)) {
+        throw new PerimeterError(
+          ERROR_CODES.ED25519_NOT_AVAILABLE,
+          `Ed25519 is not available in WebCrypto: ${err && err.message ? err.message : String(err)}`
+        );
+      }
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_KEY,
+        `Invalid Ed25519 public key: ${err && err.message ? err.message : String(err)}`
+      );
+    }
+    try {
+      return Boolean(await subtle.verify('Ed25519', key, sigBytes, msgBytes));
+    } catch (err) {
+      if (isUnsupportedCryptoError(err)) {
+        throw new PerimeterError(
+          ERROR_CODES.ED25519_NOT_AVAILABLE,
+          `Ed25519 is not available in WebCrypto: ${err && err.message ? err.message : String(err)}`
+        );
+      }
+      return false;
+    }
+  }
+
+  // ==========================================================================
+  // src/signal.js
+  // ==========================================================================
+  /**
+   * PERIMETER-1 / PERIMETER-2 Signal parsing, validation, canonicalization,
+   * serialization, HMAC/Ed25519 signing & verification, key rotation, and
+   * `.well-known/perimeter` manifest discrimination.
+   *
+   * Parity with `crates/perimeter-core/src/lib.rs`, `docs/specs/SPEC.md`,
+   * `docs/specs/SPEC-V2.md`, and `docs/guides/PLACE.md`.
+   */
+
+
+
+
+  /** Canonical delimiters (`|`, `:`, `,`) and ASCII control chars (0x00–0x1F, 0x7F). */
+  const FORBIDDEN_CANONICAL_RE = /[|:,\x00-\x1f\x7f]/;
+
+  function isPlainObject(v) {
+    return v !== null && typeof v === 'object' && !Array.isArray(v);
+  }
+
+  function isUnsignedSafeInt(v) {
+    return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+  }
+
+  function isUint32(v) {
+    return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 0xffffffff;
+  }
+
+  function isHexString(str, exactLen) {
+    return typeof str === 'string' && str.length === exactLen && /^[0-9a-fA-F]+$/.test(str);
+  }
+
+  /**
+   * Normalize Unix timestamp in seconds. Floats (e.g. `Date.now() / 1000`) are
+   * floored consistently to integer Unix seconds matching Rust `u64`.
+   * @param {number | undefined | null} now
+   * @returns {number}
+   */
+  function normalizeNow(now) {
+    if (now === undefined || now === null) {
+      return Math.floor(Date.now() / 1000);
+    }
+    if (typeof now !== 'number' || !Number.isFinite(now) || now < 0) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'now must be a finite non-negative Unix timestamp in seconds'
+      );
+    }
+    return Math.floor(now);
+  }
+
+  /**
+   * Compare two strings lexicographically by UTF-8 byte order (matching Rust `str::cmp`).
+   * @param {string} a
+   * @param {string} b
+   * @returns {number}
+   */
+  function compareUtf8(a, b) {
+    const ba = utf8Bytes(a);
+    const bb = utf8Bytes(b);
+    const minLen = Math.min(ba.length, bb.length);
+    for (let i = 0; i < minLen; i++) {
+      if (ba[i] !== bb[i]) return ba[i] - bb[i];
+    }
+    return ba.length - bb.length;
+  }
+
+  function parseJsonObject(input, label) {
+    let obj;
+    if (typeof input === 'string') {
+      try {
+        obj = JSON.parse(input);
+      } catch (e) {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid ${label} JSON: ${e.message}`);
+      }
+    } else {
+      obj = input;
+    }
+    if (!isPlainObject(obj)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid ${label}: expected JSON object`);
+    }
+    return obj;
+  }
+
+  /**
+   * Validate and normalize a PERIMETER-1 signal (JSON string or plain object).
+   * @param {string | Record<string, unknown>} input
+   */
+  function parseSignal(input) {
+    const obj = parseJsonObject(input, 'signal');
+
+    if (obj.version === undefined || obj.version === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: version');
+    }
+    if (obj.version !== VERSION) {
+      throw new PerimeterError(
+        ERROR_CODES.UNSUPPORTED_VERSION,
+        `Unsupported signal version: ${String(obj.version)}`
+      );
+    }
+
+    if (obj.subject === undefined || obj.subject === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: subject');
+    }
+    if (typeof obj.subject !== 'string') {
+      throw new PerimeterError(ERROR_CODES.INVALID_SUBJECT, 'Invalid subject: expected string');
+    }
+    const subjectByteLen = utf8Bytes(obj.subject).length;
+    if (subjectByteLen === 0 || subjectByteLen > 128) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_SUBJECT,
+        `Invalid subject: UTF-8 byte length must be 1..=128 (got ${subjectByteLen})`
+      );
+    }
+    if (FORBIDDEN_CANONICAL_RE.test(obj.subject)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_CANONICAL_FIELD,
+        'Invalid subject: contains forbidden canonical delimiter (|, :, ,) or ASCII control character'
+      );
+    }
+    if (/\s/.test(obj.subject)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_SUBJECT,
+        'Invalid subject: must not contain whitespace'
+      );
+    }
+
+    if (obj.expires_at === undefined || obj.expires_at === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: expires_at');
+    }
+    if (!isUnsignedSafeInt(obj.expires_at)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid expires_at: expected non-negative safe integer'
+      );
+    }
+
+    let issuedAt = null;
+    if (obj.issued_at !== undefined && obj.issued_at !== null) {
+      if (!isUnsignedSafeInt(obj.issued_at)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          'Invalid issued_at: expected non-negative safe integer'
+        );
+      }
+      if (obj.issued_at > obj.expires_at) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          'Invalid issued_at: issued_at must be <= expires_at'
+        );
+      }
+      issuedAt = obj.issued_at;
+    }
+
+    // Flags: reject non-object; enforce strict booleans on known flags;
+    // Golden Rule (SPEC.md §4): any unknown truthy flag sets `no-retain = true`.
+    let rawFlags = {};
+    if (obj.flags !== undefined) {
+      if (!isPlainObject(obj.flags)) {
+        throw new PerimeterError(ERROR_CODES.INVALID_FLAG, 'Invalid flags: expected plain object');
+      }
+      rawFlags = obj.flags;
+    }
+    const flags = {
+      'no-face': false,
+      'no-voice': false,
+      'no-identify': false,
+      'no-retain': false,
+    };
+    for (const key of Object.keys(rawFlags)) {
+      const val = rawFlags[key];
+      if (KNOWN_FLAGS.includes(key)) {
+        if (val !== undefined) {
+          if (typeof val !== 'boolean') {
+            throw new PerimeterError(
+              ERROR_CODES.INVALID_FLAG,
+              `Invalid flag "${key}": expected boolean`
+            );
+          }
+          flags[key] = val;
+        }
+      } else if (val) {
+        // Golden Rule (docs/specs/SPEC.md §4): unknown truthy flag -> no-retain = true
+        flags['no-retain'] = true;
+      }
+    }
+
+    // Allow list: reject non-array instead of silently coercing.
+    const allow = [];
+    if (obj.allow !== undefined && obj.allow !== null) {
+      if (!Array.isArray(obj.allow)) {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid allow: expected array');
+      }
+      for (let i = 0; i < obj.allow.length; i++) {
+        const entry = obj.allow[i];
+        if (!isPlainObject(entry)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_JSON,
+            `Invalid allow[${i}]: expected object`
+          );
+        }
+        if (typeof entry.scope !== 'string' || entry.scope.length === 0) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_FLAG,
+            `Invalid allow[${i}].scope: expected non-empty string`
+          );
+        }
+        if (FORBIDDEN_CANONICAL_RE.test(entry.scope)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_CANONICAL_FIELD,
+            `Invalid allow[${i}].scope: contains forbidden canonical delimiter or control character`
+          );
+        }
+        if (entry.until === undefined || entry.until === null) {
+          throw new PerimeterError(
+            ERROR_CODES.MISSING_FIELD,
+            `Missing required field: allow[${i}].until`
+          );
+        }
+        if (!isUnsignedSafeInt(entry.until)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_JSON,
+            `Invalid allow[${i}].until: expected non-negative safe integer`
+          );
+        }
+        allow.push({ scope: entry.scope, until: entry.until });
+      }
+    }
+
+    let signature = null;
+    if (obj.signature !== undefined && obj.signature !== null) {
+      if (typeof obj.signature !== 'string') {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid signature: expected string or null');
+      }
+      signature = /^[0-9a-fA-F]+$/.test(obj.signature) ? obj.signature.toLowerCase() : obj.signature;
+    }
+
+    let sigAlg = null;
+    if (obj.sig_alg !== undefined && obj.sig_alg !== null) {
+      if (typeof obj.sig_alg !== 'string' || (obj.sig_alg !== 'ed25519' && obj.sig_alg !== 'hmac-sha256')) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_FLAG,
+          `Unknown sig_alg: ${String(obj.sig_alg)}`
+        );
+      }
+      sigAlg = obj.sig_alg;
+    }
+
+    let publicKey = null;
+    if (obj.public_key !== undefined && obj.public_key !== null) {
+      if (typeof obj.public_key !== 'string') {
+        throw new PerimeterError(ERROR_CODES.INVALID_KEY, 'Invalid public_key: expected string or null');
+      }
+      publicKey = /^[0-9a-fA-F]+$/.test(obj.public_key) ? obj.public_key.toLowerCase() : obj.public_key;
+    }
+
+    let signatureV2 = null;
+    if (obj.signature_v2 !== undefined && obj.signature_v2 !== null) {
+      if (typeof obj.signature_v2 !== 'string') {
+        throw new PerimeterError(ERROR_CODES.BAD_SIGNATURE, 'Invalid signature_v2: expected string or null');
+      }
+      signatureV2 = /^[0-9a-fA-F]+$/.test(obj.signature_v2)
+        ? obj.signature_v2.toLowerCase()
+        : obj.signature_v2;
+    }
+
+    if (sigAlg === 'ed25519') {
+      if (publicKey === null) {
+        throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: public_key');
+      }
+      if (!isHexString(publicKey, 64)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_KEY,
+          'Invalid public_key: Ed25519 public key must be 64 hex characters (32 bytes)'
+        );
+      }
+      if (signatureV2 === null) {
+        throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: signature_v2');
+      }
+      if (!isHexString(signatureV2, 128)) {
+        throw new PerimeterError(
+          ERROR_CODES.BAD_SIGNATURE,
+          'Invalid signature_v2: Ed25519 signature must be 128 hex characters (64 bytes)'
+        );
+      }
+      publicKey = publicKey.toLowerCase();
+      signatureV2 = signatureV2.toLowerCase();
+    }
+
+    return {
+      version: VERSION,
+      subject: obj.subject,
+      flags,
+      allow,
+      expires_at: obj.expires_at,
+      issued_at: issuedAt,
+      signature,
+      sig_alg: sigAlg,
+      public_key: publicKey,
+      signature_v2: signatureV2,
+    };
+  }
+
+  /**
+   * Deterministic JSON serializer preserving Rust `Signal::to_json()` key order
+   * (notably `{"scope":...,"until":...}` required by `perimeter-core`'s zero-dep parser).
+   * Pass `{ compact: true }` to omit optional `null` fields.
+   * @param {string | Record<string, unknown>} signal
+   * @param {{ compact?: boolean }} [opts]
+   * @returns {string}
+   */
+  function serializeSignal(signal, opts = {}) {
+    const s = parseSignal(signal);
+    const compact = Boolean(opts && opts.compact);
+    const out = {
+      version: s.version,
+      subject: s.subject,
+      flags: {
+        'no-face': s.flags['no-face'],
+        'no-voice': s.flags['no-voice'],
+        'no-identify': s.flags['no-identify'],
+        'no-retain': s.flags['no-retain'],
+      },
+      allow: s.allow.map((a) => ({ scope: a.scope, until: a.until })),
+      expires_at: s.expires_at,
+    };
+    if (!compact || s.issued_at !== null) out.issued_at = s.issued_at;
+    if (!compact || s.signature !== null) out.signature = s.signature;
+    if (!compact || s.sig_alg !== null) out.sig_alg = s.sig_alg;
+    if (!compact || s.public_key !== null) out.public_key = s.public_key;
+    if (!compact || s.signature_v2 !== null) out.signature_v2 = s.signature_v2;
+    return JSON.stringify(out);
+  }
+
+  /**
+   * Returns `true` if `signal` is expired at `now` (Unix seconds, floored).
+   * @param {string | Record<string, unknown>} signal
+   * @param {number} [now]
+   * @returns {boolean}
+   */
+  function isExpired(signal, now) {
+    const s = parseSignal(signal);
+    return normalizeNow(now) > s.expires_at;
+  }
+
+  /**
+   * Returns `true` if `scope` is explicitly authorized and neither `until` nor `expires_at` has passed.
+   * @param {string | Record<string, unknown>} signal
+   * @param {string} scope
+   * @param {number} [now]
+   * @returns {boolean}
+   */
+  function allows(signal, scope, now) {
+    const s = parseSignal(signal);
+    if (typeof scope !== 'string' || scope.length === 0) return false;
+    const t = normalizeNow(now);
+    if (t > s.expires_at) return false;
+    return s.allow.some((a) => a.scope === scope && t <= a.until);
+  }
+
+  /**
+   * Returns `true` if at least one protection flag is enabled.
+   * Accepts either a `Signal` or a `Flags` object.
+   * @param {Record<string, unknown>} flagsOrSignal
+   * @returns {boolean}
+   */
+  function flagsAny(flagsOrSignal) {
+    if (!isPlainObject(flagsOrSignal)) return false;
+    const f = isPlainObject(flagsOrSignal.flags) ? flagsOrSignal.flags : flagsOrSignal;
+    return Boolean(f['no-face'] || f['no-voice'] || f['no-identify'] || f['no-retain']);
+  }
+
+  /**
+   * Returns `true` if no protection flags are enabled.
+   * @param {Record<string, unknown>} flagsOrSignal
+   * @returns {boolean}
+   */
+  function flagsNone(flagsOrSignal) {
+    return !flagsAny(flagsOrSignal);
+  }
+
+  function formatCanonicalAllow(allow) {
+    return allow
+      .map((a) => `${a.scope}:${a.until}`)
+      .sort(compareUtf8)
+      .join(',');
+  }
+
+  /**
+   * PERIMETER-1 canonical string (docs/specs/SPEC.md §3.2).
+   * Byte-for-byte identical to Rust `Signal::canonical_string()`.
+   * @param {string | Record<string, unknown>} signal
+   * @returns {string}
+   */
+  function canonicalString(signal) {
+    const s = parseSignal(signal);
+    const allowStr = formatCanonicalAllow(s.allow);
+    return (
+      `${VERSION}|${s.subject}|` +
+      `${s.flags['no-face'] ? 1 : 0}|` +
+      `${s.flags['no-voice'] ? 1 : 0}|` +
+      `${s.flags['no-identify'] ? 1 : 0}|` +
+      `${s.flags['no-retain'] ? 1 : 0}|` +
+      `${s.expires_at}|${allowStr}`
+    );
+  }
+
+  /**
+   * PERIMETER-2 Ed25519 canonical string (docs/specs/SPEC-V2.md §4.2).
+   * Byte-for-byte identical to Rust `Signal::ed25519_canonical_string()`.
+   * @param {string | Record<string, unknown>} signal
+   * @param {string | Uint8Array} [publicKey]
+   * @returns {string}
+   */
+  function ed25519CanonicalString(signal, publicKey) {
+    const s = parseSignal(signal);
+    const pk = publicKey !== undefined ? publicKey : s.public_key;
+    let pubHex;
+    if (typeof pk === 'string') {
+      if (!isHexString(pk, 64)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_KEY,
+          'Invalid Ed25519 public key: expected 64 hex characters'
+        );
+      }
+      pubHex = pk.toLowerCase();
+    } else if (pk !== null && pk !== undefined) {
+      const bytes = toUint8Array(pk, ERROR_CODES.INVALID_KEY);
+      if (bytes.length !== 32) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_KEY,
+          `Invalid Ed25519 public key: expected 32 bytes, got ${bytes.length}`
+        );
+      }
+      pubHex = bytesToHex(bytes);
+    } else {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing Ed25519 public key');
+    }
+    const allowStr = formatCanonicalAllow(s.allow);
+    return (
+      `${VERSION_V2}|${s.subject}|` +
+      `${s.flags['no-face'] ? 1 : 0}|` +
+      `${s.flags['no-voice'] ? 1 : 0}|` +
+      `${s.flags['no-identify'] ? 1 : 0}|` +
+      `${s.flags['no-retain'] ? 1 : 0}|` +
+      `${s.expires_at}|${allowStr}|${pubHex}`
+    );
+  }
+
+  /**
+   * SHA-256 hex digest of the PERIMETER-1 canonical string (`signal_hash` in ReceiptV2).
+   * @param {string | Record<string, unknown>} signal
+   * @returns {string}
+   */
+  function signalHash(signal) {
+    return sha256Hex(canonicalString(signal));
+  }
+
+  /**
+   * Sign a signal with HMAC-SHA-256 (PERIMETER-1 v0.1 device secret).
+   * Returns a new signed signal object (does not mutate input).
+   * @param {string | Record<string, unknown>} signal
+   * @param {string | Uint8Array | number[]} key
+   */
+  function signSignalHmac(signal, key) {
+    const s = parseSignal(signal);
+    const mac = hmacSha256Hex(key, canonicalString(s));
+    return {
+      ...s,
+      flags: { ...s.flags },
+      allow: s.allow.map((a) => ({ ...a })),
+      signature: mac,
+    };
+  }
+
+  /**
+   * Verify a signal's HMAC-SHA-256 signature in constant time.
+   * Returns `false` if unsigned or mismatched.
+   * @param {string | Record<string, unknown>} signal
+   * @param {string | Uint8Array | number[]} key
+   * @returns {boolean}
+   */
+  function verifySignalHmac(signal, key) {
+    const s = parseSignal(signal);
+    if (!s.signature) return false;
+    const expected = hmacSha256Hex(key, canonicalString(s));
+    return constantTimeEqual(s.signature.toLowerCase(), expected);
+  }
+
+  /**
+   * Sign a signal with Ed25519 (PERIMETER-2, docs/specs/SPEC-V2.md §4.2, §4.5).
+   * Returns a new signal object with `sig_alg: 'ed25519'`, `public_key`, and `signature_v2`.
+   * Refuses with `ED25519_NOT_AVAILABLE` if Ed25519 is unsupported.
+   * @param {string | Record<string, unknown>} signal
+   * @param {Uint8Array | string} secretKey
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   */
+  async function signSignalEd25519(signal, secretKey, opts = {}) {
+    const s = parseSignal(signal);
+    const publicKeyHex = await deriveEd25519PublicKey(secretKey, opts);
+    const msg = ed25519CanonicalString(s, publicKeyHex);
+    const sigHex = await signEd25519(msg, secretKey, opts);
+    return {
+      ...s,
+      flags: { ...s.flags },
+      allow: s.allow.map((a) => ({ ...a })),
+      sig_alg: 'ed25519',
+      public_key: publicKeyHex,
+      signature_v2: sigHex,
+    };
+  }
+
+  /**
+   * Verify a signal's Ed25519 signature.
+   * Returns `false` if the signal does not declare `sig_alg: 'ed25519'` or has invalid signature.
+   * Throws `ED25519_NOT_AVAILABLE` when Ed25519 is announced but unavailable in this runtime.
+   * @param {string | Record<string, unknown>} signal
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   * @returns {Promise<boolean>}
+   */
+  async function verifySignalEd25519(signal, opts = {}) {
+    const s = parseSignal(signal);
+    if (s.sig_alg !== 'ed25519' || !s.public_key || !s.signature_v2) {
+      return false;
+    }
+    const msg = ed25519CanonicalString(s, s.public_key);
+    return verifyEd25519(msg, s.public_key, s.signature_v2, opts);
+  }
+
+  /**
+   * Returns `true` if an Ed25519 key created at `createdAt` has reached its 30-day rotation limit.
+   * Parity with Rust `KeyRotation::needs_rotation`.
+   * @param {number} createdAt
+   * @param {number} [now]
+   * @returns {boolean}
+   */
+  function needsKeyRotation(createdAt, now) {
+    if (!isUnsignedSafeInt(createdAt)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'createdAt must be a non-negative safe integer'
+      );
+    }
+    const t = normalizeNow(now);
+    return Math.max(0, t - createdAt) >= ED25519_KEY_LIFETIME_SECS;
+  }
+
+  /**
+   * Returns `true` if a previous Ed25519 key rotated at `rotatedAt` is still within the
+   * 7-day verification grace window. Parity with Rust `KeyRotation::old_key_still_verifiable`.
+   * @param {number} rotatedAt
+   * @param {number} [now]
+   * @returns {boolean}
+   */
+  function oldKeyStillVerifiable(rotatedAt, now) {
+    if (!isUnsignedSafeInt(rotatedAt)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'rotatedAt must be a non-negative safe integer'
+      );
+    }
+    const t = normalizeNow(now);
+    return Math.max(0, t - rotatedAt) <= ED25519_GRACE_SECS;
+  }
+
+  /**
+   * Parse a `/.well-known/perimeter` document, discriminating between a person's signal
+   * (`{ kind: 'signal', signal }`) and a place policy manifest (`{ kind: 'place', place }`,
+   * see `docs/guides/PLACE.md`).
+   * @param {string | Record<string, unknown>} input
+   */
+  function parseWellKnown(input) {
+    const obj = parseJsonObject(input, 'well-known perimeter document');
+
+    if (obj.place_id !== undefined && obj.subject === undefined) {
+      if (obj.version === undefined || obj.version === null) {
+        throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: version');
+      }
+      if (obj.version !== VERSION && obj.version !== VERSION_V2) {
+        throw new PerimeterError(
+          ERROR_CODES.UNSUPPORTED_VERSION,
+          `Unsupported place manifest version: ${String(obj.version)}`
+        );
+      }
+      if (typeof obj.place_id !== 'string' || obj.place_id.length === 0) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          'Invalid place_id: expected non-empty string'
+        );
+      }
+      if (FORBIDDEN_CANONICAL_RE.test(obj.place_id)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_CANONICAL_FIELD,
+          'Invalid place_id: contains forbidden canonical delimiter or ASCII control character'
+        );
+      }
+      if (!Array.isArray(obj.honours)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_FLAG,
+          'Invalid honours: expected array of flag names'
+        );
+      }
+      const honours = [];
+      for (let i = 0; i < obj.honours.length; i++) {
+        const f = obj.honours[i];
+        if (typeof f !== 'string' || !KNOWN_FLAGS.includes(f)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_FLAG,
+            `Invalid honours[${i}]: unknown flag "${String(f)}"`
+          );
+        }
+        if (!honours.includes(f)) honours.push(f);
+      }
+      if (typeof obj.policy_url !== 'string' || obj.policy_url.trim().length === 0) {
+        throw new PerimeterError(
+          ERROR_CODES.MISSING_FIELD,
+          'Missing or invalid required field: policy_url'
+        );
+      }
+      if (/^\s*javascript:/i.test(obj.policy_url)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          'Invalid policy_url: javascript: scheme is forbidden'
+        );
+      }
+      if (typeof obj.contact !== 'string' || obj.contact.trim().length === 0) {
+        throw new PerimeterError(
+          ERROR_CODES.MISSING_FIELD,
+          'Missing or invalid required field: contact'
+        );
+      }
+      let placePublicKey = null;
+      if (obj.place_public_key !== undefined && obj.place_public_key !== null) {
+        if (!isHexString(obj.place_public_key, 64)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_KEY,
+            'Invalid place_public_key: expected 64 hex characters (32-byte Ed25519 key)'
+          );
+        }
+        placePublicKey = obj.place_public_key.toLowerCase();
+      }
+      return {
+        kind: 'place',
+        place: {
+          version: obj.version,
+          place_id: obj.place_id,
+          honours,
+          policy_url: obj.policy_url,
+          contact: obj.contact,
+          place_public_key: placePublicKey,
+        },
+      };
+    }
+
+    return {
+      kind: 'signal',
+      signal: parseSignal(obj),
+    };
+  }
+
+  // ==========================================================================
+  // src/ble.js
+  // ==========================================================================
+  /**
+   * PERIMETER-2 BLE Advertisement binary codec (10 bytes, fixed layout).
+   * Parity with Rust `BleAdvertisement` (`crates/perimeter-core/src/lib.rs`)
+   * and `docs/specs/SPEC-V2.md` §2.2.
+   *
+   * Layout:
+   *   [0]    version = 0x02
+   *   [1]    flags   : bit0=no-face, bit1=no-voice, bit2=no-identify, bit3=no-retain, bits4..7 MUST be 0
+   *   [2..6] expires_at   (u32 little-endian, Unix seconds)
+   *   [6..10] ephemeral_id (u32 little-endian, random, rotated every 15 min)
+   */
+
+
+
+
+
+  /**
+   * Generate a cryptographically random 32-bit unsigned ephemeral ID.
+   * Uses CSPRNG (`crypto.getRandomValues`) — never `Math.random()`.
+   * @returns {number}
+   */
+  function randomEphemeralId() {
+    if (
+      typeof globalThis === 'undefined' ||
+      !globalThis.crypto ||
+      typeof globalThis.crypto.getRandomValues !== 'function'
+    ) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_BLE_FRAME,
+        'CSPRNG (crypto.getRandomValues) is unavailable for ephemeral_id generation'
+      );
+    }
+    const buf = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(buf);
+    return buf[0] >>> 0;
+  }
+
+  /**
+   * Encode a BLE advertisement object into its exact 10-byte binary frame.
+   * @param {{ flags: Record<string, boolean>, expires_at: number, ephemeral_id: number }} adv
+   * @returns {Uint8Array}
+   */
+  function encodeBleAdvertisement(adv) {
+    if (!isPlainObject(adv)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_BLE_FRAME, 'BLE advertisement must be an object');
+    }
+    if (!isPlainObject(adv.flags)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_FLAG, 'BLE advertisement flags must be an object');
+    }
+    const expiresAt = adv.expires_at;
+    const ephemeralId = adv.ephemeral_id;
+    if (!isUint32(expiresAt)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_BLE_FRAME,
+        'BLE expires_at must be an unsigned 32-bit integer (0..=4294967295)'
+      );
+    }
+    if (!isUint32(ephemeralId)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_BLE_FRAME,
+        'BLE ephemeral_id must be an unsigned 32-bit integer (0..=4294967295)'
+      );
+    }
+
+    const out = new Uint8Array(BLE_ADVERTISEMENT_LEN);
+    out[0] = BLE_ADVERTISEMENT_VERSION;
+    out[1] =
+      (adv.flags['no-face'] ? 0x01 : 0) |
+      (adv.flags['no-voice'] ? 0x02 : 0) |
+      (adv.flags['no-identify'] ? 0x04 : 0) |
+      (adv.flags['no-retain'] ? 0x08 : 0);
+
+    out[2] = expiresAt & 0xff;
+    out[3] = (expiresAt >>> 8) & 0xff;
+    out[4] = (expiresAt >>> 16) & 0xff;
+    out[5] = (expiresAt >>> 24) & 0xff;
+
+    out[6] = ephemeralId & 0xff;
+    out[7] = (ephemeralId >>> 8) & 0xff;
+    out[8] = (ephemeralId >>> 16) & 0xff;
+    out[9] = (ephemeralId >>> 24) & 0xff;
+
+    return out;
+  }
+
+  /**
+   * Decode a strict 10-byte PERIMETER-2 BLE advertisement frame.
+   * Rejects wrong length, version != 0x02, or reserved bits 4–7 set.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} input
+   */
+  function decodeBleAdvertisement(input) {
+    const bytes = toUint8Array(input, ERROR_CODES.INVALID_BLE_FRAME);
+    if (bytes.length !== BLE_ADVERTISEMENT_LEN) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_BLE_FRAME,
+        `BLE advertisement must be exactly ${BLE_ADVERTISEMENT_LEN} bytes, got ${bytes.length}`
+      );
+    }
+    if (bytes[0] !== BLE_ADVERTISEMENT_VERSION) {
+      throw new PerimeterError(
+        ERROR_CODES.UNSUPPORTED_VERSION,
+        `Unsupported BLE advertisement version: 0x${bytes[0].toString(16).padStart(2, '0')}`
+      );
+    }
+    if ((bytes[1] & 0xf0) !== 0) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_FLAG,
+        'Invalid BLE advertisement: reserved flag bits (4–7) must be 0'
+      );
+    }
+
+    const expiresAt =
+      ((bytes[2]) | (bytes[3] << 8) | (bytes[4] << 16) | (bytes[5] << 24)) >>> 0;
+    const ephemeralId =
+      ((bytes[6]) | (bytes[7] << 8) | (bytes[8] << 16) | (bytes[9] << 24)) >>> 0;
+
+    return {
+      version: BLE_ADVERTISEMENT_VERSION,
+      flags: {
+        'no-face': (bytes[1] & 0x01) !== 0,
+        'no-voice': (bytes[1] & 0x02) !== 0,
+        'no-identify': (bytes[1] & 0x04) !== 0,
+        'no-retain': (bytes[1] & 0x08) !== 0,
+      },
+      expires_at: expiresAt,
+      ephemeral_id: ephemeralId,
+    };
+  }
+
+  /**
+   * Build a BLE advertisement from a parsed PERIMETER signal.
+   * Generates a fresh random `ephemeral_id` if omitted.
+   * @param {string | Record<string, unknown>} signal
+   * @param {number} [ephemeralId]
+   */
+  function bleFromSignal(signal, ephemeralId) {
+    const s = parseSignal(signal);
+    if (!isUint32(s.expires_at)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_BLE_FRAME,
+        'Signal expires_at exceeds BLE u32 range (year 2106)'
+      );
+    }
+    const id = ephemeralId === undefined ? randomEphemeralId() : ephemeralId;
+    if (!isUint32(id)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_BLE_FRAME,
+        'ephemeralId must be an unsigned 32-bit integer'
+      );
+    }
+    return {
+      version: BLE_ADVERTISEMENT_VERSION,
+      flags: { ...s.flags },
+      expires_at: s.expires_at,
+      ephemeral_id: id,
+    };
+  }
+
+  /**
+   * Returns `true` if a decoded BLE advertisement is expired at `now`.
+   * @param {{ expires_at: number }} adv
+   * @param {number} [now]
+   * @returns {boolean}
+   */
+  function isBleExpired(adv, now) {
+    if (!isPlainObject(adv) || !isUint32(adv.expires_at)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_BLE_FRAME, 'Invalid BLE advertisement object');
+    }
+    return normalizeNow(now) > adv.expires_at;
+  }
+
+  // ==========================================================================
+  // src/policy.js
+  // ==========================================================================
+  /**
+   * PERIMETER Policy Engine:
+   * - `decide(signal, now, faceRects, opts)` — decides what to blur (docs/specs/SPEC.md §5, §7)
+   * - `mergeSignals(signals, now)` — resolves conflicts so the most protective wins (docs/specs/SPEC.md §7.5)
+   *
+   * Zero face detection, zero biometric identification, zero network calls.
+   */
+
+
+
+
+  /**
+   * Decide which face regions must be blurred before any storage or transmission.
+   *
+   * `faceRects` is an array of locally detected face bounding boxes `[{ x, y, w, h }]`.
+   * Never receives images or identities.
+   *
+   * If `opts.scope` is provided and actively authorized in `signal.allow` (not expired),
+   * `no-face` is waived for that named scope only (`no-retain` still applies to third parties,
+   * see `docs/specs/SPEC.md` §5).
+   *
+   * @param {string | Record<string, unknown>} signal
+   * @param {number} [now]
+   * @param {Array<{ x: number, y: number, w: number, h: number }>} [faceRects]
+   * @param {{ scope?: string }} [opts]
+   */
+  function decide(signal, now, faceRects, opts = {}) {
+    const s = parseSignal(signal);
+    const t = normalizeNow(now);
+    const rects = Array.isArray(faceRects) ? faceRects : [];
+
+    if (isExpired(s, t)) {
+      return {
+        blur: false,
+        regions: [],
+        allowedScope: null,
+        reason: 'signal expired — nothing to blur',
+      };
+    }
+    if (!s.flags['no-face']) {
+      return {
+        blur: false,
+        regions: [],
+        allowedScope: null,
+        reason: 'no-face not requested — nothing to blur',
+      };
+    }
+    if (opts && typeof opts.scope === 'string' && opts.scope.length > 0 && allows(s, opts.scope, t)) {
+      return {
+        blur: false,
+        regions: [],
+        allowedScope: opts.scope,
+        reason: `explicit allow scope "${opts.scope}" active — no-face waived for named scope`,
+      };
+    }
+
+    return {
+      blur: true,
+      regions: rects.map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h })),
+      allowedScope: null,
+      reason: 'no-face active — blur detected faces before any storage',
+    };
+  }
+
+  /**
+   * Merge multiple signals or BLE advertisements under SPEC.md §7.5 ("most protective wins"):
+   * - Expired entries are ignored.
+   * - Flags are combined by logical OR (any active refusal protects the frame).
+   * - `allow` scopes are intersected across all active signals with the minimum `until`
+   *   (an exception only holds if EVERY active signal explicitly permits that scope).
+   * - `expires_at` is the maximum expiry among active signals.
+   *
+   * Returns a `Signal`-compatible object ready to pass into `decide()`.
+   *
+   * @param {Array<string | Record<string, unknown>>} signals
+   * @param {number} [now]
+   */
+  function mergeSignals(signals, now) {
+    if (!Array.isArray(signals)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'mergeSignals expects an array');
+    }
+    const t = normalizeNow(now);
+    const active = [];
+
+    for (let i = 0; i < signals.length; i++) {
+      const item = signals[i];
+      // Accept both full Signal (string/object) and decoded BLE advertisements (no subject)
+      if (isPlainObject(item) && item.subject === undefined && isPlainObject(item.flags) && isUint32(item.expires_at)) {
+        if (t <= item.expires_at) {
+          active.push({
+            subject: `ble-${item.ephemeral_id !== undefined ? item.ephemeral_id : i}`,
+            flags: {
+              'no-face': item.flags['no-face'] === true,
+              'no-voice': item.flags['no-voice'] === true,
+              'no-identify': item.flags['no-identify'] === true,
+              'no-retain': item.flags['no-retain'] === true,
+            },
+            allow: [],
+            expires_at: item.expires_at,
+          });
+        }
+        continue;
+      }
+      const parsed = parseSignal(item);
+      if (!isExpired(parsed, t)) {
+        active.push(parsed);
+      }
+    }
+
+    if (active.length === 0) {
+      return {
+        version: VERSION,
+        subject: 'merged-none',
+        flags: {
+          'no-face': false,
+          'no-voice': false,
+          'no-identify': false,
+          'no-retain': false,
+        },
+        allow: [],
+        expires_at: t > 0 ? t - 1 : 0,
+        issued_at: null,
+        signature: null,
+        sig_alg: null,
+        public_key: null,
+        signature_v2: null,
+        active_count: 0,
+      };
+    }
+
+    const mergedFlags = {
+      'no-face': false,
+      'no-voice': false,
+      'no-identify': false,
+      'no-retain': false,
+    };
+    let maxExpiresAt = 0;
+
+    // Build intersected active allow scopes (minimum `until` across all active signals)
+    /** @type {Map<string, number> | null} */
+    let intersectedAllow = null;
+
+    for (const s of active) {
+      if (s.flags['no-face']) mergedFlags['no-face'] = true;
+      if (s.flags['no-voice']) mergedFlags['no-voice'] = true;
+      if (s.flags['no-identify']) mergedFlags['no-identify'] = true;
+      if (s.flags['no-retain']) mergedFlags['no-retain'] = true;
+      if (s.expires_at > maxExpiresAt) maxExpiresAt = s.expires_at;
+
+      // Active scopes for this signal: take max `until` if duplicated within the same signal
+      const perSignalScopes = new Map();
+      for (const a of s.allow) {
+        if (t <= a.until) {
+          const prev = perSignalScopes.get(a.scope);
+          if (prev === undefined || a.until > prev) {
+            perSignalScopes.set(a.scope, a.until);
+          }
+        }
+      }
+
+      if (intersectedAllow === null) {
+        intersectedAllow = perSignalScopes;
+      } else {
+        for (const [scope, curUntil] of intersectedAllow.entries()) {
+          const otherUntil = perSignalScopes.get(scope);
+          if (otherUntil === undefined) {
+            intersectedAllow.delete(scope);
+          } else if (otherUntil < curUntil) {
+            intersectedAllow.set(scope, otherUntil);
+          }
+        }
+      }
+    }
+
+    const allow = intersectedAllow
+      ? Array.from(intersectedAllow.entries()).map(([scope, until]) => ({ scope, until }))
+      : [];
+
+    return {
+      version: VERSION,
+      subject: active.length === 1 ? active[0].subject : `merged-${active.length}`,
+      flags: mergedFlags,
+      allow,
+      expires_at: maxExpiresAt,
+      issued_at: null,
+      signature: null,
+      sig_alg: null,
+      public_key: null,
+      signature_v2: null,
+      active_count: active.length,
+    };
+  }
+
+  // ==========================================================================
+  // src/receipt.js
+  // ==========================================================================
+  /**
+   * PERIMETER-2 Receipt parsing, serialization, building, Ed25519 place signing,
+   * 5+1 check verification, Merkle root computation, and multi-receipt chain audit.
+   *
+   * Parity with Rust `ReceiptV2` / `ReceiptCheck` (`crates/perimeter-core/src/lib.rs`),
+   * `docs/specs/SPEC-V2.md` §5, and `docs/guides/VERIFY.md`.
+   */
+
+
+
+
+
+  /**
+   * Strictly parse and validate a PERIMETER-2 receipt (JSON string or plain object).
+   * Blocks `undefined === undefined`, negative numbers, floats, u32 overflow/wraparound,
+   * `null -> 0` timestamp coercion, invalid hex, and canonical delimiter injection.
+   * @param {string | Record<string, unknown>} input
+   */
+  function parseReceipt(input) {
+    let obj;
+    if (typeof input === 'string') {
+      try {
+        obj = JSON.parse(input);
+      } catch (e) {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid receipt JSON: ${e.message}`);
+      }
+    } else {
+      obj = input;
+    }
+    if (!isPlainObject(obj)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid receipt: expected JSON object');
+    }
+
+    if (obj.version === undefined || obj.version === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: version');
+    }
+    if (obj.version !== VERSION_V2) {
+      throw new PerimeterError(
+        ERROR_CODES.UNSUPPORTED_VERSION,
+        `Unsupported receipt version: ${String(obj.version)}`
+      );
+    }
+
+    for (const field of ['cameras_seen', 'honoured', 'stored']) {
+      if (obj[field] === undefined || obj[field] === null) {
+        throw new PerimeterError(ERROR_CODES.MISSING_FIELD, `Missing required field: ${field}`);
+      }
+      if (!isUint32(obj[field])) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          `Invalid ${field}: expected unsigned 32-bit integer (0..=4294967295)`
+        );
+      }
+    }
+
+    if (obj.timestamp === undefined || obj.timestamp === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: timestamp');
+    }
+    if (!isUnsignedSafeInt(obj.timestamp)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid timestamp: expected non-negative safe integer'
+      );
+    }
+
+    if (obj.signal_hash === undefined || obj.signal_hash === null) {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: signal_hash');
+    }
+    if (!isHexString(obj.signal_hash, 64)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid signal_hash: expected 64 hex characters (SHA-256)'
+      );
+    }
+
+    let placeId = null;
+    if (obj.place_id !== undefined && obj.place_id !== null) {
+      if (typeof obj.place_id !== 'string') {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid place_id: expected string or null');
+      }
+      if (FORBIDDEN_CANONICAL_RE.test(obj.place_id)) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_CANONICAL_FIELD,
+          'Invalid place_id: contains forbidden canonical delimiter (|, :, ,) or ASCII control character'
+        );
+      }
+      placeId = obj.place_id;
+    }
+
+    let cameraSignature = null;
+    if (obj.camera_signature !== undefined && obj.camera_signature !== null) {
+      if (!isHexString(obj.camera_signature, 128)) {
+        throw new PerimeterError(
+          ERROR_CODES.BAD_SIGNATURE,
+          'Invalid camera_signature: expected 128 hex characters (Ed25519 signature)'
+        );
+      }
+      cameraSignature = obj.camera_signature.toLowerCase();
+    }
+
+    return {
+      version: VERSION_V2,
+      cameras_seen: obj.cameras_seen,
+      honoured: obj.honoured,
+      stored: obj.stored,
+      timestamp: obj.timestamp,
+      place_id: placeId,
+      signal_hash: obj.signal_hash.toLowerCase(),
+      camera_signature: cameraSignature,
+    };
+  }
+
+  /**
+   * Deterministic JSON serializer matching Rust `ReceiptV2::to_json()` key order.
+   * Pass `{ compact: true }` to omit optional `null` fields.
+   * @param {string | Record<string, unknown>} receipt
+   * @param {{ compact?: boolean }} [opts]
+   * @returns {string}
+   */
+  function serializeReceipt(receipt, opts = {}) {
+    const r = parseReceipt(receipt);
+    const compact = Boolean(opts && opts.compact);
+    const out = {
+      version: r.version,
+      cameras_seen: r.cameras_seen,
+      honoured: r.honoured,
+      stored: r.stored,
+      timestamp: r.timestamp,
+    };
+    if (!compact || r.place_id !== null) out.place_id = r.place_id;
+    out.signal_hash = r.signal_hash;
+    if (!compact || r.camera_signature !== null) out.camera_signature = r.camera_signature;
+    return JSON.stringify(out);
+  }
+
+  /**
+   * Build a strictly validated PERIMETER-2 receipt for a signal.
+   * Never includes faces, names, locations, MAC addresses, or ephemeral IDs.
+   * @param {string | Record<string, unknown>} signal
+   * @param {{
+   *   camerasSeen?: number,
+   *   cameras_seen?: number,
+   *   honoured?: number,
+   *   stored?: number,
+   *   timestamp?: number,
+   *   placeId?: string | null,
+   *   place_id?: string | null,
+   *   signalHash?: string,
+   *   signal_hash?: string,
+   *   cameraSignature?: string | null,
+   *   camera_signature?: string | null
+   * }} [opts]
+   */
+  function buildReceipt(signal, opts = {}) {
+    const s = parseSignal(signal);
+    const o = opts || {};
+    const rawTimestamp = o.timestamp !== undefined ? o.timestamp : normalizeNow(undefined);
+    const candidate = {
+      version: VERSION_V2,
+      cameras_seen: o.camerasSeen !== undefined ? o.camerasSeen : (o.cameras_seen !== undefined ? o.cameras_seen : 0),
+      honoured: o.honoured !== undefined ? o.honoured : 0,
+      stored: o.stored !== undefined ? o.stored : 0,
+      timestamp: typeof rawTimestamp === 'number' && Number.isFinite(rawTimestamp) && rawTimestamp >= 0
+        ? Math.floor(rawTimestamp)
+        : rawTimestamp,
+      place_id: o.placeId !== undefined ? o.placeId : (o.place_id !== undefined ? o.place_id : null),
+      signal_hash: o.signalHash !== undefined ? o.signalHash : (o.signal_hash !== undefined ? o.signal_hash : signalHash(s)),
+      camera_signature: o.cameraSignature !== undefined
+        ? o.cameraSignature
+        : (o.camera_signature !== undefined ? o.camera_signature : null),
+    };
+    return parseReceipt(candidate);
+  }
+
+  /**
+   * Canonical string signed by a place's Ed25519 key (docs/specs/SPEC-V2.md §5.1).
+   * Byte-for-byte identical to Rust `ReceiptV2::receipt_canonical_string()`.
+   * @param {string | Record<string, unknown>} receipt
+   * @returns {string}
+   */
+  function receiptCanonicalString(receipt) {
+    const r = parseReceipt(receipt);
+    return (
+      `PERIMETER-2-RECEIPT|${r.cameras_seen}|${r.honoured}|${r.stored}|` +
+      `${r.timestamp}|${r.place_id !== null ? r.place_id : ''}|${r.signal_hash}`
+    );
+  }
+
+  /**
+   * Synchronously verify a PERIMETER-2 receipt against its signal (5 checks of `docs/guides/VERIFY.md`).
+   * Strictly validates both receipt and signal schemas (including JSON string inputs).
+   * `camera_signature_valid` is always `null` here; use `verifyReceiptSigned` for the 6th Ed25519 check.
+   * @param {string | Record<string, unknown>} receipt
+   * @param {string | Record<string, unknown>} signal
+   * @param {number} [now]
+   */
+  function verifyReceipt(receipt, signal, now) {
+    const r = parseReceipt(receipt);
+    const s = parseSignal(signal);
+    const t = normalizeNow(now);
+
+    const checks = {
+      signal_hash_matches: constantTimeEqual(r.signal_hash, signalHash(s)),
+      signal_valid_at_receipt: r.timestamp <= s.expires_at,
+      stored_is_zero: r.stored === 0,
+      honoured_all_seen: r.honoured === r.cameras_seen,
+      timestamp_not_in_future: r.timestamp <= t,
+      camera_signature_valid: null,
+    };
+
+    const ok =
+      checks.signal_hash_matches &&
+      checks.signal_valid_at_receipt &&
+      checks.stored_is_zero &&
+      checks.honoured_all_seen &&
+      checks.timestamp_not_in_future;
+
+    return {
+      checks,
+      ok,
+      fullyVerifiedWithSignature: false,
+    };
+  }
+
+  /**
+   * Sign a PERIMETER-2 receipt with the place's Ed25519 secret key (32-byte seed or 64-hex).
+   * Returns a new signed receipt with `camera_signature` populated.
+   * @param {string | Record<string, unknown>} receipt
+   * @param {Uint8Array | string} secretKey
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   */
+  async function signReceiptEd25519(receipt, secretKey, opts = {}) {
+    const r = parseReceipt(receipt);
+    const sigHex = await signEd25519(receiptCanonicalString(r), secretKey, opts);
+    return {
+      ...r,
+      camera_signature: sigHex,
+    };
+  }
+
+  /**
+   * Verify a receipt's Ed25519 `camera_signature` against a place's public key.
+   * Returns `null` if unsigned, `true` if valid, `false` if tampered or wrong key.
+   * Throws `ED25519_NOT_AVAILABLE` if Ed25519 crypto is unavailable (matching Rust).
+   * @param {string | Record<string, unknown>} receipt
+   * @param {Uint8Array | string} placePublicKey
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   * @returns {Promise<boolean | null>}
+   */
+  async function verifyReceiptSignature(receipt, placePublicKey, opts = {}) {
+    const r = parseReceipt(receipt);
+    if (r.camera_signature === null) {
+      return null;
+    }
+    return verifyEd25519(receiptCanonicalString(r), placePublicKey, r.camera_signature, opts);
+  }
+
+  /**
+   * Full 6-check async receipt verification: 5 synchronous `verifyReceipt` checks
+   * PLUS Ed25519 place signature verification (`camera_signature_valid`).
+   * Parity with Rust `verify_receipt_v2_signed`: if Ed25519 is unavailable,
+   * `camera_signature_valid` remains `null` (neither falsely `true` nor `false`).
+   * @param {string | Record<string, unknown>} receipt
+   * @param {string | Record<string, unknown>} signal
+   * @param {Uint8Array | string} placePublicKey
+   * @param {number} [now]
+   * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+   */
+  async function verifyReceiptSigned(receipt, signal, placePublicKey, now, opts = {}) {
+    const base = verifyReceipt(receipt, signal, now);
+    let sigValid = null;
+    try {
+      sigValid = await verifyReceiptSignature(receipt, placePublicKey, opts);
+    } catch (err) {
+      if (err instanceof PerimeterError && err.code === ERROR_CODES.ED25519_NOT_AVAILABLE) {
+        sigValid = null;
+      } else {
+        throw err;
+      }
+    }
+    const checks = {
+      ...base.checks,
+      camera_signature_valid: sigValid,
+    };
+    return {
+      checks,
+      ok: base.ok,
+      fullyVerifiedWithSignature: base.ok && sigValid === true,
+    };
+  }
+
+  /**
+   * Compute a deterministic RFC 6962-style domain-separated SHA-256 Merkle root over
+   * an ordered list of PERIMETER-2 receipts:
+   * - Empty list: `sha256Hex('')`
+   * - Leaf: `sha256(0x00 || utf8(receiptCanonicalString(r)))`
+   * - Node: `sha256(0x01 || left || right)` (duplicating the last node on odd levels)
+   *
+   * @param {Array<string | Record<string, unknown>>} receipts
+   * @returns {string} 64-char lowercase hex Merkle root
+   */
+  function computeReceiptMerkleRoot(receipts) {
+    if (!Array.isArray(receipts)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'computeReceiptMerkleRoot expects an array');
+    }
+    if (receipts.length === 0) {
+      return sha256Hex('');
+    }
+
+    let level = receipts.map((item) => {
+      const canonBytes = utf8Bytes(receiptCanonicalString(item));
+      const leafInput = new Uint8Array(1 + canonBytes.length);
+      leafInput[0] = 0x00;
+      leafInput.set(canonBytes, 1);
+      return sha256Bytes(leafInput);
+    });
+
+    while (level.length > 1) {
+      const next = [];
+      for (let i = 0; i < level.length; i += 2) {
+        const left = level[i];
+        const right = i + 1 < level.length ? level[i + 1] : left;
+        const nodeInput = new Uint8Array(1 + 32 + 32);
+        nodeInput[0] = 0x01;
+        nodeInput.set(left, 1);
+        nodeInput.set(right, 33);
+        next.push(sha256Bytes(nodeInput));
+      }
+      level = next;
+    }
+
+    return bytesToHex(level[0]);
+  }
+
+  /**
+   * Audit a multi-receipt session chain against a signal:
+   * - Verifies all 5 checks per receipt
+   * - Verifies Ed25519 signatures against current & rotated place keys (7-day grace window)
+   * - Detects replayed/duplicate receipts
+   * - Verifies monotonic non-decreasing timestamps
+   * - Computes deterministic Merkle root over the session receipts
+   *
+   * @param {Array<string | Record<string, unknown>>} receipts
+   * @param {string | Record<string, unknown>} signal
+   * @param {{
+   *   now?: number,
+   *   placeKeys?: Array<string | { publicKey: string, rotatedAt?: number | null }>,
+   *   requireSignatures?: boolean,
+   *   provider?: object | null,
+   *   subtle?: SubtleCrypto | null
+   * }} [opts]
+   */
+  async function verifyReceiptChain(receipts, signal, opts = {}) {
+    if (!Array.isArray(receipts)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'verifyReceiptChain expects an array of receipts');
+    }
+    const s = parseSignal(signal);
+    const t = normalizeNow(opts.now);
+    const requireSignatures = Boolean(opts.requireSignatures);
+    const cryptoOpts = { provider: opts.provider, subtle: opts.subtle };
+    if (opts.provider === undefined) delete cryptoOpts.provider;
+    if (opts.subtle === undefined) delete cryptoOpts.subtle;
+
+    const keyEntries = Array.isArray(opts.placeKeys)
+      ? opts.placeKeys.map((entry) => {
+          if (typeof entry === 'string') {
+            return { publicKey: entry, rotatedAt: null };
+          }
+          if (isPlainObject(entry) && typeof entry.publicKey === 'string') {
+            return {
+              publicKey: entry.publicKey,
+              rotatedAt: entry.rotatedAt !== undefined && entry.rotatedAt !== null ? entry.rotatedAt : null,
+            };
+          }
+          throw new PerimeterError(ERROR_CODES.INVALID_KEY, 'Invalid placeKeys entry');
+        })
+      : [];
+
+    const parsedReceipts = receipts.map((r) => parseReceipt(r));
+    const seenCanon = new Map();
+    const replays = [];
+    const results = [];
+    let monotonicTimestamps = true;
+    let totalCamerasSeen = 0;
+    let totalHonoured = 0;
+    let totalStored = 0;
+
+    for (let i = 0; i < parsedReceipts.length; i++) {
+      const r = parsedReceipts[i];
+      const canon = receiptCanonicalString(r);
+
+      if (seenCanon.has(canon)) {
+        replays.push({ index: i, duplicateOf: seenCanon.get(canon) });
+      } else {
+        seenCanon.set(canon, i);
+      }
+
+      if (i > 0 && r.timestamp < parsedReceipts[i - 1].timestamp) {
+        monotonicTimestamps = false;
+      }
+
+      totalCamerasSeen += r.cameras_seen;
+      totalHonoured += r.honoured;
+      totalStored += r.stored;
+
+      const base = verifyReceipt(r, s, t);
+      let sigValid = null;
+      let matchedKey = null;
+
+      if (r.camera_signature !== null && keyEntries.length > 0) {
+        let attemptedKey = false;
+        let ed25519Unavailable = false;
+        for (const k of keyEntries) {
+          if (k.rotatedAt !== null) {
+            // Enforce 7-day grace window at both audit time and receipt timestamp
+            if (!oldKeyStillVerifiable(k.rotatedAt, t) || !oldKeyStillVerifiable(k.rotatedAt, r.timestamp)) {
+              continue;
+            }
+          }
+          attemptedKey = true;
+          try {
+            const valid = await verifyReceiptSignature(r, k.publicKey, cryptoOpts);
+            if (valid === true) {
+              sigValid = true;
+              matchedKey = k.publicKey.toLowerCase();
+              break;
+            }
+          } catch (err) {
+            if (err instanceof PerimeterError && err.code === ERROR_CODES.ED25519_NOT_AVAILABLE) {
+              ed25519Unavailable = true;
+              break;
+            }
+            throw err;
+          }
+        }
+        if (sigValid !== true && !ed25519Unavailable) {
+          // Signature was present; either no eligible key matched or all eligible keys failed
+          sigValid = attemptedKey ? false : false;
+        }
+      }
+
+      const checks = {
+        ...base.checks,
+        camera_signature_valid: sigValid,
+      };
+      const fullyVerifiedWithSignature = base.ok && sigValid === true;
+      results.push({
+        index: i,
+        checks,
+        ok: base.ok,
+        fullyVerifiedWithSignature,
+        matchedKey,
+      });
+    }
+
+    const noReplays = replays.length === 0;
+    const allChecksOk = results.length > 0 && results.every((r) => r.ok);
+    const allSignedVerified = results.length > 0 && results.every((r) => r.fullyVerifiedWithSignature);
+    const ok = allChecksOk && noReplays && (!requireSignatures || allSignedVerified);
+    const merkleRoot = computeReceiptMerkleRoot(parsedReceipts);
+
+    return {
+      ok,
+      allSignedVerified,
+      noReplays,
+      monotonicTimestamps,
+      merkleRoot,
+      totals: {
+        camerasSeen: totalCamerasSeen,
+        honoured: totalHonoured,
+        stored: totalStored,
+      },
+      replays,
+      results,
+    };
+  }
+
+  // ==========================================================================
+  // src/gatt.js
+  // ==========================================================================
+  /**
+   * PERIMETER GATT Payload framing + ATT chunking/reassembly (docs/specs/SPEC-GATT.md §2.2, §6).
+   *
+   * Wire format:
+   *   [0..2]  payload byte length, u16 little-endian (1..=510)
+   *   [2..]   UTF-8 JSON (total frame <= 512 bytes)
+   */
+
+
+
+
+
+
+  /**
+   * Frame a JSON string into a GATT payload: 2-byte u16 LE length + UTF-8 JSON.
+   * Rejects empty payloads or payloads exceeding `GATT_MAX_PAYLOAD_BYTES` (512 bytes total).
+   * @param {string} json
+   * @returns {Uint8Array}
+   */
+  function encodeGattPayload(json) {
+    if (typeof json !== 'string') {
+      throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'GATT payload must be a JSON string');
+    }
+    const body = utf8Bytes(json);
+    if (body.length === 0) {
+      throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'GATT payload cannot be empty');
+    }
+    if (body.length + 2 > GATT_MAX_PAYLOAD_BYTES) {
+      throw new PerimeterError(
+        ERROR_CODES.PAYLOAD_TOO_LARGE,
+        `GATT payload too large: ${body.length + 2} bytes (max ${GATT_MAX_PAYLOAD_BYTES})`
+      );
+    }
+    const out = new Uint8Array(body.length + 2);
+    out[0] = body.length & 0xff;
+    out[1] = (body.length >>> 8) & 0xff;
+    out.set(body, 2);
+    return out;
+  }
+
+  /**
+   * Decode a framed GATT payload back into its UTF-8 JSON string.
+   * Enforces exact length match, <= 512-byte ceiling, and fatal UTF-8 decoding.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} input
+   * @returns {string}
+   */
+  function decodeGattPayload(input) {
+    const bytes = toUint8Array(input, ERROR_CODES.INVALID_GATT_PAYLOAD);
+    if (bytes.length < 2) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_GATT_PAYLOAD,
+        'GATT payload too short: expected 2-byte u16 LE length header'
+      );
+    }
+    const declared = bytes[0] | (bytes[1] << 8);
+    if (declared === 0) {
+      throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'GATT payload declared length is 0');
+    }
+    if (declared + 2 > GATT_MAX_PAYLOAD_BYTES) {
+      throw new PerimeterError(
+        ERROR_CODES.PAYLOAD_TOO_LARGE,
+        `GATT declared payload too large: ${declared + 2} bytes (max ${GATT_MAX_PAYLOAD_BYTES})`
+      );
+    }
+    if (bytes.length !== declared + 2) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_GATT_PAYLOAD,
+        `GATT payload length mismatch: declared ${declared} bytes, received ${bytes.length - 2}`
+      );
+    }
+    return utf8DecodeStrict(bytes.subarray(2));
+  }
+
+  /**
+   * Encode a PERIMETER signal (Signal object or JSON string) into a GATT payload.
+   * @param {string | Record<string, unknown>} signal
+   * @param {{ compact?: boolean }} [opts]
+   * @returns {Uint8Array}
+   */
+  function encodeGattSignal(signal, opts = {}) {
+    const json = typeof signal === 'string' ? signal : serializeSignal(signal, opts);
+    return encodeGattPayload(json);
+  }
+
+  /**
+   * Decode a GATT payload and strictly validate it as a PERIMETER-1/2 Signal.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} bytes
+   */
+  function decodeGattSignal(bytes) {
+    const json = decodeGattPayload(bytes);
+    return parseSignal(json);
+  }
+
+  /**
+   * Encode a PERIMETER-2 receipt (ReceiptV2 object or JSON string) into a GATT payload.
+   * @param {string | Record<string, unknown>} receipt
+   * @param {{ compact?: boolean }} [opts]
+   * @returns {Uint8Array}
+   */
+  function encodeGattReceipt(receipt, opts = {}) {
+    const json = typeof receipt === 'string' ? receipt : serializeReceipt(receipt, opts);
+    return encodeGattPayload(json);
+  }
+
+  /**
+   * Decode a GATT payload and strictly validate it as a PERIMETER-2 ReceiptV2.
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} bytes
+   */
+  function decodeGattReceipt(bytes) {
+    const json = decodeGattPayload(bytes);
+    return parseReceipt(json);
+  }
+
+  /**
+   * Split a GATT payload into BLE ATT packets respecting the negotiated ATT_MTU
+   * (usable payload per packet = `mtu - 3`; default MTU 23 => 20 bytes per chunk).
+   * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} payload
+   * @param {number} [mtu]
+   * @returns {Uint8Array[]}
+   */
+  function chunkAttPayload(payload, mtu = 23) {
+    const bytes = toUint8Array(payload, ERROR_CODES.INVALID_GATT_PAYLOAD);
+    if (typeof mtu !== 'number' || !Number.isInteger(mtu) || mtu < 4) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_GATT_PAYLOAD,
+        'ATT MTU must be an integer >= 4 (BLE minimum is 23)'
+      );
+    }
+    const chunkSize = mtu - 3;
+    if (bytes.length === 0) return [];
+    const chunks = [];
+    for (let off = 0; off < bytes.length; off += chunkSize) {
+      chunks.push(bytes.slice(off, Math.min(off + chunkSize, bytes.length)));
+    }
+    return chunks;
+  }
+
+  /**
+   * Reassemble BLE ATT chunks into a single Uint8Array, enforcing a maximum byte limit.
+   * @param {Array<Uint8Array | ArrayBuffer | ArrayBufferView | number[]>} chunks
+   * @param {number} [maxBytes]
+   * @returns {Uint8Array}
+   */
+  function reassembleAttChunks(chunks, maxBytes = GATT_MAX_PAYLOAD_BYTES) {
+    if (!Array.isArray(chunks)) {
+      throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'ATT chunks must be an array');
+    }
+    if (typeof maxBytes !== 'number' || !Number.isInteger(maxBytes) || maxBytes < 1) {
+      throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'maxBytes must be a positive integer');
+    }
+    const normalized = [];
+    let total = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      const part = toUint8Array(chunks[i], ERROR_CODES.INVALID_GATT_PAYLOAD);
+      total += part.length;
+      if (total > maxBytes) {
+        throw new PerimeterError(
+          ERROR_CODES.PAYLOAD_TOO_LARGE,
+          `Reassembled ATT payload exceeds maximum ${maxBytes} bytes`
+        );
+      }
+      normalized.push(part);
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const part of normalized) {
+      out.set(part, offset);
+      offset += part.length;
+    }
+    return out;
+  }
+
+  // ==========================================================================
+  // src/redaction.js
+  // ==========================================================================
+  /**
+   * PERIMETER Local Canvas / ImageData Redaction Pipeline.
+   *
+   * Pure pixel redaction (blur, pixelate, silhouette) operating locally on
+   * `ImageData`-like RGBA buffers or Canvas2D contexts.
+   * - Zero face detection (caller supplies locally detected face rects)
+   * - Zero network calls, zero uploads, zero telemetry
+   * - Optional `failClosedOnNoRegions` mode: if `no-face` is active (`decision.blur === true`)
+   *   but no face regions were detected, redacts the entire frame fail-closed.
+   */
+
+
+  const VALID_MODES = ['blur', 'pixelate', 'silhouette'];
+  const VALID_SHAPES = ['rect', 'ellipse'];
+
+  function clampInt(val, min, max) {
+    return Math.max(min, Math.min(max, Math.round(val)));
+  }
+
+  function insideShape(x, y, x0, y0, x1, y1, shape) {
+    if (shape !== 'ellipse') return true;
+    const rx = (x1 - x0) / 2;
+    const ry = (y1 - y0) / 2;
+    if (rx <= 0 || ry <= 0) return false;
+    const cx = x0 + rx;
+    const cy = y0 + ry;
+    const dx = (x + 0.5 - cx) / rx;
+    const dy = (y + 0.5 - cy) / ry;
+    return dx * dx + dy * dy <= 1;
+  }
+
+  /**
+   * Separable 2-pass box blur over an RGBA region (clipped to `shape`).
+   */
+  function applyBoxBlur(src, dst, width, height, region, radius, shape) {
+    const x0 = region.x;
+    const y0 = region.y;
+    const x1 = region.x + region.w;
+    const y1 = region.y + region.h;
+    if (x1 <= x0 || y1 <= y0) return;
+
+    const rw = x1 - x0;
+    const rh = y1 - y0;
+    const tmp = new Uint8ClampedArray(rw * rh * 4);
+
+    // Horizontal pass (samples clamped to frame bounds)
+    for (let y = y0; y < y1; y++) {
+      const rowOff = y * width;
+      const tmpRow = (y - y0) * rw;
+      for (let x = x0; x < x1; x++) {
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let aSum = 0;
+        let count = 0;
+        const sx0 = Math.max(0, x - radius);
+        const sx1 = Math.min(width - 1, x + radius);
+        for (let sx = sx0; sx <= sx1; sx++) {
+          const idx = (rowOff + sx) * 4;
+          rSum += src[idx];
+          gSum += src[idx + 1];
+          bSum += src[idx + 2];
+          aSum += src[idx + 3];
+          count++;
+        }
+        const outIdx = (tmpRow + (x - x0)) * 4;
+        tmp[outIdx] = (rSum / count) | 0;
+        tmp[outIdx + 1] = (gSum / count) | 0;
+        tmp[outIdx + 2] = (bSum / count) | 0;
+        tmp[outIdx + 3] = (aSum / count) | 0;
+      }
+    }
+
+    // Vertical pass
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (!insideShape(x, y, x0, y0, x1, y1, shape)) continue;
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let aSum = 0;
+        let count = 0;
+        const sy0 = Math.max(y0, y - radius);
+        const sy1 = Math.min(y1 - 1, y + radius);
+        for (let sy = sy0; sy <= sy1; sy++) {
+          const idx = ((sy - y0) * rw + (x - x0)) * 4;
+          rSum += tmp[idx];
+          gSum += tmp[idx + 1];
+          bSum += tmp[idx + 2];
+          aSum += tmp[idx + 3];
+          count++;
+        }
+        const dstIdx = (y * width + x) * 4;
+        dst[dstIdx] = (rSum / count) | 0;
+        dst[dstIdx + 1] = (gSum / count) | 0;
+        dst[dstIdx + 2] = (bSum / count) | 0;
+        dst[dstIdx + 3] = (aSum / count) | 0;
+      }
+    }
+  }
+
+  /**
+   * Pixelate an RGBA region into averaged `blockSize x blockSize` tiles.
+   */
+  function applyPixelate(src, dst, width, region, blockSize, shape) {
+    const x0 = region.x;
+    const y0 = region.y;
+    const x1 = region.x + region.w;
+    const y1 = region.y + region.h;
+    if (x1 <= x0 || y1 <= y0) return;
+
+    for (let by = y0; by < y1; by += blockSize) {
+      const byEnd = Math.min(y1, by + blockSize);
+      for (let bx = x0; bx < x1; bx += blockSize) {
+        const bxEnd = Math.min(x1, bx + blockSize);
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let aSum = 0;
+        let count = 0;
+
+        for (let y = by; y < byEnd; y++) {
+          for (let x = bx; x < bxEnd; x++) {
+            const idx = (y * width + x) * 4;
+            rSum += src[idx];
+            gSum += src[idx + 1];
+            bSum += src[idx + 2];
+            aSum += src[idx + 3];
+            count++;
+          }
+        }
+        const rAvg = (rSum / count) | 0;
+        const gAvg = (gSum / count) | 0;
+        const bAvg = (bSum / count) | 0;
+        const aAvg = (aSum / count) | 0;
+
+        for (let y = by; y < byEnd; y++) {
+          for (let x = bx; x < bxEnd; x++) {
+            if (!insideShape(x, y, x0, y0, x1, y1, shape)) continue;
+            const idx = (y * width + x) * 4;
+            dst[idx] = rAvg;
+            dst[idx + 1] = gAvg;
+            dst[idx + 2] = bAvg;
+            dst[idx + 3] = aAvg;
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Fill an RGBA region with a solid privacy silhouette color.
+   */
+  function applySilhouette(dst, width, region, color, shape) {
+    const x0 = region.x;
+    const y0 = region.y;
+    const x1 = region.x + region.w;
+    const y1 = region.y + region.h;
+    if (x1 <= x0 || y1 <= y0) return;
+
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (!insideShape(x, y, x0, y0, x1, y1, shape)) continue;
+        const idx = (y * width + x) * 4;
+        dst[idx] = color[0];
+        dst[idx + 1] = color[1];
+        dst[idx + 2] = color[2];
+        dst[idx + 3] = color[3];
+      }
+    }
+  }
+
+  /**
+   * Create a local pixel-redaction pipeline for Canvas2D and pure `ImageData`.
+   * @param {{
+   *   mode?: 'blur' | 'pixelate' | 'silhouette',
+   *   radius?: number,
+   *   blockSize?: number,
+   *   padRatio?: number,
+   *   shape?: 'rect' | 'ellipse',
+   *   silhouetteColor?: [number, number, number, number],
+   *   failClosedOnNoRegions?: boolean
+   * }} [options]
+   */
+  function createRedactionPipeline(options = {}) {
+    const mode = options.mode !== undefined ? options.mode : 'blur';
+    if (!VALID_MODES.includes(mode)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_FLAG,
+        `Invalid redaction mode "${String(mode)}": expected blur, pixelate, or silhouette`
+      );
+    }
+    const shape = options.shape !== undefined ? options.shape : 'ellipse';
+    if (!VALID_SHAPES.includes(shape)) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_FLAG,
+        `Invalid redaction shape "${String(shape)}": expected rect or ellipse`
+      );
+    }
+    const radius = options.radius !== undefined ? clampInt(options.radius, 1, 64) : 12;
+    const blockSize = options.blockSize !== undefined ? clampInt(options.blockSize, 2, 128) : 12;
+    const padRatio =
+      typeof options.padRatio === 'number' && Number.isFinite(options.padRatio) && options.padRatio >= 0
+        ? options.padRatio
+        : 0.15;
+    const failClosedOnNoRegions = Boolean(options.failClosedOnNoRegions);
+    const silhouetteColor =
+      Array.isArray(options.silhouetteColor) && options.silhouetteColor.length === 4
+        ? options.silhouetteColor.map((c) => clampInt(c, 0, 255))
+        : [18, 24, 38, 255];
+
+    const config = Object.freeze({
+      mode,
+      radius,
+      blockSize,
+      padRatio,
+      shape,
+      silhouetteColor: Object.freeze(silhouetteColor),
+      failClosedOnNoRegions,
+    });
+
+    function expandRegions(regions, width, height) {
+      if (!Array.isArray(regions)) return [];
+      const out = [];
+      for (const r of regions) {
+        if (!r || typeof r.x !== 'number' || typeof r.y !== 'number' || typeof r.w !== 'number' || typeof r.h !== 'number') {
+          continue;
+        }
+        if (r.w <= 0 || r.h <= 0) continue;
+        const padX = r.w * padRatio;
+        const padY = r.h * padRatio;
+        const x0 = Math.max(0, Math.floor(r.x - padX));
+        const y0 = Math.max(0, Math.floor(r.y - padY));
+        const x1 = Math.min(width, Math.ceil(r.x + r.w + padX));
+        const y1 = Math.min(height, Math.ceil(r.y + r.h + padY));
+        if (x1 > x0 && y1 > y0) {
+          out.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+        }
+      }
+      return out;
+    }
+
+    function resolveRegions(regionsOrDecision, width, height) {
+      if (regionsOrDecision && !Array.isArray(regionsOrDecision) && typeof regionsOrDecision === 'object') {
+        // Decision object from decide()
+        if (!regionsOrDecision.blur) {
+          return { regions: [], shapeOverride: null, applied: false };
+        }
+        const expanded = expandRegions(regionsOrDecision.regions || [], width, height);
+        if (expanded.length === 0 && failClosedOnNoRegions) {
+          return {
+            regions: [{ x: 0, y: 0, w: width, h: height }],
+            shapeOverride: 'rect',
+            applied: true,
+          };
+        }
+        return { regions: expanded, shapeOverride: null, applied: expanded.length > 0 };
+      }
+      const expanded = expandRegions(regionsOrDecision || [], width, height);
+      if (expanded.length === 0 && failClosedOnNoRegions) {
+        return {
+          regions: [{ x: 0, y: 0, w: width, h: height }],
+          shapeOverride: 'rect',
+          applied: true,
+        };
+      }
+      return { regions: expanded, shapeOverride: null, applied: expanded.length > 0 };
+    }
+
+    /**
+     * Redact an `ImageData`-like RGBA buffer (`{ width, height, data }`).
+     * Returns a new `{ width, height, data: Uint8ClampedArray }` without mutating input.
+     * @param {{ width: number, height: number, data: Uint8ClampedArray | Uint8Array }} imageData
+     * @param {Array<{ x: number, y: number, w: number, h: number }> | { blur: boolean, regions: Array<{ x: number, y: number, w: number, h: number }> }} regionsOrDecision
+     */
+    function redactImageData(imageData, regionsOrDecision) {
+      if (
+        !imageData ||
+        typeof imageData.width !== 'number' ||
+        typeof imageData.height !== 'number' ||
+        !imageData.data ||
+        imageData.data.length !== imageData.width * imageData.height * 4
+      ) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_JSON,
+          'Invalid ImageData: expected { width, height, data } with length === width * height * 4'
+        );
+      }
+      const { width, height, data } = imageData;
+      const dst = new Uint8ClampedArray(data);
+      const resolved = resolveRegions(regionsOrDecision, width, height);
+      if (!resolved.applied) {
+        return { width, height, data: dst };
+      }
+
+      const activeShape = resolved.shapeOverride || shape;
+      for (const region of resolved.regions) {
+        if (mode === 'blur') {
+          applyBoxBlur(data, dst, width, height, region, radius, activeShape);
+        } else if (mode === 'pixelate') {
+          applyPixelate(data, dst, width, region, blockSize, activeShape);
+        } else {
+          applySilhouette(dst, width, region, silhouetteColor, activeShape);
+        }
+      }
+
+      return { width, height, data: dst };
+    }
+
+    /**
+     * Redact an HTMLCanvasElement or OffscreenCanvas in place via its 2D context.
+     * @param {HTMLCanvasElement | OffscreenCanvas} canvas
+     * @param {Array<{ x: number, y: number, w: number, h: number }> | { blur: boolean, regions: Array<{ x: number, y: number, w: number, h: number }> }} regionsOrDecision
+     * @returns {boolean} true if redaction was applied
+     */
+    function redactCanvas(canvas, regionsOrDecision) {
+      if (!canvas || typeof canvas.getContext !== 'function') {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Expected a Canvas with getContext("2d")');
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx || typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') {
+        throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Canvas 2D context unavailable');
+      }
+      const width = canvas.width;
+      const height = canvas.height;
+      if (width <= 0 || height <= 0) return false;
+      const resolved = resolveRegions(regionsOrDecision, width, height);
+      if (!resolved.applied) return false;
+
+      const frame = ctx.getImageData(0, 0, width, height);
+      const redacted = redactImageData(frame, regionsOrDecision);
+      if (typeof ImageData !== 'undefined') {
+        ctx.putImageData(new ImageData(redacted.data, width, height), 0, 0);
+      } else {
+        frame.data.set(redacted.data);
+        ctx.putImageData(frame, 0, 0);
+      }
+      return true;
+    }
+
+    return {
+      config,
+      expandRegions,
+      redactImageData,
+      redactCanvas,
+    };
+  }
+
+  // ==========================================================================
+  // src/bluetooth.js
+  // ==========================================================================
+  /**
+   * PERIMETER Web Bluetooth Adapter & SPEC-GATT.md §3 7-Step Ephemeral Reader.
+   *
+   * Implements:
+   * - Capability detection (`getWebBluetoothCapabilities`)
+   * - 7-step ephemeral GATT read (`createBleScanner`):
+   *   1. Decode 10-byte BLE advertisement
+   *   2. Check expiry & 15-minute ephemeral_id deduplication (no repeated reads)
+   *   3. Ephemeral GATT connect (no pairing, 5-second AbortController session timeout)
+   *   4. Discover PERIMETER service (...0001) + signal characteristic (...0002)
+   *   5. Read & validate GATT signal payload + Ed25519 verification (fail-safe to announcement)
+   *   6. Optional read of receipt characteristic (...0003)
+   *   7. Guaranteed immediate `disconnect()` in `finally`
+   * - `stop()` wipes all in-memory ephemeral IDs and aborts active sessions.
+   * - Injectable `transport` for deterministic headless unit tests.
+   */
+
+
+
+
+
+
+  const SERVICE_UUID_LOWER = PERIMETER_BLE_SERVICE_UUID.toLowerCase();
+  const SIGNAL_CHAR_UUID_LOWER = PERIMETER_GATT_SIGNAL_CHAR_UUID.toLowerCase();
+  const RECEIPT_CHAR_UUID_LOWER = PERIMETER_GATT_RECEIPT_CHAR_UUID.toLowerCase();
+
+  /**
+   * Inspect Web Bluetooth capabilities in the current runtime (browser, Edge, or Node).
+   * @param {Navigator | Record<string, unknown>} [nav]
+   */
+  function getWebBluetoothCapabilities(nav) {
+    const n = nav !== undefined ? nav : (typeof globalThis !== 'undefined' ? globalThis.navigator : undefined);
+    const bt = n && typeof n === 'object' ? n.bluetooth : undefined;
+    return {
+      supported: Boolean(bt),
+      canRequestDevice: Boolean(bt && typeof bt.requestDevice === 'function'),
+      canScan: Boolean(bt && typeof bt.requestLEScan === 'function'),
+      canGetAvailability: Boolean(bt && typeof bt.getAvailability === 'function'),
+      secureContext: Boolean(typeof globalThis !== 'undefined' && globalThis.isSecureContext),
+    };
+  }
+
+  function createAbortError(message) {
+    const err = new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, message, { timedOut: true });
+    return err;
+  }
+
+  function raceWithAbort(promise, abortSignal, timeoutLabel) {
+    if (abortSignal.aborted) {
+      return Promise.reject(createAbortError(timeoutLabel));
+    }
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(createAbortError(timeoutLabel));
+      abortSignal.addEventListener('abort', onAbort, { once: true });
+      Promise.resolve(promise).then(
+        (val) => {
+          abortSignal.removeEventListener('abort', onAbort);
+          resolve(val);
+        },
+        (err) => {
+          abortSignal.removeEventListener('abort', onAbort);
+          reject(err);
+        }
+      );
+    });
+  }
+
+  function defaultWebBluetoothTransport(nav) {
+    const n = nav !== undefined ? nav : (typeof globalThis !== 'undefined' ? globalThis.navigator : undefined);
+    return {
+      async requestDevice(abortSignal) {
+        if (!n || !n.bluetooth || typeof n.bluetooth.requestDevice !== 'function') {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_BLE_FRAME,
+            'Web Bluetooth navigator.bluetooth.requestDevice is unavailable in this environment'
+          );
+        }
+        return raceWithAbort(
+          n.bluetooth.requestDevice({
+            filters: [{ services: [SERVICE_UUID_LOWER] }],
+            optionalServices: [SERVICE_UUID_LOWER],
+          }),
+          abortSignal,
+          'Web Bluetooth device selection timed out'
+        );
+      },
+      async connect(device, abortSignal) {
+        if (!device || !device.gatt || typeof device.gatt.connect !== 'function') {
+          throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Bluetooth device has no GATT interface');
+        }
+        const server = await raceWithAbort(
+          device.gatt.connect(),
+          abortSignal,
+          'GATT connection timed out'
+        );
+        return {
+          async getPrimaryService(uuid) {
+            return server.getPrimaryService(uuid.toLowerCase());
+          },
+          disconnect() {
+            if (typeof server.disconnect === 'function') {
+              server.disconnect();
+            } else if (device.gatt && typeof device.gatt.disconnect === 'function') {
+              device.gatt.disconnect();
+            }
+          },
+        };
+      },
+    };
+  }
+
+  function normalizeReadBytes(val) {
+    if (val instanceof Uint8Array) return val;
+    if (val instanceof ArrayBuffer) return new Uint8Array(val);
+    if (ArrayBuffer.isView(val)) return new Uint8Array(val.buffer, val.byteOffset, val.byteLength);
+    if (Array.isArray(val)) return new Uint8Array(val);
+    throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'Unexpected GATT characteristic read value');
+  }
+
+  /**
+   * Create an ephemeral SPEC-GATT.md §3 BLE/GATT scanner & reader.
+   * @param {{
+   *   timeoutMs?: number,
+   *   dedupeWindowMs?: number,
+   *   readReceipt?: boolean,
+   *   verifySignature?: boolean,
+   *   cryptoOpts?: { provider?: object | null, subtle?: SubtleCrypto | null },
+   *   transport?: {
+   *     requestDevice?: (abortSignal: AbortSignal) => Promise<unknown>,
+   *     connect: (device: unknown, abortSignal: AbortSignal) => Promise<{
+   *       getPrimaryService: (uuid: string) => Promise<{
+   *         getCharacteristic: (uuid: string) => Promise<{ readValue: () => Promise<Uint8Array | ArrayBuffer | DataView> }>
+   *       }>,
+   *       disconnect: () => void | Promise<void>
+   *     }>
+   *   },
+   *   navigator?: Navigator,
+   *   now?: () => number,
+   *   onSignal?: (result: Record<string, unknown>) => void
+   * }} [opts]
+   */
+  function createBleScanner(opts = {}) {
+    const timeoutMs =
+      typeof opts.timeoutMs === 'number' && opts.timeoutMs > 0
+        ? opts.timeoutMs
+        : GATT_SESSION_TIMEOUT_SECS * 1000;
+    const dedupeWindowMs =
+      typeof opts.dedupeWindowMs === 'number' && opts.dedupeWindowMs > 0
+        ? opts.dedupeWindowMs
+        : EPHEMERAL_ID_ROTATION_SECS * 1000;
+    const readReceipt = Boolean(opts.readReceipt);
+    const verifySignature = opts.verifySignature !== false;
+    const cryptoOpts = opts.cryptoOpts || {};
+    const transport = opts.transport || defaultWebBluetoothTransport(opts.navigator);
+    const clockMs = typeof opts.now === 'function' ? opts.now : () => Date.now();
+    const onSignal = typeof opts.onSignal === 'function' ? opts.onSignal : null;
+
+    /** Ephemeral deduplication map: ephemeral_id -> seenAtMs (never persisted, cleared on stop()). */
+    const seenEphemerals = new Map();
+    /** Active AbortControllers for clean cancellation on stop(). */
+    const activeControllers = new Set();
+    let stopped = false;
+
+    function pruneSeen(nowMs) {
+      const cutoff = nowMs - dedupeWindowMs;
+      for (const [id, seenAt] of seenEphemerals.entries()) {
+        if (seenAt <= cutoff) {
+          seenEphemerals.delete(id);
+        }
+      }
+    }
+
+    /**
+     * Execute steps 3–7 of SPEC-GATT.md §3: connect, discover, read signal (+ optional receipt),
+     * verify Ed25519, and unconditionally disconnect in `finally` within `timeoutMs`.
+     */
+    async function readGattSession(device, announcement) {
+      const controller = new AbortController();
+      activeControllers.add(controller);
+      let timer = null;
+      let timedOut = false;
+      let session = null;
+      let disconnected = false;
+
+      const armTimer = () => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs);
+      };
+
+      try {
+        armTimer();
+        session = await raceWithAbort(
+          transport.connect(device, controller.signal),
+          controller.signal,
+          `GATT session exceeded ${timeoutMs}ms timeout`
+        );
+
+        let service;
+        try {
+          service = await raceWithAbort(
+            session.getPrimaryService(SERVICE_UUID_LOWER),
+            controller.signal,
+            'GATT service discovery timed out'
+          );
+        } catch (err) {
+          if (timedOut || controller.signal.aborted) throw err;
+          // Step 3 fallback: service absent -> honour announcement only (Golden Rule)
+          return {
+            source: 'announcement',
+            announcement,
+            signal: null,
+            signalVerified: null,
+            receipt: null,
+            fallbackReason: 'PERIMETER GATT service absent — honouring BLE announcement only',
+            disconnected: true,
+            timedOut: false,
+          };
+        }
+
+        let signalChar;
+        try {
+          signalChar = await raceWithAbort(
+            service.getCharacteristic(SIGNAL_CHAR_UUID_LOWER),
+            controller.signal,
+            'GATT signal characteristic discovery timed out'
+          );
+        } catch (err) {
+          if (timedOut || controller.signal.aborted) throw err;
+          return {
+            source: 'announcement',
+            announcement,
+            signal: null,
+            signalVerified: null,
+            receipt: null,
+            fallbackReason: 'PERIMETER GATT signal characteristic absent — honouring BLE announcement only',
+            disconnected: true,
+            timedOut: false,
+          };
+        }
+
+        // Step 4: read signal characteristic
+        const rawSignalVal = await raceWithAbort(
+          signalChar.readValue(),
+          controller.signal,
+          'GATT signal read timed out'
+        );
+        const signal = decodeGattSignal(normalizeReadBytes(rawSignalVal));
+
+        // Step 5: verify Ed25519 signature if requested & announced
+        let signalVerified = null;
+        if (verifySignature && signal.sig_alg === 'ed25519') {
+          try {
+            signalVerified = await verifySignalEd25519(signal, cryptoOpts);
+          } catch (err) {
+            if (err instanceof PerimeterError && err.code === ERROR_CODES.ED25519_NOT_AVAILABLE) {
+              signalVerified = null;
+            } else {
+              signalVerified = false;
+            }
+          }
+        }
+
+        // Step 7 (optional, before disconnect): read receipt characteristic (...0003)
+        let receipt = null;
+        if (readReceipt) {
+          try {
+            const receiptChar = await raceWithAbort(
+              service.getCharacteristic(RECEIPT_CHAR_UUID_LOWER),
+              controller.signal,
+              'GATT receipt characteristic discovery timed out'
+            );
+            const rawReceiptVal = await raceWithAbort(
+              receiptChar.readValue(),
+              controller.signal,
+              'GATT receipt read timed out'
+            );
+            receipt = decodeGattReceipt(normalizeReadBytes(rawReceiptVal));
+          } catch (err) {
+            if (timedOut || controller.signal.aborted) throw err;
+            // Receipt characteristic is optional; failure does not discard the signal.
+            receipt = null;
+          }
+        }
+
+        return {
+          source: 'gatt',
+          announcement,
+          signal,
+          signalVerified,
+          receipt,
+          fallbackReason: null,
+          disconnected: true,
+          timedOut: false,
+        };
+      } catch (err) {
+        if (announcement) {
+          // Golden Rule (SPEC-GATT §3): if GATT fails or times out after seeing an
+          // announcement, fall back safely to honouring the announcement flags.
+          return {
+            source: 'announcement',
+            announcement,
+            signal: null,
+            signalVerified: null,
+            receipt: null,
+            fallbackReason: err && err.message ? err.message : 'GATT session failed',
+            disconnected: true,
+            timedOut: timedOut || Boolean(err && err.details && err.details.timedOut),
+          };
+        }
+        throw err;
+      } finally {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        activeControllers.delete(controller);
+        // Step 6: GUARANTEED immediate disconnect
+        if (session && typeof session.disconnect === 'function') {
+          try {
+            await session.disconnect();
+            disconnected = true;
+          } catch {
+            // Ignore disconnect errors during cleanup
+          }
+        } else if (device && device.gatt && typeof device.gatt.disconnect === 'function') {
+          try {
+            device.gatt.disconnect();
+            disconnected = true;
+          } catch {
+            // Ignore disconnect errors during cleanup
+          }
+        }
+        void disconnected;
+      }
+    }
+
+    /**
+     * Process an observed 10-byte BLE advertisement (SPEC-GATT.md §3 steps 1–7).
+     * Deduplicates by `ephemeral_id` for 15 minutes and skips expired advertisements.
+     * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} advertisementBytes
+     * @param {unknown} [device] Optional BluetoothDevice / mock device for GATT read
+     */
+    async function handleAdvertisement(advertisementBytes, device) {
+      if (stopped) {
+        return { ignored: true, reason: 'scanner stopped' };
+      }
+      const nowMs = clockMs();
+      const nowSec = Math.floor(nowMs / 1000);
+      pruneSeen(nowMs);
+
+      const announcement = decodeBleAdvertisement(advertisementBytes);
+      if (isBleExpired(announcement, nowSec)) {
+        return {
+          ignored: true,
+          expired: true,
+          deduplicated: false,
+          announcement,
+          signal: null,
+          receipt: null,
+        };
+      }
+
+      if (seenEphemerals.has(announcement.ephemeral_id)) {
+        return {
+          ignored: true,
+          expired: false,
+          deduplicated: true,
+          announcement,
+          signal: null,
+          receipt: null,
+        };
+      }
+      seenEphemerals.set(announcement.ephemeral_id, nowMs);
+
+      let result;
+      if (device && transport && typeof transport.connect === 'function') {
+        result = await readGattSession(device, announcement);
+      } else {
+        result = {
+          source: 'announcement',
+          announcement,
+          signal: null,
+          signalVerified: null,
+          receipt: null,
+          fallbackReason: 'No GATT device available — honouring BLE announcement only',
+          disconnected: true,
+          timedOut: false,
+        };
+      }
+
+      const finalResult = {
+        ignored: false,
+        expired: false,
+        deduplicated: false,
+        ...result,
+      };
+      if (onSignal) onSignal(finalResult);
+      return finalResult;
+    }
+
+    /**
+     * Interactive Web Bluetooth flow: requests a nearby PERIMETER device and runs
+     * the ephemeral GATT read with 5s timeout and guaranteed disconnect.
+     */
+    async function requestAndRead() {
+      if (stopped) {
+        throw new PerimeterError(ERROR_CODES.INVALID_GATT_PAYLOAD, 'BLE scanner has been stopped');
+      }
+      if (!transport || typeof transport.requestDevice !== 'function') {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_BLE_FRAME,
+          'BLE transport does not support requestDevice()'
+        );
+      }
+      const selectController = new AbortController();
+      activeControllers.add(selectController);
+      try {
+        const device = await transport.requestDevice(selectController.signal);
+        const result = await readGattSession(device, null);
+        const finalResult = {
+          ignored: false,
+          expired: false,
+          deduplicated: false,
+          ...result,
+        };
+        if (onSignal) onSignal(finalResult);
+        return finalResult;
+      } finally {
+        activeControllers.delete(selectController);
+      }
+    }
+
+    /**
+     * Stop the scanner: aborts any active GATT sessions and wipes all ephemeral IDs from memory.
+     */
+    function stop() {
+      stopped = true;
+      for (const c of activeControllers) {
+        c.abort();
+      }
+      activeControllers.clear();
+      seenEphemerals.clear();
+    }
+
+    /**
+     * Re-enable a stopped scanner (starts with a clean ephemeral map).
+     */
+    function reset() {
+      stop();
+      stopped = false;
+    }
+
+    function getStats() {
+      return {
+        seenCount: seenEphemerals.size,
+        activeSessions: activeControllers.size,
+        stopped,
+      };
+    }
+
+    return {
+      handleAdvertisement,
+      requestAndRead,
+      pruneSeen: () => pruneSeen(clockMs()),
+      stop,
+      reset,
+      getStats,
+    };
+  }
+
+  return Object.freeze({
+    SDK_VERSION,
+    VERSION,
+    VERSION_V2,
+    PERIMETER_BLE_SERVICE_UUID,
+    PERIMETER_GATT_SIGNAL_CHAR_UUID,
+    PERIMETER_GATT_RECEIPT_CHAR_UUID,
+    BLE_ADVERTISEMENT_VERSION,
+    BLE_ADVERTISEMENT_LEN,
+    EPHEMERAL_ID_ROTATION_SECS,
+    ED25519_KEY_LIFETIME_SECS,
+    ED25519_GRACE_SECS,
+    GATT_MAX_PAYLOAD_BYTES,
+    GATT_SESSION_TIMEOUT_SECS,
+    KNOWN_FLAGS,
+    ERROR_CODES,
+    PerimeterError,
+    utf8Bytes,
+    utf8BytesFallback,
+    utf8DecodeStrict,
+    toUint8Array,
+    bytesToHex,
+    hexToBytes,
+    constantTimeEqual,
+    sha256Bytes,
+    sha256Hex,
+    hmacSha256Bytes,
+    hmacSha256Hex,
+    isEd25519Supported,
+    deriveEd25519PublicKey,
+    signEd25519,
+    verifyEd25519,
+    FORBIDDEN_CANONICAL_RE,
+    normalizeNow,
+    compareUtf8,
+    parseSignal,
+    serializeSignal,
+    isExpired,
+    allows,
+    flagsAny,
+    flagsNone,
+    canonicalString,
+    ed25519CanonicalString,
+    signalHash,
+    signSignalHmac,
+    verifySignalHmac,
+    signSignalEd25519,
+    verifySignalEd25519,
+    needsKeyRotation,
+    oldKeyStillVerifiable,
+    parseWellKnown,
+    randomEphemeralId,
+    encodeBleAdvertisement,
+    decodeBleAdvertisement,
+    bleFromSignal,
+    isBleExpired,
+    decide,
+    mergeSignals,
+    parseReceipt,
+    serializeReceipt,
+    buildReceipt,
+    receiptCanonicalString,
+    verifyReceipt,
+    signReceiptEd25519,
+    verifyReceiptSignature,
+    verifyReceiptSigned,
+    computeReceiptMerkleRoot,
+    verifyReceiptChain,
+    encodeGattPayload,
+    decodeGattPayload,
+    encodeGattSignal,
+    decodeGattSignal,
+    encodeGattReceipt,
+    decodeGattReceipt,
+    chunkAttPayload,
+    reassembleAttChunks,
+    createRedactionPipeline,
+    getWebBluetoothCapabilities,
+    createBleScanner
+  });
+});

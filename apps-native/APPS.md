@@ -1,91 +1,93 @@
-# PERIMETER — Apps natives : carte d'ensemble
+# PERIMETER — Apps natives : carte d'ensemble (v0.6.0)
 
-**Une idée, cinq surfaces, un seul cœur.** Toutes les apps montrent
-le même flux (DESIGN.md §6) avec les mêmes mots français, les mêmes
-couleurs, le même reçu. Seule la coquille change par OS.
+**Une idée, cinq surfaces, un seul cœur.** Toutes les apps partagent le même
+flux ([`DESIGN.md`](DESIGN.md) §7), le même vocabulaire français, la palette
+**Obsidian Optical Precision** (sombre par défaut + parité claire WCAG AA) et
+le même format de signal / BLE / GATT / reçu v2.
 
-## Carte
+> **Transparence matérielle (v0.6.0) :** aucun des 4 scaffolds natifs
+> (iOS, macOS, Android, Windows) n'a encore été compilé ni testé sur un iPhone,
+> Mac, téléphone Android ou PC Windows physique depuis cet environnement Linux.
+> Voir [`TEST-PHONE.md`](../docs/guides/TEST-PHONE.md) pour la checklist de
+> validation terrain.
 
-| OS | Dossier | Technologie | État |
-|---|---|---|---|
-| iOS 17+ | `ios/` | SwiftUI, Xcode 16, Swift 5.9 | Scaffold complet, prêt à ouvrir dans Xcode |
-| Android (API 26+) | `android/` | Kotlin + Jetpack Compose, Material 3 | Scaffold complet, prêt à ouvrir dans Android Studio |
-| macOS 14+ | `macos/` | SwiftUI + barre de menus | Scaffold complet, prêt à ouvrir dans Xcode |
-| Windows 10/11 | `windows/` | Rust + Tauri 2, `perimeter-core` partagé | Scaffold complet, `npm run tauri dev` |
-| Web (PWA) | `../apps/demo/` | HTML/CSS/JS, déjà construit | Nettoyé au standard du design system (voir §5) |
+---
 
-## Ce qui est partagé
+## 1. Carte des surfaces
 
-- **Spec PERIMETER-1** (`../SPEC.md`) : format du signal, 4 drapeaux,
-  `allow`, signature, reçu. Aucune app ne réinvente le signal.
-- **Cœur Rust `perimeter-core`** (`../crates/perimeter-core/`) :
-  parse/validation, HMAC-SHA-256, format BLE exact, Ed25519
-  réel derrière le feature flag `ed25519` (v0.3), floutage de
-  référence, reçu v1 + v2 et vérification de reçu. 24 tests
-  (`cargo test`), 25 avec `--features ed25519`. **Windows
-  l'utilise déjà** via dépendance de chemin ; iOS/Android/macOS
-  le brancheront via le pont UniFFI/XCFramework (design en
-  v0.3, `BRIDGE.md`, non implémenté) — la logique est déjà portée
-  en Swift/Kotlin dans les modèles, avec le même JSON exact.
-- **Copie française** (DESIGN.md §7) : mêmes phrases partout.
-- **Design system** (`DESIGN.md`) : couleurs, typographie système,
-  grille 4 pt, rayons 12, cibles 44 pt, mouvement 150 ms.
+| OS | Dossier | Technologie | Version | État honnête |
+|---|---|---|---|---|
+| **Windows 10/11** | [`windows/`](windows/) | Rust + Tauri 2 + `perimeter-core` partagé | `0.6.0` | Console Obsidian v0.6 complète, 9 commandes Tauri vers le vrai Rust (`ble.rs` délégué à `perimeter-core`), radio BLE Windows non branchée, **non compilé/testé sur PC Windows réel** |
+| **iOS 17+** | [`ios/`](ios/) | SwiftUI, Xcode 16, Swift 5.9, CoreBluetooth | `0.6.0` | Scaffold complet + BLE/GATT (`PerimeterBle.swift`) + rotation `ephemeral_id` 15 min, **non compilé/testé sur iPhone réel** |
+| **macOS 14+** | [`macos/`](macos/) | SwiftUI + `MenuBarExtra` + CoreBluetooth | `0.6.0` | Scaffold complet + réouverture fenêtre `openWindow(id: "main")` + BLE/GATT (`PerimeterBleMac.swift`), **non compilé/testé sur Mac réel** |
+| **Android (API 26–35)** | [`android/`](android/) | Kotlin 2.0 + Jetpack Compose Material 3 | `0.6.0` | Projet Gradle complet (`libs.versions.toml`, thèmes, icône adaptative, ProGuard), fix BLE 31 o via `scanResponse`, repli flou API 26–30, persistance `SharedPreferences`, **non compilé/testé sur téléphone Android réel** |
+| **Web (PWA)** | [`../apps/demo/`](../apps/demo/) | HTML / CSS / JS local | `0.6.0` | Démo interactive locale |
 
-## Ce qui est natif par OS
+---
+
+## 2. Ce qui est partagé
+
+- **Spécifications protocole :**
+  - [`SPEC.md`](../docs/specs/SPEC.md) — format `PERIMETER-1`, 4 drapeaux, `allow`, reçu local.
+  - [`SPEC-V2.md`](../docs/specs/SPEC-V2.md) — annonce BLE 10 octets, Ed25519, reçu v2.
+  - [`SPEC-GATT.md`](../docs/specs/SPEC-GATT.md) — caractéristiques GATT `...0002` (signal) et `...0003` (reçu), cadrage u16 LE + JSON ≤ 512 octets, session ≤ 5 s.
+- **Cœur Rust [`perimeter-core`](../crates/perimeter-core/) :**
+  parse/validation, HMAC-SHA-256, Ed25519 réel derrière `--features ed25519`,
+  codec BLE 10 octets, cadrage GATT 512 octets, floutage de référence,
+  reçus v1/v2 et vérification locale (`verify_receipt_v2` / `verify_receipt_v2_signed`).
+  - **Windows** l'appelle directement via dépendance locale `../../../crates/perimeter-core`.
+  - **iOS / macOS / Android** utiliseront le contrat UniFFI documenté dans
+    [`BRIDGE.md`](BRIDGE.md) (`perimeter.udl` validé par `uniffi 0.28.3`,
+    liaisons Swift/Kotlin pas encore générées).
+- **Design System & copie FR :** [`DESIGN.md`](DESIGN.md) v0.6 (Obsidian Optical Precision).
+
+---
+
+## 3. Ce qui est natif par OS
 
 | OS | Spécifique |
 |---|---|
-| iOS | Interrupteurs SwiftUI natifs, VoiceOver, Dynamic Type, persistance UserDefaults, aucune permission en v0.1 |
-| Android | Switch Material 3, TalkBack, thème sombre système, `enableEdgeToEdge()`, aucune permission en v0.1 |
-| macOS | Barre de menus (`MenuBarExtra`), raccourcis ⌘⇧P et ⌘1–4, fenêtre deux colonnes |
-| Windows | Commandes Tauri vers le vrai `perimeter-core`, raccourci Ctrl+Maj+P, installeur MSI/NSIS |
-| Web | PWA installable, service worker, hors-ligne |
+| **iOS** | SwiftUI natif, VoiceOver, Dynamic Type, `UserDefaults`, CoreBluetooth (`NSBluetoothAlwaysUsageDescription`, `arm64`, GATT Read `...0002` car iOS ignore `ServiceData` en émission) |
+| **macOS** | Barre de menus `MenuBarExtra`, `openWindow(id: "main")`, raccourcis `⌘⇧P` et `⌘Q`, vue deux colonnes partageant `CameraSimView.swift` (`#if canImport(AppKit)`) |
+| **Android** | Jetpack Compose Material 3, `Modifier.toggleable(role = Role.Switch)` sans doublon TalkBack, repli masque pixélisé API 26–30, `SharedPreferences`, BLE 31 o (`ServiceData` primaire + `ServiceUuid` en `scanResponse`) avec gardes de permissions Android 12+ |
+| **Windows** | Tauri 2 (`withGlobalTauri: true`, `capabilities/default.json`, `build.rs`), 9 commandes Rust vers `perimeter-core`, télémétrie BLE/GATT + vérificateur local de reçu v2, raccourci `Ctrl+Maj+P`, `localStorage` |
 
-## Simulé vs réel (v0.1, honnête)
+---
+
+## 4. Simulé vs réel (v0.6.0, état honnête)
 
 | Élément | Statut |
 |---|---|
-| Modèle, drapeaux, JSON PERIMETER-1, reçu, persistance | **Réel** sur toutes les plateformes |
-| Vérification par `perimeter-core` | **Réelle sur Windows** (Tauri) ; portée en Swift/Kotlin en v0.2 |
-| Vue caméra (Léa floutée) | **Simulée partout** : personnages dessinés, flou natif — aucun visage réel reconnu, aucune photo prise |
-| Diffusion BLE du signal | **Câblée en v0.2, non testée sur appareil réel** : `PerimeterBle.swift` (iOS), `PerimeterBle.kt` (Android), `PerimeterBleMac.swift` (macOS), `ble.rs` (Windows, statut honnête) — même charge utile de 10 octets (SPEC-V2 §2), TODO de test réel dans chaque fichier |
-| Signature HMAC | **Réelle dans `perimeter-core`** ; non branchée dans les apps mobiles en v0.1 (signal affiché « non vérifiable ») |
-| Signature Ed25519 | **Réelle en v0.3** : `ed25519-dalek` 2.x derrière le feature flag `ed25519` — `sign`/`verify` réels avec le flag (25 tests), refus explicite (`Ed25519NotAvailable`) sans lui. La graine vit dans le trousseau de l'OS sur un vrai appareil. |
-| Pont `perimeter-core` | **Design seulement en v0.3** : voir `BRIDGE.md` (UniFFI, XCFramework iOS/macOS, `.so` Android) — non implémenté, à tester sur appareil réel (v0.4) |
+| Modèle, 4 drapeaux, expiration dynamique (`now + 3600`), rotation `ephemeral_id` 15 min, persistance locale | **Implémenté** sur iOS, macOS, Android et Windows (**vérifié en JS/Rust sur Linux ; non exécuté sur matériel mobile/Windows**) |
+| Vérification signal, codec BLE/GATT & vérificateur de reçu v2 par `perimeter-core` | **Branché en Rust sur Windows (Tauri 2)** ; codec BLE/GATT miroir en Swift/Kotlin en attendant le build UniFFI (`BRIDGE.md`) |
+| Vue caméra (Léa floutée) | **Simulée partout** : personnages dessinés, aucun visage réel reconnu, aucune photo prise |
+| Radio BLE / GATT physique | **Câblée mais NON TESTÉE sur appareil réel** : `PerimeterBle.swift` (iOS), `PerimeterBleMac.swift` (macOS), `PerimeterBle.kt` (Android) ; **non branchée à la radio Windows** dans `windows/src-tauri/src/ble.rs` (codec délégué à `perimeter-core`) |
+| Signature Ed25519 | **Réelle en Rust** derrière `--features ed25519` (`ed25519-dalek` 2.x) ; refus explicite (`Ed25519NotAvailable`) sans le flag |
+| Pont mobile UniFFI | **Contrat UDL validé (`uniffi 0.28.3`, 2026-12-08)** — XCFramework Apple et `.so` Android non encore générés (`BRIDGE.md`) |
 
-## Construire / lancer chaque app
+---
+
+## 5. Construire / lancer chaque app (sur sa machine cible)
 
 ```sh
-# iOS — Xcode 16+ : ouvrir ios/ comme projet App SwiftUI (voir ios/README.md)
-# macOS — Xcode 16+ : ouvrir macos/ comme projet App SwiftUI (voir macos/README.md)
-# Android — Android Studio : File → Open → android/ (voir android/README.md)
-# Windows — npm install && npm run tauri dev   (voir windows/README.md)
-# Web — cd ../apps/demo && python3 -m http.server 8000
-# Cœur Rust — cd ../crates/perimeter-core && cargo test
+# iOS — macOS + Xcode 16+ (voir ios/README.md)
+# macOS — macOS + Xcode 16+ (voir macos/README.md)
+# Android — Android Studio Hedgehog+ : File → Open → apps-native/android/ (voir android/README.md)
+# Windows — cd apps-native/windows && npm install && npm run dev   (voir windows/README.md)
+# Web — cd apps/demo && python3 -m http.server 8000
+# Cœur Rust — cd crates/perimeter-core && cargo test --features ed25519
 ```
 
-## 5. Nettoyage de la démo Web (`apps/demo/index.html`)
+---
 
-Appliqué au standard du design system, sans changer le comportement :
-`color-scheme: dark`, lissage de police, contour de focus visible
-au clavier (`:focus-visible`), libellés français alignés sur les
-apps natives. La démo reste une simulation étiquetée comme telle.
+## 6. Ce qui reste avant une publication boutique
 
-## Ce qui reste pour un vrai lancement en boutique
-
-**Non créé ici, à faire par Amadou — rien n'a été publié :**
+**Rien n'a été publié ; ces étapes nécessitent du matériel physique et les comptes éditeur :**
 
 | Étape | Détail |
 |---|---|
-| Test sur vrai appareil | iPhone + Android + Mac + PC Windows, 3 testeurs extérieurs (checklist dans `../TEST-PHONE.md`) |
-| Compte développeur Apple | 99 $/an, Apple Developer Program — requis pour l'App Store et TestFlight |
-| Compte Google Play | 25 $ (unique), requis pour le Play Store |
-| Compte Microsoft Store | Compte partenaire Microsoft, requis pour le Store |
-| Signature Windows | Certificat de signature de code, sinon avertissement SmartScreen sur l'installeur |
-| Icônes / captures | Icônes par taille (App Store / Play), captures d'écran FR, description, politique de confidentialité (« aucune donnée collectée ») |
-| BLE réel | CoreBluetooth (iOS/macOS), `BluetoothLeAdvertiser` (Android), API Bluetooth Windows |
-| Pont `perimeter-core` | XCFramework (Apple), UniFFI/JNI (Android) — pour que les apps mobiles vérifient avec le vrai Rust |
-
-**Ordre recommandé :** 1) tester les scaffolds sur appareils réels,
-2) brancher le BLE + le pont Rust (v0.2), 3) TestFlight / bêta fermée
-Android, 4) boutiques.
+| Tests terrain | iPhone + Android + Mac + PC Windows réels (checklist complète dans [`../docs/guides/TEST-PHONE.md`](../docs/guides/TEST-PHONE.md)) |
+| Pont UniFFI mobile | Compiler le `XCFramework` (Apple) et les `.so` JNI (Android) avec `--features ed25519` ([`BRIDGE.md`](BRIDGE.md) §3) |
+| Radio Windows | Brancher `BluetoothLEAdvertisementPublisher` + `GattServiceProvider` (crate `windows`) sur PC réel |
+| Comptes & signatures | Apple Developer (99 $/an), Google Play (25 $), Microsoft Store + certificat de signature Windows (SmartScreen) |
+| Fiches boutique | Captures d'écran FR, icônes par taille, politique « zéro donnée collectée » ([`../docs/guides/STORE.md`](../docs/guides/STORE.md)) |

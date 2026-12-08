@@ -1,4 +1,4 @@
-// PERIMETER — interface UniFFI (v0.4)
+// PERIMETER — interface UniFFI (v0.6)
 //
 // Statut : définition d'interface SEULEMENT. Les liaisons Swift
 // et Kotlin ne sont PAS générées ici (pas de `uniffi-bindgen`
@@ -7,56 +7,93 @@
 // Ne pas prétendre que le pont mobile existe : il n'existe pas
 // encore, ceci est le contrat qu'il devra respecter.
 //
-// Surface minimale (BRIDGE.md §2) : la logique métier reste en
+// Surface minimale (`apps-native/BRIDGE.md` §2) : la logique métier reste en
 // Rust, l'UI reste native. Les clés secrètes ne traversent le
 // pont que pour signer, ne sont jamais loguées, et vivent dans
 // le trousseau de l'OS sur un vrai appareil (Keychain / Keystore).
 //
-// Erreurs : chaque fonction qui peut échouer rend une erreur
-// typée `PerimeterError` (jamais de panic à travers le pont).
+// Erreurs : chaque fonction qui peut échouer déclare explicitement
+// `[Throws=PerimeterError]` (jamais de panic à travers le pont).
 //
-// Syntaxe UDL visée : uniffi-rs 0.28+ (`u64?` pour les
+// Syntaxe UDL visée : uniffi-rs 0.28.3+ (`string?` et `u64?` pour les
 // optionnels, `[Error]` pour l'énumération d'erreurs).
-// Validé le 2026-12-08 : `uniffi::generate_scaffolding`
-// (uniffi 0.28.3) parse ce fichier sans erreur. Les liaisons
-// Swift/Kotlin ne sont toujours PAS générées — voir
-// `apps-native/BRIDGE.md` §3 pour les étapes de build.
+// Spécifications : `../../docs/specs/SPEC.md`, `../../docs/specs/SPEC-V2.md`,
+// `../../docs/specs/SPEC-GATT.md`.
 
 namespace perimeter {
+    // --- Métadonnées protocolaires (infaillibles) ---
+    string ble_service_uuid();
+    string gatt_signal_char_uuid();
+    string gatt_receipt_char_uuid();
+    boolean ed25519_available();
+    string core_version();
+
     // --- Signal ---
+    [Throws=PerimeterError]
     PerimeterSignal parse_signal(string json);
+
+    [Throws=PerimeterError]
     boolean validate_signal(PerimeterSignal signal, u64 now_unix);
+
+    [Throws=PerimeterError]
     string signal_to_json(PerimeterSignal signal);
+
+    [Throws=PerimeterError]
+    string signal_to_compact_json(PerimeterSignal signal);
+
+    [Throws=PerimeterError]
     string signal_canonical_string(PerimeterSignal signal);
 
     // --- Signature Ed25519 (réelle seulement avec le feature
     // flag `ed25519` — sans lui, ces fonctions refusent avec
     // `Ed25519NotAvailable`, jamais de fausse signature) ---
+    [Throws=PerimeterError]
     string sign_signal_ed25519(string signal_json, sequence<u8> seed);
+
+    [Throws=PerimeterError]
     boolean verify_signal_ed25519(string signal_json);
+
+    [Throws=PerimeterError]
     string place_public_key(sequence<u8> seed);
 
     // --- BLE ---
+    [Throws=PerimeterError]
     sequence<u8> ble_encode(string signal_json, u32 ephemeral_id);
+
+    [Throws=PerimeterError]
     PerimeterAdvertisement ble_decode(sequence<u8> bytes);
 
-    // --- GATT (v0.4, SPEC-GATT.md) ---
+    // --- GATT (docs/specs/SPEC-GATT.md) ---
+    [Throws=PerimeterError]
     sequence<u8> gatt_encode_signal(string signal_json);
+
+    [Throws=PerimeterError]
     PerimeterSignal gatt_decode_signal(sequence<u8> bytes);
+
+    [Throws=PerimeterError]
     sequence<u8> gatt_encode_receipt(string receipt_json);
+
+    [Throws=PerimeterError]
     PerimeterReceipt gatt_decode_receipt(sequence<u8> bytes);
 
-    // --- Reçu ---
+    // --- Reçu (docs/specs/SPEC-V2.md §5, docs/guides/VERIFY.md) ---
+    [Throws=PerimeterError]
     string receipt_hash(string signal_json);
+
+    [Throws=PerimeterError]
     PerimeterReceiptCheck verify_receipt(string receipt_json, string signal_json, u64 now_unix);
+
+    [Throws=PerimeterError]
     string sign_receipt_with_place_key(string receipt_json, sequence<u8> place_seed);
+
+    [Throws=PerimeterError]
     PerimeterReceiptCheck verify_receipt_signed(string receipt_json, string signal_json, string place_public_key_hex, u64 now_unix);
 };
 
 // Un signal PERIMETER-1/2. Les drapeaux sont les 4 refus ;
 // `allow_json` est le tableau `allow` sérialisé en JSON
-// (pour garder l'interface petite) ; les champs de signature
-// sont des chaînes hex ou vides quand absents.
+// (pour garder l'interface petite) ; les champs optionnels
+// utilisent `string?` / `u64?` (null quand absents).
 dictionary PerimeterSignal {
     string version;
     string subject;
@@ -67,13 +104,13 @@ dictionary PerimeterSignal {
     string allow_json;
     u64 expires_at;
     u64? issued_at;
-    string signature;
-    string sig_alg;
-    string public_key;
-    string signature_v2;
+    string? signature;
+    string? sig_alg;
+    string? public_key;
+    string? signature_v2;
 };
 
-// Une annonce BLE de 10 octets décodée (SPEC-V2 §2.2).
+// Une annonce BLE de 10 octets décodée (docs/specs/SPEC-V2.md §2.2).
 dictionary PerimeterAdvertisement {
     boolean no_face;
     boolean no_voice;
@@ -83,22 +120,23 @@ dictionary PerimeterAdvertisement {
     u32 ephemeral_id;
 };
 
-// Un reçu v2 (SPEC-V2 §5, v0.4 §5.1). `camera_signature_hex`
-// est vide quand le reçu n'est pas signé par le lieu.
+// Un reçu v2 (docs/specs/SPEC-V2.md §5). `place_id` et
+// `camera_signature_hex` sont optionnels (`null` quand absents).
 dictionary PerimeterReceipt {
     u32 cameras_seen;
     u32 honoured;
     u32 stored;
     u64 timestamp;
-    string place_id;
+    string? place_id;
     string signal_hash;
-    string camera_signature_hex;
+    string? camera_signature_hex;
 };
 
-// Résultat d'une vérification de reçu (v0.3, v0.4).
+// Résultat d'une vérification de reçu (docs/guides/VERIFY.md).
 // `camera_signature_valid` : null = non vérifiée (reçu non
-// signé, clé non fournie, ou Ed25519 non disponible dans
-// cette build) ; true / false = signature vérifiée.
+// signé, ou Ed25519 non disponible dans cette build) ;
+// true / false = signature vérifiée (une clé publique
+// invalide produit explicitement false).
 dictionary PerimeterReceiptCheck {
     boolean signal_hash_matches;
     boolean signal_valid_at_receipt;
@@ -116,8 +154,17 @@ enum PerimeterError {
     "MissingField",
     "UnsupportedVersion",
     "Expired",
+    "NotYetValid",
     "BadSignature",
     "InvalidSubject",
     "InvalidFlag",
     "Ed25519NotAvailable",
+    "InvalidCanonicalField",
+    "InvalidBleFrame",
+    "InvalidGattPayload",
+    "PayloadTooLarge",
+    "TimestampOutOfRange",
+    "InvalidKey",
+    "ReplayDetected",
+    "ChainIntegrityError",
 };

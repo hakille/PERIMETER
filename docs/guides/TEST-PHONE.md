@@ -26,9 +26,9 @@ y est intégrée. Aucune installation, aucun compte.
    en HTTP — la démo reste utilisable.
 
 ### Façon C — Sur le même Wi-Fi que l'ordinateur (serveur local)
-1. Sur l'ordinateur, dans le dossier du projet :
+1. Sur l'ordinateur, depuis la racine du dépôt PERIMETER :
    ```sh
-   cd ~/workspace/projects/perimeter/apps/demo
+   cd apps/demo
    python3 -m http.server 8000
    ```
 2. Trouver l'adresse IP locale de l'ordinateur

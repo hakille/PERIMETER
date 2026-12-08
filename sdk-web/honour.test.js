@@ -1,180 +1,262 @@
-// honour.test.js — tests du SDK Web PERIMETER (v0.5)
+// honour.test.js — PERIMETER Web SDK test runner (v0.6.0)
 //
-// Lance :  node sdk-web/honour.test.js
-// Aucun framework, aucun réseau : `node:assert` seulement.
-// Les vecteurs SHA-256 ("", "abc") sont des vecteurs connus,
-// et le hash du signal d'exemple est vérifié contre la crate
-// Rust `perimeter-core` (signal_hash du même signal, calculé
-// indépendamment en Python dans ce test — voir ci-dessous).
+// Run:  node sdk-web/honour.test.js
+// Zero external dependencies, zero python3 dependency, zero network calls.
+// Verifies deterministic golden vectors matching Rust `crates/perimeter-core`
+// across ALL 3 module formats:
+//   1. Browser UMD bundle (`honour.js` executed in a clean `vm` sandbox -> `globalThis.Perimeter`)
+//   2. CommonJS bundle (`honour.cjs` via `createRequire`)
+//   3. Native ESM (`src/index.js`)
 
-const assert = require('node:assert/strict');
-const { execSync } = require('node:child_process');
-const Perimeter = require('./honour.js');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import * as EsmPerimeter from './src/index.js';
 
-const NOW = 1_798_761_600; // 2027-01-01 environ (même NOW que les tests Rust).
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const require = createRequire(import.meta.url);
 
-function sampleSignalJson() {
-  return JSON.stringify({
-    version: 'PERIMETER-1',
-    subject: 'ephemeral-abc123',
-    flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
-    allow: [{ scope: 'doctor', until: NOW + 3600 }],
-    expires_at: NOW + 3600,
-    issued_at: NOW,
-    signature: null
-  });
-}
+// 1. Load CJS bundle
+const CjsPerimeter = require('./honour.cjs');
+
+// 2. Load Browser UMD bundle in a fresh sandbox simulating `<script src="honour.js">`
+const umdSource = fs.readFileSync(path.join(__dirname, 'honour.js'), 'utf8');
+const browserSandbox = {
+  crypto: globalThis.crypto,
+  TextEncoder: globalThis.TextEncoder,
+  TextDecoder: globalThis.TextDecoder,
+  Uint8Array,
+  Uint32Array,
+  Uint8ClampedArray,
+  ArrayBuffer,
+  DataView,
+  AbortController,
+  setTimeout,
+  clearTimeout,
+};
+browserSandbox.globalThis = browserSandbox;
+browserSandbox.self = browserSandbox;
+vm.runInNewContext(umdSource, browserSandbox, { filename: 'honour.js' });
+const Perimeter = browserSandbox.Perimeter;
+
+const vectors = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'test', 'golden-vectors.json'), 'utf8')
+);
+const NOW = vectors.now;
 
 let passed = 0;
-function check(name, fn) {
-  fn();
+function plain(v) {
+  return JSON.parse(JSON.stringify(v));
+}
+async function check(name, fn) {
+  await fn();
   passed++;
   console.log('  ok — ' + name);
 }
 
-// --- SHA-256 : vecteurs connus ---
-check('sha256("") = vecteur connu', () => {
-  assert.equal(
-    Perimeter.sha256Hex(''),
-    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
-  );
-});
-check('sha256("abc") = vecteur connu', () => {
-  assert.equal(
-    Perimeter.sha256Hex('abc'),
-    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
-  );
-});
-check('sha256 d\'un message > 55 octets (2 blocs) = Python hashlib', () => {
-  // Message de 100 caractères : le bourrage SHA-256 passe à 2 blocs.
-  const msg = 'a'.repeat(100);
-  const expected = execSync(`python3 -c "import hashlib; print(hashlib.sha256(b'a'*100).hexdigest())"`, { encoding: 'utf8' }).trim();
-  assert.equal(Perimeter.sha256Hex(msg), expected);
+// --- 1. Bundle parity (Browser UMD == CJS == ESM) ---
+await check('ESM, CJS (honour.cjs), and Browser UMD (honour.js) export identical API surface', () => {
+  const esmKeys = Object.keys(EsmPerimeter).sort();
+  const cjsKeys = Object.keys(CjsPerimeter).sort();
+  const umdKeys = Object.keys(Perimeter).sort();
+  assert.deepEqual(umdKeys, esmKeys);
+  assert.deepEqual(cjsKeys, esmKeys);
+  assert.equal(Perimeter.SDK_VERSION, '0.6.0');
+  assert.equal(Perimeter.VERSION, 'PERIMETER-1');
+  assert.equal(Perimeter.VERSION_V2, 'PERIMETER-2');
 });
 
-// --- Parse / validation (mêmes règles que perimeter-core) ---
-check('parse d\'un signal valide + drapeaux normalisés', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
-  assert.equal(s.version, 'PERIMETER-1');
-  assert.equal(s.subject, 'ephemeral-abc123');
-  assert.deepEqual(s.flags, { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true });
-  assert.equal(s.expires_at, NOW + 3600);
-  assert.deepEqual(s.allow, [{ scope: 'doctor', until: NOW + 3600 }]);
-});
-check('parse rejette une mauvaise version', () => {
-  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-2","subject":"x","expires_at":1}'), /version/);
-});
-check('parse rejette un signal sans subject / sans expires_at', () => {
-  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1"}'), /subject/);
-  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"x"}'), /expires_at/);
-});
-check('parse rejette un subject vide ou avec un espace', () => {
-  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"","expires_at":1}'), /subject/);
-  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a b","expires_at":1}'), /subject/);
-});
-check('parse rejette un sig_alg inconnu', () => {
-  assert.throws(
-    () => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"x","expires_at":1,"sig_alg":"rsa"}'),
-    /sig_alg/
-  );
+// --- 2. SHA-256 & RFC 4231 HMAC-SHA-256 golden vectors ---
+await check('SHA-256 matches all golden vectors (empty, abc, 2-block, UTF-8)', () => {
+  for (const v of vectors.sha256) {
+    const input = v.input !== undefined ? v.input : v.repeatChar.repeat(v.repeatCount);
+    assert.equal(Perimeter.sha256Hex(input), v.hex, `vector ${v.name}`);
+  }
 });
 
-// --- Chaîne canonique + hash : identiques à perimeter-core ---
-check('chaîne canonique = celle de la spec (SPEC.md §3.2)', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
+await check('HMAC-SHA-256 matches RFC 4231 test cases (including key > 64 bytes)', () => {
+  for (const v of vectors.hmacSha256Rfc4231) {
+    const key = v.keyHex
+      ? Perimeter.hexToBytes(v.keyHex)
+      : v.keyHexRepeat
+        ? Perimeter.hexToBytes(v.keyHexRepeat.byteHex.repeat(v.keyHexRepeat.count))
+        : v.keyText;
+    const msg = v.messageHex ? Perimeter.hexToBytes(v.messageHex) : v.message;
+    assert.equal(Perimeter.hmacSha256Hex(key, msg), v.hex, v.name);
+  }
+});
+
+// --- 3. Signal parsing, canonicalization & hardening ---
+await check('parseSignal + canonicalString + signalHash match perimeter-core', () => {
+  const s = Perimeter.parseSignal(JSON.stringify(vectors.signal.sample));
+  assert.equal(Perimeter.canonicalString(s), vectors.signal.canonicalV1);
+  assert.equal(Perimeter.signalHash(s), vectors.signal.signalHash);
+  const signed = Perimeter.signSignalHmac(s, vectors.signal.hmacKey);
+  assert.equal(signed.signature, vectors.signal.hmacSignature);
+  assert.equal(Perimeter.verifySignalHmac(signed, vectors.signal.hmacKey), true);
+  assert.equal(Perimeter.verifySignalHmac(signed, 'wrong-key'), false);
+});
+
+await check('parseSignal rejects invalid version, subject, delimiters, control chars, bad flags/allow', () => {
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-2","subject":"x","expires_at":1}'), { code: 'UNSUPPORTED_VERSION' });
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1"}'), { code: 'MISSING_FIELD' });
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"x"}'), { code: 'MISSING_FIELD' });
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"","expires_at":1}'), { code: 'INVALID_SUBJECT' });
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a b","expires_at":1}'), { code: 'INVALID_SUBJECT' });
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a|b","expires_at":1}'), { code: 'INVALID_CANONICAL_FIELD' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: '😀'.repeat(33), expires_at: 1 }), { code: 'INVALID_SUBJECT' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: null, expires_at: 1 }), { code: 'INVALID_FLAG' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', allow: {}, expires_at: 1 }), { code: 'INVALID_JSON' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: 10, issued_at: 20 }), { code: 'INVALID_JSON' });
+});
+
+await check('parseSignal enforces Golden Rule on unknown truthy flags', () => {
+  const s = Perimeter.parseSignal({
+    version: 'PERIMETER-1',
+    subject: 'x',
+    flags: { 'no-face': false, 'future-flag': true },
+    expires_at: NOW + 100,
+  });
+  assert.equal(s.flags['no-retain'], true);
+});
+
+await check('canonicalString sorts allow entries by UTF-8 byte order (matching Rust)', () => {
+  const s = Perimeter.parseSignal({
+    version: 'PERIMETER-1',
+    subject: 'x',
+    flags: { 'no-face': true },
+    allow: vectors.utf8Sort.entries,
+    expires_at: 100,
+  });
   assert.equal(
     Perimeter.canonicalString(s),
-    'PERIMETER-1|ephemeral-abc123|1|1|1|1|1798765200|doctor:1798765200'
+    `PERIMETER-1|x|1|0|0|0|100|${vectors.utf8Sort.expectedAllowCanonical}`
   );
 });
-check('allow trié dans la chaîne canonique', () => {
-  const s = Perimeter.parseSignal(JSON.stringify({
-    version: 'PERIMETER-1', subject: 'x',
-    flags: { 'no-face': true }, expires_at: 100,
-    allow: [{ scope: 'gym', until: 90 }, { scope: 'doctor', until: 80 }]
-  }));
-  assert.equal(Perimeter.canonicalString(s), 'PERIMETER-1|x|1|0|0|0|100|doctor:80,gym:90');
-});
-check('signal_hash = celui de perimeter-core (vérifié en Python)', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
-  const expected = execSync(
-    `python3 -c "import hashlib; print(hashlib.sha256('PERIMETER-1|ephemeral-abc123|1|1|1|1|1798765200|doctor:1798765200'.encode()).hexdigest())"`,
-    { encoding: 'utf8' }
-  ).trim();
-  assert.equal(expected, '5ba013e13b85f6091d93dedf103a92ec50521aa0ce2bfd97a1ebfd06e3256fdf');
-  assert.equal(Perimeter.signalHash(s), expected);
+
+// --- 4. BLE 10-byte exact codec ---
+await check('BLE encode/decode matches SPEC-V2 §2.2 exact vector 02 0F 90 FA 36 6B 78 56 34 12', () => {
+  const encoded = Perimeter.encodeBleAdvertisement({
+    flags: vectors.ble.flags,
+    expires_at: vectors.ble.expires_at,
+    ephemeral_id: vectors.ble.ephemeral_id,
+  });
+  assert.equal(Perimeter.bytesToHex(encoded), vectors.ble.frameHex);
+  assert.deepEqual(Array.from(encoded), vectors.ble.frameBytes);
+  const decoded = Perimeter.decodeBleAdvertisement(encoded);
+  assert.deepEqual(plain(decoded.flags), vectors.ble.flags);
+  assert.equal(decoded.expires_at, vectors.ble.expires_at);
+  assert.equal(decoded.ephemeral_id, vectors.ble.ephemeral_id);
 });
 
-// --- Expiration ---
-check('isExpired : frais puis expiré', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
-  assert.equal(Perimeter.isExpired(s, NOW), false);
-  assert.equal(Perimeter.isExpired(s, NOW + 3600), false);
-  assert.equal(Perimeter.isExpired(s, NOW + 3601), true);
+// --- 5. GATT signal & receipt framing ---
+await check('GATT encode/decode round-trips Signal and ReceiptV2', () => {
+  const s = Perimeter.parseSignal(vectors.signal.sample);
+  const gattSig = Perimeter.encodeGattSignal(s);
+  assert.deepEqual(plain(Perimeter.decodeGattSignal(gattSig)), plain(s));
+  const r = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple' });
+  const gattRec = Perimeter.encodeGattReceipt(r);
+  assert.deepEqual(plain(Perimeter.decodeGattReceipt(gattRec)), plain(r));
 });
 
-// --- Décision de floutage ---
-check('decide : no-face frais → flouter les régions données', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
+// --- 6. Policy decide + allow scope + mergeSignals ---
+await check('decide honours active no-face, respects allow scope, and floors float now', () => {
+  const s = Perimeter.parseSignal(vectors.signal.sample);
   const faces = [{ x: 1, y: 1, w: 2, h: 2 }];
-  const d = Perimeter.decide(s, NOW, faces);
-  assert.equal(d.blur, true);
-  assert.deepEqual(d.regions, faces);
-});
-check('decide : signal expiré → rien à flouter', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
-  const d = Perimeter.decide(s, NOW + 7200, [{ x: 1, y: 1, w: 2, h: 2 }]);
-  assert.equal(d.blur, false);
-  assert.deepEqual(d.regions, []);
-});
-check('decide : no-face non demandé → rien à flouter', () => {
-  const s = Perimeter.parseSignal(JSON.stringify({
-    version: 'PERIMETER-1', subject: 'x',
-    flags: { 'no-face': false, 'no-voice': true }, expires_at: NOW + 100
-  }));
-  const d = Perimeter.decide(s, NOW, [{ x: 1, y: 1, w: 2, h: 2 }]);
-  assert.equal(d.blur, false);
-  assert.deepEqual(d.regions, []);
+  assert.equal(Perimeter.decide(s, NOW + 3600.9, faces).blur, true);
+  assert.equal(Perimeter.decide(s, NOW + 3601, faces).blur, false);
+  const waived = Perimeter.decide(s, NOW, faces, { scope: 'doctor' });
+  assert.equal(waived.blur, false);
+  assert.equal(waived.allowedScope, 'doctor');
 });
 
-// --- Reçu : construction + vérification (5 contrôles) ---
-check('buildReceipt + verifyReceipt : reçu valide → ok', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
-  const receipt = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple' });
-  assert.equal(receipt.version, 'PERIMETER-2');
-  assert.equal(receipt.signal_hash, Perimeter.signalHash(s));
-  const checkResult = Perimeter.verifyReceipt(receipt, s, NOW);
-  assert.equal(checkResult.ok, true);
-  assert.deepEqual(checkResult.checks, {
+await check('mergeSignals applies SPEC §7.5 most-protective-wins', () => {
+  const a = Perimeter.parseSignal({
+    version: 'PERIMETER-1', subject: 'a',
+    flags: { 'no-face': true }, expires_at: NOW + 100,
+    allow: [{ scope: 'doctor', until: NOW + 90 }, { scope: 'gym', until: NOW + 90 }],
+  });
+  const b = Perimeter.parseSignal({
+    version: 'PERIMETER-1', subject: 'b',
+    flags: { 'no-retain': true }, expires_at: NOW + 200,
+    allow: [{ scope: 'doctor', until: NOW + 50 }],
+  });
+  const merged = Perimeter.mergeSignals([a, b], NOW);
+  assert.equal(merged.flags['no-face'], true);
+  assert.equal(merged.flags['no-retain'], true);
+  assert.equal(merged.expires_at, NOW + 200);
+  assert.deepEqual(plain(merged.allow), [{ scope: 'doctor', until: NOW + 50 }]);
+});
+
+// --- 7. ReceiptV2 verification + JSON string signal + strict schema ---
+await check('verifyReceipt accepts JSON string signal and enforces strict ReceiptV2 schema', () => {
+  const sigJson = JSON.stringify(vectors.signal.sample);
+  const receipt = Perimeter.buildReceipt(sigJson, {
+    camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple',
+  });
+  const res = Perimeter.verifyReceipt(JSON.stringify(receipt), sigJson, NOW);
+  assert.equal(res.ok, true);
+  assert.deepEqual(plain(res.checks), {
     signal_hash_matches: true,
     signal_valid_at_receipt: true,
     stored_is_zero: true,
     honoured_all_seen: true,
-    timestamp_not_in_future: true
+    timestamp_not_in_future: true,
+    camera_signature_valid: null,
   });
-});
-check('verifyReceipt : reçu qui a stocké → échec', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
-  const receipt = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 1, timestamp: NOW });
-  assert.equal(Perimeter.verifyReceipt(receipt, s, NOW).ok, false);
-  assert.equal(Perimeter.verifyReceipt(receipt, s, NOW).checks.stored_is_zero, false);
-});
-check('verifyReceipt : autre signal → hash différent → échec', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
-  const other = Perimeter.parseSignal(JSON.stringify({
-    version: 'PERIMETER-1', subject: 'ephemeral-autre',
-    flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
-    expires_at: NOW + 3600
-  }));
-  const receipt = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW });
-  assert.equal(Perimeter.verifyReceipt(receipt, other, NOW).ok, false);
-  assert.equal(Perimeter.verifyReceipt(receipt, other, NOW).checks.signal_hash_matches, false);
-});
-check('verifyReceipt : reçu daté dans le futur → échec', () => {
-  const s = Perimeter.parseSignal(sampleSignalJson());
-  const receipt = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW + 3600 });
-  assert.equal(Perimeter.verifyReceipt(receipt, s, NOW).ok, false);
-  assert.equal(Perimeter.verifyReceipt(receipt, s, NOW).checks.timestamp_not_in_future, false);
+  // Strict schema blocks undefined===undefined, null timestamp, u32 overflow
+  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-2', stored: 0, timestamp: NOW, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'MISSING_FIELD' });
+  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-2', cameras_seen: 1, honoured: 1, stored: 0, timestamp: null, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'MISSING_FIELD' });
+  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-2', cameras_seen: 0x100000000, honoured: 0, stored: 0, timestamp: NOW, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'INVALID_JSON' });
 });
 
-console.log(`\n${passed} tests SDK passés, 0 échec.`);
+// --- 8. WebCrypto Ed25519 deterministic parity with crates/perimeter-core ---
+await check('WebCrypto Ed25519 signal & receipt signatures match crates/perimeter-core [7u8;32] & [9u8;32]', async () => {
+  assert.equal(await Perimeter.isEd25519Supported(), true);
+  const sigSeed = new Uint8Array(32).fill(vectors.ed25519.signalSeedByte);
+  const sigPub = await Perimeter.deriveEd25519PublicKey(sigSeed);
+  assert.equal(sigPub, vectors.ed25519.signalPublicKey);
+
+  const signedSig = await Perimeter.signSignalEd25519(vectors.signal.sample, sigSeed);
+  assert.equal(Perimeter.ed25519CanonicalString(signedSig), vectors.ed25519.signalCanonicalV2);
+  assert.equal(signedSig.signature_v2, vectors.ed25519.signalSignature);
+  assert.equal(await Perimeter.verifySignalEd25519(signedSig), true);
+
+  const placeSeed = new Uint8Array(32).fill(vectors.ed25519.placeSeedByte);
+  const placePub = await Perimeter.deriveEd25519PublicKey(placeSeed);
+  assert.equal(placePub, vectors.ed25519.placePublicKey);
+
+  const receipt = Perimeter.buildReceipt(signedSig, {
+    camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple',
+  });
+  assert.equal(Perimeter.receiptCanonicalString(receipt), vectors.ed25519.receiptCanonical);
+  const signedReceipt = await Perimeter.signReceiptEd25519(receipt, placeSeed);
+  assert.equal(signedReceipt.camera_signature, vectors.ed25519.receiptSignature);
+
+  const verified = await Perimeter.verifyReceiptSigned(signedReceipt, signedSig, placePub, NOW);
+  assert.equal(verified.ok, true);
+  assert.equal(verified.checks.camera_signature_valid, true);
+  assert.equal(verified.fullyVerifiedWithSignature, true);
+});
+
+// --- 9. Redaction pipeline ---
+await check('createRedactionPipeline blurs/pixelates/silhouettes ImageData locally', () => {
+  const img = { width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4) };
+  for (let i = 0; i < 64; i++) {
+    const v = i % 2 === 0 ? 0 : 255;
+    img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+  }
+  const pipe = Perimeter.createRedactionPipeline({ mode: 'silhouette', shape: 'rect', padRatio: 0, silhouetteColor: [10, 20, 30, 255] });
+  const out = pipe.redactImageData(img, [{ x: 0, y: 0, w: 4, h: 4 }]);
+  assert.equal(out.data[0], 10);
+  assert.equal(out.data[1], 20);
+  assert.equal(out.data[2], 30);
+  // Outside region untouched
+  assert.equal(out.data[(7 * 8 + 7) * 4], img.data[(7 * 8 + 7) * 4]);
+});
+
+console.log(`\n${passed} honour.test.js checks passed, 0 failed.`);

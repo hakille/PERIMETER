@@ -1,0 +1,87 @@
+{
+  "name": "@perimeter-protocol/sdk-web",
+  "version": "0.6.0",
+  "description": "Zero-dependency PERIMETER Protocol Web, Edge, and Node SDK with 100% Rust perimeter-core parity (Signals, BLE, GATT, WebCrypto Ed25519, Receipts, Redaction, Web Bluetooth).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./honour.cjs",
+  "module": "./src/index.js",
+  "browser": "./honour.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./src/index.js",
+      "require": "./honour.cjs",
+      "browser": "./honour.js",
+      "default": "./src/index.js"
+    },
+    "./constants": {
+      "types": "./index.d.ts",
+      "import": "./src/constants.js"
+    },
+    "./errors": {
+      "types": "./index.d.ts",
+      "import": "./src/errors.js"
+    },
+    "./crypto": {
+      "types": "./index.d.ts",
+      "import": "./src/crypto.js"
+    },
+    "./signal": {
+      "types": "./index.d.ts",
+      "import": "./src/signal.js"
+    },
+    "./ble": {
+      "types": "./index.d.ts",
+      "import": "./src/ble.js"
+    },
+    "./gatt": {
+      "types": "./index.d.ts",
+      "import": "./src/gatt.js"
+    },
+    "./policy": {
+      "types": "./index.d.ts",
+      "import": "./src/policy.js"
+    },
+    "./receipt": {
+      "types": "./index.d.ts",
+      "import": "./src/receipt.js"
+    },
+    "./redaction": {
+      "types": "./index.d.ts",
+      "import": "./src/redaction.js"
+    },
+    "./bluetooth": {
+      "types": "./index.d.ts",
+      "import": "./src/bluetooth.js"
+    },
+    "./honour.js": "./honour.js"
+  },
+  "files": [
+    "src/",
+    "honour.js",
+    "honour.cjs",
+    "index.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "build:umd": "node scripts/build-umd.mjs",
+    "test": "node honour.test.js && node --test test/sdk.test.mjs",
+    "check": "node --check honour.js && node --check honour.cjs && node --check src/index.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "perimeter",
+    "privacy",
+    "ble",
+    "gatt",
+    "ed25519",
+    "camera",
+    "redaction",
+    "web-bluetooth",
+    "zero-dependency"
+  ]
+}

@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PERIMETER Android — v0.1 : aucune permission demandée.
-     La caméra est simulée (personnages dessinés), aucune photo
-     n'est prise, aucune donnée ne quitte l'appareil. La permission
-     CAMERA et le BLE arriveront en v0.2, avec justification explicite. -->
+<!-- PERIMETER Android (v0.6.0) : caméra simulée (aucune permission CAMERA),
+     aucune donnée personnelle envoyée. Permissions BLE déclarées ci-dessous
+     pour la diffusion/détection PERIMETER-2 (Android 12+ : permissions
+     d'exécution demandées explicitement avant tout accès radio). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- v0.2 BLE : permissions d'exécution (Android 12+, API 31+) à demander
-         en français avant tout usage. Sans elles, pas de diffusion : la radio
-         reste arrêtée. BLUETOOTH (API ≤ 30) gardé pour les anciens appareils. -->
+    <!-- PERIMETER-2 BLE : permissions d'exécution Android 12+ (API 31+) à demander
+         en français avant tout usage. Sans elles, la radio reste arrêtée.
+         BLUETOOTH / BLUETOOTH_ADMIN gardés uniquement jusqu'à API 30. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />

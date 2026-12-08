@@ -7,8 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import com.hakille.perimeter.ui.theme.PerimeterTheme
 
 /**
- * Point d'entrée Android.
- * Cible : minSdk 26, targetSdk 35. Aucune permission en v0.1.
+ * Point d'entrée Android (v0.6.0).
+ * Cible : minSdk 26, targetSdk 35. Caméra simulée ; permissions BLE
+ * déclarées dans AndroidManifest.xml (demandées à l'exécution sur Android 12+).
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

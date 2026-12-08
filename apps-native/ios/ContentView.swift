@@ -5,7 +5,6 @@ import SwiftUI
 /// reçu, signal JSON. Aucun écran d'inscription, aucun compte.
 struct ContentView: View {
     @EnvironmentObject var model: PerimeterModel
-    @State private var showSignal = false
 
     var body: some View {
         NavigationStack {

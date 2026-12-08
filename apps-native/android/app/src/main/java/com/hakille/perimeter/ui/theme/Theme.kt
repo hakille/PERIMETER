@@ -8,30 +8,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Thème PERIMETER (DESIGN.md §1) : le même vert protecteur que sur
- * iOS et le Web. Clair : fond groupé, surfaces blanches.
- * Sombre : fond #0B1220, surfaces #111C33 — identique à la démo PWA.
+ * Thème PERIMETER v0.6 — Obsidian Optical Precision (DESIGN.md §1) :
+ * - Sombre : surfaces obsidienne (#070A10 / #0D121C / #131A28), émeraude #10B981.
+ * - Clair : parité WCAG AA (#F4F6FA / #FFFFFF / #EDF1F7), émeraude #059669.
  */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF16A34A),
+    primary = Color(0xFF059669),
     onPrimary = Color.White,
-    background = Color(0xFFF2F2F7),
+    background = Color(0xFFF4F6FA),
     surface = Color.White,
-    surfaceVariant = Color(0xFFE5E7EB),
-    onSurface = Color(0xFF1C1C1E),
-    onSurfaceVariant = Color(0xFF6B7280),
+    surfaceVariant = Color(0xFFEDF1F7),
+    onSurface = Color(0xFF0F172A),
+    onSurfaceVariant = Color(0xFF475569),
     error = Color(0xFFDC2626)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF16A34A),
+    primary = Color(0xFF10B981),
     onPrimary = Color.White,
-    background = Color(0xFF0B1220),
-    surface = Color(0xFF111C33),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurface = Color(0xFFE8EEF7),
-    onSurfaceVariant = Color(0xFF9FB0CC),
-    error = Color(0xFFF87171)
+    background = Color(0xFF070A10),
+    surface = Color(0xFF0D121C),
+    surfaceVariant = Color(0xFF131A28),
+    onSurface = Color(0xFFF1F5F9),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    error = Color(0xFFEF4444)
 )
 
 @Composable

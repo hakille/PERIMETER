@@ -18,8 +18,8 @@
 //! flouter, reçu invalide) et reçu falsifié (signature invalide).
 
 use perimeter_core::{
-    AllowEntry, BleAdvertisement, Flags, ReceiptV2, Rect, Signal, decode_gatt_signal,
-    encode_gatt_signal, honour, signal_hash, verify_receipt_v2,
+    decode_gatt_signal, encode_gatt_signal, honour, signal_hash, verify_receipt_v2, AllowEntry,
+    BleAdvertisement, Flags, ReceiptV2, Rect, Signal,
 };
 #[cfg(feature = "ed25519")]
 use perimeter_core::{verify_receipt_v2_signed, Ed25519SecretKey};
@@ -68,7 +68,12 @@ fn exchange_happy_path_person_to_camera_to_receipt() {
     assert!(full.validate(NOW).is_ok());
 
     // 4. La caméra décide de flouter les visages détectés localement.
-    let faces = [Rect { x: 10, y: 20, w: 30, h: 40 }];
+    let faces = [Rect {
+        x: 10,
+        y: 20,
+        w: 30,
+        h: 40,
+    }];
     let regions = honour(&full, NOW, &faces);
     assert_eq!(regions, faces.to_vec());
 
@@ -96,7 +101,12 @@ fn exchange_expired_signal_gets_no_blur_and_receipt_fails() {
     let adv = BleAdvertisement::from_signal(&signal, 0x12345678);
     assert!(adv.is_expired(NOW));
 
-    let faces = [Rect { x: 10, y: 20, w: 30, h: 40 }];
+    let faces = [Rect {
+        x: 10,
+        y: 20,
+        w: 30,
+        h: 40,
+    }];
     assert!(honour(&signal, NOW, &faces).is_empty());
 
     let receipt = ReceiptV2::new(1, 1, 0, NOW, signal_hash(&signal));
@@ -117,7 +127,9 @@ fn exchange_place_signed_receipt_end_to_end() {
     // 1. La personne signe son signal en Ed25519 (v0.3).
     let person_secret = Ed25519SecretKey::from_bytes([11u8; 32]);
     let mut signal = sample_signal();
-    signal.sign_ed25519_with(&person_secret).expect("signature du signal");
+    signal
+        .sign_ed25519_with(&person_secret)
+        .expect("signature du signal");
     assert_eq!(signal.sig_alg.as_deref(), Some("ed25519"));
     assert!(signal.verify_ed25519_signal().expect("vérification"));
 
@@ -130,7 +142,12 @@ fn exchange_place_signed_receipt_end_to_end() {
     assert!(full.verify_ed25519_signal().expect("vérification"));
 
     // 4. Floutage.
-    let faces = [Rect { x: 10, y: 20, w: 30, h: 40 }];
+    let faces = [Rect {
+        x: 10,
+        y: 20,
+        w: 30,
+        h: 40,
+    }];
     assert_eq!(honour(&full, NOW, &faces), faces.to_vec());
 
     // 5. Le lieu signe le reçu avec sa clé (v0.4).
@@ -138,7 +155,9 @@ fn exchange_place_signed_receipt_end_to_end() {
     let place_key = place_secret.public_key().expect("clé publique du lieu");
     let mut receipt = ReceiptV2::new(1, 1, 0, NOW, signal_hash(&signal));
     receipt.place_id = Some("cafe-lexemple".to_string());
-    let returned_key = receipt.sign_with_place_key(&place_secret).expect("signature du lieu");
+    let returned_key = receipt
+        .sign_with_place_key(&place_secret)
+        .expect("signature du lieu");
     assert_eq!(returned_key, place_key);
 
     // 6. La personne vérifie : 5 contrôles + signature du lieu.

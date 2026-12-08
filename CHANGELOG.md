@@ -1,9 +1,83 @@
 # CHANGELOG — PERIMETER
 
-Toutes les versions sont datées du **2026-12-07** (projet
-construit en une journée, en itérations v0.1 → v0.5). Les
-entrées disent ce qui est réel, ce qui est simulé et ce qui
-reste à tester — pas de marketing.
+Historique des versions **v0.1.0 → v0.6.0** (2026-12-07 → 2026-12-08).
+Les entrées disent ce qui est réel, ce qui est simulé et ce qui
+reste à tester sur matériel physique — pas de marketing.
+
+## v0.6.0 — 2026-12-08
+
+**Jalons intermédiaires intégrés (entre v0.5.0 et v0.6.0) :**
+
+- `5aa5919` — Vision long terme et préparation terrain Paris :
+  `docs/vision/VISION.md`, `ANALYSIS.md`, `VERSIONS.md`,
+  `PLAN-LONG-TERME.md` et `docs/outreach/PARIS.md` (5 premiers lieux
+  vérifiés à Paris, personne encore contacté).
+- `932c20c` — Brouillon de mapping PERIMETER × OpenXR
+  (`docs/specs/SPEC-OPENXR.md`, discussion KhronosGroup/OpenXR-Docs #216,
+  aucun accord fabricant).
+- `e6a6a55` — Validation de `crates/perimeter-core/src/perimeter.udl`
+  avec `uniffi 0.28.3` (parse OK ; liaisons mobiles non encore générées).
+
+**Réel (v0.6.0) :**
+
+- **Restructuration documentaire (`docs/`) :** organisation de toute la
+  documentation en 4 catégories (`docs/specs/`, `docs/guides/`,
+  `docs/vision/`, `docs/outreach/`) + hub central `docs/README.md`
+  (incluant `SPEC-OPENXR.md`), mise à jour de tous les liens racine,
+  diagramme d'architecture Mermaid dans `README.md`, suppression des
+  chemins locaux personnels résiduels.
+- **Modularisation et durcissement sécurité de `perimeter-core` 0.6.0 :**
+  - Correctif `place-keygen` : lecture bornée sur `/dev/urandom`
+    (`read_exact` 32 octets) au lieu de `fs::read` sur flux infini.
+  - Parseur JSON strict conforme RFC 8259 pour bloquer la contrebande
+    de champs (*field smuggling*) et les clés dupliquées ou ambiguës.
+  - Protection contre l'injection de délimiteurs (`|`, `:`, `,`) dans
+    les champs canoniques (`subject`, `allow[].scope`).
+  - Correctif débordement/wraparound `u32` sur les compteurs de reçus.
+  - Durcissement Ed25519 (`--features ed25519`) : vérification stricte
+    (`verify_strict` contre la malléabilité) et zéroïsation mémoire de
+    `Ed25519SecretKey` (`Drop`).
+  - Rotation de clés (`KeyRing`) avec preuves de rotation signées.
+  - Chaîne de reçus (`ReceiptChain`) + preuves d'inclusion Merkle
+    vérifiables localement.
+  - Machine à états GATT sans-I/O (`GattSession`, repli floutage par
+    prudence) + découpage/réassemblage ATT MTU.
+  - Moteur de politique OpenXR (`OpenXrPolicyEngine`) implémentant la
+    logique de `SPEC-OPENXR.md` en Rust.
+  - Vecteurs d'or inter-langages et déclarations `[Throws]` complétées
+    dans `perimeter.udl`.
+  - Nouvelles commandes CLI : `perimeter audit`, `perimeter vectors`,
+    `perimeter gatt-sim`, `perimeter openxr-sim`, `perimeter chain-sim`.
+  - **62 tests verts** (`cargo test`), **65 tests verts** (`cargo test --features ed25519`), 0 warning `clippy -D warnings`.
+- **SDK Web `sdk-web` v0.6.0 :** double diffusion UMD (`honour.js`) +
+  modules ESM + définitions TypeScript (78 symboles), ajout des modules
+  BLE, GATT, Ed25519, rédaction (floutage) et adaptateur Web Bluetooth,
+  **36 tests Node** (`14` dans `honour.test.js` + `22` dans `test/sdk.test.mjs`).
+- **Refonte `apps/site` & `apps/demo` :** design « Obsidian Optical
+  Precision », Simulateur de terrain interactif sur le site, génération
+  QR SVG 100 % hors-ligne, icônes PWA réelles (`icon-192.png`,
+  `icon-512.png`) et Service Worker corrigé (`apps/demo/sw.js`).
+- **Correctifs apps natives (`apps-native/`) :** chemins/build/UI Tauri
+  Windows, budget BLE 31 octets et configuration Gradle Android,
+  tranches `Data` Swift et compatibilité macOS.
+- **CI/CD GitHub Actions complète (`.github/workflows/ci.yml`) :**
+  4 jobs parallèles (`rust` avec `fmt`/`clippy`/`test` défaut +
+  `ed25519` + smoke tests CLI, `web-sdk`, `parity` Rust ↔ JS via
+  `check_parity.mjs`, `docs-and-web-checks` via `check_spec.py`,
+  `check_links.py`, `check_web.mjs`).
+
+**Simulé / non testé sur matériel physique :**
+
+- Diffusion BLE et lecture GATT sur appareils réels (iOS, Android,
+  macOS, Windows) : modules corrigés et câblés, jamais compilés ni
+  testés sur deux téléphones physiques.
+- Simulations CLI (`exchange`, `gatt-sim`, `openxr-sim`, `chain-sim`) :
+  exécution locale en mémoire, sans radio ni casque XR réel.
+- Pont UniFFI mobile : `.udl` validé et enrichi (`[Throws]`), mais
+  XCFramework / `.so` non encore générés ni intégrés.
+- Terrain & régulateurs : aucun lieu parisien encore contacté, aucun
+  pilote 1 jour exécuté, aucune vidéo 60 secondes réelle tournée,
+  vague 1 de l'outreach non envoyée, aucun audit de sécurité externe.
 
 ## v0.5.0 — 2026-12-07
 

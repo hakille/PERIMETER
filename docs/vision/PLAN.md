@@ -66,10 +66,14 @@ trimestre, puis années 2–5, critères d'arrêt à chaque étape).
 - [x] Liste des 10 lieux à contacter (2026-12-07) : `OUTREACH.md`
   (types de lieux, pitch d'une page, message de 95 mots, tableau
   de suivi). Aucun lieu réel contacté, aucun nom inventé.
-- [ ] Contacter les 10 lieux (semaine 6) : proposer le badge
+- [x] Ville choisie (**Paris**) et 5 premiers lieux vérifiés
+      (commit `5aa5919` — [`../outreach/PARIS.md`](../outreach/PARIS.md) :
+      salle de sport, coworking, maison de quartier, café, escalade).
+      **Aucun lieu encore contacté.**
+- [ ] Contacter les premiers lieux à Paris : proposer le badge
       « Nos caméras respectent PERIMETER » + une page
       `.well-known/perimeter` pour le lieu. **À faire par Amadou
-      (choisir sa ville, envoyer le message).**
+      (choisir les 3 premiers dans `PARIS.md` et envoyer/appeler).**
 - [ ] **Premier lieu qui respecte** : un lieu accepte d'afficher
       le panneau et de publier sa politique. C'est le lancement,
       pas les plateformes.
@@ -80,7 +84,7 @@ trimestre, puis années 2–5, critères d'arrêt à chaque étape).
       déjà posée. Ne rien affirmer sur le plan juridique sans
       avis juridique (voir SPEC.md §8).
 
-**Livrable :** vidéo + 1 lieu. **Reste à faire pour la v0.1.**
+**Livrable :** vidéo + 1 lieu. **Reste à faire sur le terrain.**
 
 ## v0.2 — PERIMETER-2 (construite le 2026-12-07, non poussée sur GitHub)
 
@@ -215,7 +219,7 @@ révocation centralisée.
 - [x] Feuille de route vers la v1.0 (`ROADMAP.md`) : 6 éléments,
       statut honnête par élément (aucun coché), ordre de
       travail, ce qu'il faut d'Amadou.
-- [ ] Pousser la v0.5 sur GitHub (décision d'Amadou).
+- [x] Pousser la v0.5 sur GitHub (commit `290c3e3`).
 - [ ] Tester le BLE et le GATT sur de vrais appareils
       (2 téléphones, 2–3 m).
 - [ ] Utiliser le SDK Web dans une vraie caméra.
@@ -231,13 +235,44 @@ Non implémenté — pont Rust mobile (interface écrite,
 liaisons non générées), intégration EUDI Wallet, révocation
 centralisée.
 
-## Après la v0.5 — vers la v1.0 (voir ROADMAP.md)
+## v0.6 — Durcissement sécurité, restructuration `docs/`, SDK Web v0.6, OpenXR & CI complète (2026-12-08)
 
-- La v1.0 exige 6 preuves (BLE réel, GATT réel, premier lieu,
-  pont UniFFI généré, boutiques, vague 1 de l'outreach) —
-  aucune n'est cochée en v0.5. Ordre de travail : test sur
-  appareils réels → premier lieu (pilote 1 jour) → pont
-  UniFFI → outreach vague 1 → boutiques → vidéo 60 s.
+- [x] Validation de `perimeter.udl` avec `uniffi 0.28.3`
+      (commit `e6a6a55`, parse OK) et ajout des annotations
+      `[Throws]` en v0.6 — **liaisons Swift/Kotlin non encore
+      générées ni intégrées**.
+- [x] Brouillon de mapping PERIMETER × OpenXR
+      (commit `932c20c`, [`../specs/SPEC-OPENXR.md`](../specs/SPEC-OPENXR.md),
+      discussion `KhronosGroup/OpenXR-Docs` #216 — aucun accord
+      fabricant) + moteur de politique `OpenXrPolicyEngine` en Rust.
+- [x] Restructuration `docs/{specs,guides,vision,outreach}/` +
+      hub [`../README.md`](../README.md), diagramme Mermaid et
+      nettoyage des chemins locaux.
+- [x] Durcissement sécurité `perimeter-core` 0.6.0 (parseur JSON
+      RFC 8259, anti-injection de délimiteurs, bornes `u32`,
+      `verify_strict` Ed25519 + zéroïsation mémoire, correctif
+      `place-keygen` `/dev/urandom`, `KeyRing`, `ReceiptChain` /
+      Merkle, `GattSession` + ATT MTU, vecteurs d'or, nouvelles
+      commandes CLI `audit`, `vectors`, `gatt-sim`, `openxr-sim`,
+      `chain-sim`).
+- [x] SDK Web v0.6.0 (UMD + ESM + TypeScript, BLE/GATT/Ed25519/
+      rédaction/Web Bluetooth), refonte `apps/site` & `apps/demo`
+      (Simulateur de terrain, QR SVG hors-ligne, PWA/SW corrigés),
+      correctifs apps natives, CI GitHub Actions 4 jobs (incluant
+      parité Rust ↔ JS).
+- [ ] Tester le BLE et le GATT sur de vrais appareils physiques.
+- [ ] Contacter les premiers lieux parisiens (`PARIS.md`) et
+      exécuter le pilote 1 jour (`PILOT.md`).
+- [ ] Tourner la vraie vidéo 60 secondes (`VIDEO-60S.md`).
+- [ ] Générer les liaisons UniFFI (XCFramework / `.so`).
+
+## Après la v0.6 — vers la v1.0 (voir [`ROADMAP.md`](ROADMAP.md))
+
+- La v1.0 exige 6 preuves terrain (BLE réel, GATT réel, premier
+  lieu à Paris, pont UniFFI généré, boutiques, vague 1 de
+  l'outreach) — **0 / 6 cochées en v0.6.0**. Ordre de travail :
+  test sur appareils réels → premier lieu à Paris (pilote 1 jour)
+  → pont UniFFI → outreach vague 1 → boutiques → vidéo 60 s.
 - Deuxième spec de la même famille (KNOCK, puis ME-FILE) — même
   transport, polarité opposée — seulement après que PERIMETER
   a prouvé qu'une diffusion personnelle peut être respectée.

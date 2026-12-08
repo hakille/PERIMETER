@@ -1,34 +1,55 @@
 import CoreBluetooth
 import Foundation
 
-/// PERIMETER-2 — diffusion BLE (SPEC-V2.md §2).
+/// PERIMETER-2 — diffusion BLE et lecture GATT sur iOS (SPEC-V2.md §2, SPEC-GATT.md).
 ///
-/// État : **câblage, non testé sur un vrai appareil.**
-/// Ce fichier compile dans Xcode 16+ (iOS 17+) mais n'a jamais
-/// tourné sur un iPhone : la radio, les permissions et la portée
-/// restent à tester sur appareil réel (voir TODO ci-dessous).
-/// Aucune donnée personnelle n'est émise : la charge utile fait
-/// 10 octets (version, 4 bits de drapeaux, expiration, identifiant
-/// éphémère tournant toutes les 15 minutes) — jamais de nom, de
-/// photo, ni d'adresse MAC statique (l'OS fournit une adresse
-/// aléatoire et tournante).
+/// État : **câblage protocole v0.6.0, NON TESTÉ sur un vrai iPhone.**
+/// Ce fichier vise Xcode 16+ (iOS 17+) mais n'a jamais tourné sur matériel
+/// physique : la radio, les permissions, le comportement en arrière-plan,
+/// la portée et les lectures GATT restent à tester sur deux appareils réels
+/// (voir `docs/guides/TEST-PHONE.md`).
 ///
-/// UUID de service PROVISOIRE (SPEC-V2.md §2.1) : non attribué
-/// par le Bluetooth SIG, à valider avant standardisation.
+/// NOTE CRITIQUE APPLE COREBLUETOOTH :
+/// `CBPeripheralManager.startAdvertising(_:)` **ignore silencieusement**
+/// `CBAdvertisementDataServiceDataKey` sur iOS et macOS (documentation Apple :
+/// seules les clés `CBAdvertisementDataServiceUUIDsKey` et
+/// `CBAdvertisementDataLocalNameKey` sont honorées en émission).
+/// Conséquence :
+/// - Un iPhone en réception (`CBCentralManager`) **peut** lire les 10 octets
+///   `ServiceData` émis par un appareil Android / Linux / badge BLE.
+/// - Un iPhone en émission (`CBPeripheralManager`) annonce l'UUID de service
+///   `...0001` et sert le signal complet sur la caractéristique GATT en lecture
+///   seule `...0002` (`CBMutableService` / `CBMutableCharacteristic`, SPEC-GATT.md).
+///
+/// Aucune donnée personnelle n'est émise : charge utile BLE de 10 octets
+/// (version 0x02, 4 bits de drapeaux, expiration u32 LE, identifiant éphémère
+/// tournant toutes les 15 minutes) — jamais de nom, de photo ni d'adresse MAC
+/// statique.
+///
+/// UUIDs PROVISOIRES (SPEC-V2.md §2.1, SPEC-GATT.md §2.1) : non attribués par
+/// le Bluetooth SIG, à valider avant standardisation.
 enum PerimeterBle {
     /// UUID de service PERIMETER-2 (provisoire).
     static let serviceUUID = CBUUID(string: "50455249-4D45-5445-5200-000000000001")
-    /// Version de l'annonce (octet 0). Toute autre valeur = ignorée.
-    static let advertisementVersion: UInt8 = 0x02
-    /// Taille exacte de la charge utile (SPEC-V2.md §2.2).
-    static let payloadLength = 10
+    /// Caractéristique GATT « signal complet » en lecture seule (SPEC-GATT.md §2.1).
+    static let gattSignalCharUUID = CBUUID(string: "50455249-4D45-5445-5200-000000000002")
+    /// Caractéristique GATT « reçu v2 » en lecture seule (SPEC-GATT.md §2.1).
+    static let gattReceiptCharUUID = CBUUID(string: "50455249-4D45-5445-5200-000000000003")
 
-    /// Construit la charge utile de 10 octets, ordre fixe :
+    /// Version de l'annonce BLE (octet 0). Toute autre valeur = ignorée.
+    static let advertisementVersion: UInt8 = 0x02
+    /// Taille exacte de la charge utile BLE (SPEC-V2.md §2.2).
+    static let payloadLength = 10
+    /// Taille maximale d'une charge GATT (2 octets longueur u16 LE + JSON UTF-8).
+    static let gattMaxPayloadBytes = 512
+    /// Durée maximale d'une session GATT en secondes (SPEC-GATT.md §3).
+    static let gattSessionTimeoutSecs: TimeInterval = 5
+    /// Durée avant rotation de l'`ephemeral_id` en secondes (15 minutes).
+    static let ephemeralIdRotationSecs: TimeInterval = 900
+
+    /// Construit la charge utile BLE de 10 octets, ordre fixe :
     /// `[version, flags, expires_at LE u32, ephemeral_id LE u32]`.
-    /// `flags` : bit 0 = no-face, bit 1 = no-voice, bit 2 = no-identify,
-    /// bit 3 = no-retain. Identique à `BleAdvertisement::encode`
-    /// dans `perimeter-core` — les deux doivent rester synchronisés
-    /// (voir le test Rust `ble_encode_decode_round_trip`).
+    /// Identique à `BleAdvertisement::encode` dans `perimeter-core`.
     static func payload(
         noFace: Bool, noVoice: Bool, noIdentify: Bool, noRetain: Bool,
         expiresAt: UInt32, ephemeralId: UInt32
@@ -48,78 +69,136 @@ enum PerimeterBle {
         return Data(bytes)
     }
 
-    /// Décode une charge utile reçue. `nil` si : taille ≠ 10,
+    /// Décode une charge utile BLE de 10 octets. `nil` si : taille ≠ 10,
     /// version ≠ 0x02, ou bit réservé (4–7) à 1.
+    /// Copie en `[UInt8]` pour éviter le piège d'indexation sur `Data` tranché
+    /// (`startIndex != 0`).
     static func decode(_ data: Data) -> (flags: UInt8, expiresAt: UInt32, ephemeralId: UInt32)? {
-        guard data.count == payloadLength, data[0] == advertisementVersion,
-              data[1] & 0xF0 == 0 else { return nil }
-        let expires = UInt32(data[2]) | (UInt32(data[3]) << 8)
-            | (UInt32(data[4]) << 16) | (UInt32(data[5]) << 24)
-        let ephemeral = UInt32(data[6]) | (UInt32(data[7]) << 8)
-            | (UInt32(data[8]) << 16) | (UInt32(data[9]) << 24)
-        return (data[1], expires, ephemeral)
+        let bytes = [UInt8](data)
+        guard bytes.count == payloadLength,
+              bytes[0] == advertisementVersion,
+              bytes[1] & 0xF0 == 0 else { return nil }
+        let expires = UInt32(bytes[2]) | (UInt32(bytes[3]) << 8)
+            | (UInt32(bytes[4]) << 16) | (UInt32(bytes[5]) << 24)
+        let ephemeral = UInt32(bytes[6]) | (UInt32(bytes[7]) << 8)
+            | (UInt32(bytes[8]) << 16) | (UInt32(bytes[9]) << 24)
+        return (bytes[1], expires, ephemeral)
+    }
+
+    /// `true` si l'annonce est expirée à l'instant `nowUnix`.
+    static func isExpired(expiresAt: UInt32, nowUnix: UInt64 = UInt64(Date().timeIntervalSince1970)) -> Bool {
+        nowUnix > UInt64(expiresAt)
+    }
+
+    /// Encode un JSON (signal ou reçu) au format GATT (SPEC-GATT.md §2.2) :
+    /// `[0..2]` longueur u16 petit-boutiste + `[2..]` JSON UTF-8, max 512 octets.
+    /// Retourne `nil` si vide ou > `gattMaxPayloadBytes`.
+    static func encodeGattPayload(_ json: String) -> Data? {
+        let utf8 = [UInt8](json.utf8)
+        guard !utf8.isEmpty, utf8.count + 2 <= gattMaxPayloadBytes else { return nil }
+        let len = UInt16(utf8.count)
+        var out = [UInt8]()
+        out.reserveCapacity(utf8.count + 2)
+        out.append(UInt8(len & 0xFF))
+        out.append(UInt8((len >> 8) & 0xFF))
+        out.append(contentsOf: utf8)
+        return Data(out)
+    }
+
+    /// Décode une charge GATT `[u16 LE len][UTF-8 JSON]`.
+    /// Rejette les charges < 2 octets, > 512 octets, tronquées ou non UTF-8.
+    static func decodeGattPayload(_ data: Data) -> String? {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 2 else { return nil }
+        let declared = Int(UInt16(bytes[0]) | (UInt16(bytes[1]) << 8))
+        guard declared > 0,
+              declared + 2 <= gattMaxPayloadBytes,
+              bytes.count == declared + 2 else { return nil }
+        return String(bytes: bytes[2...], encoding: .utf8)
     }
 }
 
-/// Émetteur / scanner BLE. À brancher sur `PerimeterModel` en v0.2.1 :
-/// `startAdvertising` quand PERIMETER est activé, `stopAdvertising`
-/// quand il est désactivé (radio arrêtée = rien n'est émis).
+/// Émetteur GATT / scanner BLE iOS — **NON TESTÉ sur iPhone physique.**
 ///
-/// TODO (appareil réel requis) :
-/// 1. Vérifier que l'annonce est visible par un second iPhone à
-///    2–3 mètres, puissance faible (l'API iOS ne permet pas de
-///    régler finement la puissance : documenter la portée mesurée).
-/// 2. Vérifier la rotation de l'`ephemeral_id` toutes les 15 min.
-/// 3. Vérifier le comportement en arrière-plan (iOS limite la
-///    publicité en tâche de fond : l'UUID de service est alors
-///    placé dans la zone « overflow » — à mesurer).
-/// 4. Ajouter la lecture GATT du signal complet signé (SPEC-V2 §2.5).
+/// TODO (iPhone physique requis) :
+/// 1. Mesurer la portée de l'annonce `serviceUUID` à 2–3 m et le comportement
+///    en arrière-plan (zone overflow CoreBluetooth).
+/// 2. Vérifier la lecture de la caractéristique GATT `...0002` depuis un
+///    scanner Android/iOS/Linux sans appairage (< 5 s, SPEC-GATT.md §3).
+/// 3. Brancher la rotation automatique 15 min de l'`ephemeralId` et vérifier
+///    qu'aucun identifiant éphémère n'est jamais journalisé.
 final class PerimeterBleManager: NSObject, ObservableObject {
     @Published private(set) var isAdvertising = false
     @Published private(set) var lastSeenFlags: UInt8?
 
     private var peripheralManager: CBPeripheralManager?
     private var centralManager: CBCentralManager?
-    private var pendingPayload: Data?
+    private var signalCharacteristic: CBMutableCharacteristic?
+    private var pendingSignalJSON: String?
+    private var gattServiceRegistered = false
 
     override init() {
         super.init()
-        // Les managers sont créés à la demande (start), pas au
-        // lancement : PERIMETER ne touche pas à la radio tant que
-        // l'utilisateur ne l'a pas activé.
+        // Les managers sont créés à la demande (start), pas au lancement :
+        // PERIMETER ne touche pas à la radio tant que l'utilisateur ne l'a
+        // pas activé.
     }
 
-    /// Démarre l'annonce avec la charge utile PERIMETER-2.
-    /// Nécessite `NSBluetoothAlwaysUsageDescription` dans Info.plist
-    /// (déjà ajouté en v0.2) et l'autorisation de l'utilisateur.
-    func startAdvertising(payload: Data) {
-        pendingPayload = payload
+    /// Démarre l'annonce BLE (UUID `...0001`) et publie le service GATT Read
+    /// (`...0002`) portant le signal JSON complet (SPEC-GATT.md).
+    /// Nécessite `NSBluetoothAlwaysUsageDescription` dans Info.plist.
+    func startAdvertising(signalJSON: String) {
+        pendingSignalJSON = signalJSON
         if peripheralManager == nil {
             peripheralManager = CBPeripheralManager(delegate: self, queue: nil)
         }
         publishIfReady()
-        // Le scan (rôle caméra) démarre en parallèle.
         if centralManager == nil {
             centralManager = CBCentralManager(delegate: self, queue: nil)
         }
     }
 
+    /// Met à jour le signal servi par la caractéristique GATT `...0002`
+    /// (par exemple lors d'un changement de drapeau ou de rotation 15 min).
+    func updateSignalJSON(_ signalJSON: String) {
+        pendingSignalJSON = signalJSON
+    }
+
     func stopAdvertising() {
         peripheralManager?.stopAdvertising()
+        peripheralManager?.removeAllServices()
         centralManager?.stopScan()
+        gattServiceRegistered = false
+        signalCharacteristic = nil
         isAdvertising = false
-        pendingPayload = nil
+        pendingSignalJSON = nil
     }
 
     private func publishIfReady() {
         guard let manager = peripheralManager,
               manager.state == .poweredOn,
-              let payload = pendingPayload else { return }
-        // iOS n'autorise pas le nom local en arrière-plan : on
-        // n'annonce que l'UUID de service + les données de service.
+              pendingSignalJSON != nil else { return }
+
+        if !gattServiceRegistered {
+            // SPEC-GATT.md §2.3 : Read uniquement, sans appairage ni chiffrement.
+            // Valeur nil => lecture dynamique via peripheralManager(_:didReceiveRead:).
+            let characteristic = CBMutableCharacteristic(
+                type: PerimeterBle.gattSignalCharUUID,
+                properties: [.read],
+                value: nil,
+                permissions: [.readable]
+            )
+            let service = CBMutableService(type: PerimeterBle.serviceUUID, primary: true)
+            service.characteristics = [characteristic]
+            signalCharacteristic = characteristic
+            manager.add(service)
+            gattServiceRegistered = true
+        }
+
+        // CoreBluetooth n'honore pas CBAdvertisementDataServiceDataKey en émission :
+        // on annonce uniquement l'UUID de service, et le scanner lit `...0002` en GATT.
         manager.startAdvertising([
             CBAdvertisementDataServiceUUIDsKey: [PerimeterBle.serviceUUID],
-            CBAdvertisementDataServiceDataKey: [PerimeterBle.serviceUUID: payload],
         ])
         isAdvertising = true
     }
@@ -127,9 +206,26 @@ final class PerimeterBleManager: NSObject, ObservableObject {
 
 extension PerimeterBleManager: CBPeripheralManagerDelegate {
     func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
-        if peripheral.state == .poweredOn { publishIfReady() }
-        // TODO : afficher un état lisible si le Bluetooth est coupé
-        // (« Bluetooth désactivé ») au lieu d'échouer silencieusement.
+        if peripheral.state == .poweredOn {
+            publishIfReady()
+        } else {
+            isAdvertising = false
+        }
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
+        guard request.characteristic.uuid == PerimeterBle.gattSignalCharUUID,
+              let json = pendingSignalJSON,
+              let framed = PerimeterBle.encodeGattPayload(json) else {
+            peripheral.respond(to: request, withResult: .attributeNotFound)
+            return
+        }
+        if request.offset > framed.count {
+            peripheral.respond(to: request, withResult: .invalidOffset)
+            return
+        }
+        request.value = framed.subdata(in: request.offset..<framed.count)
+        peripheral.respond(to: request, withResult: .success)
     }
 }
 
@@ -151,12 +247,10 @@ extension PerimeterBleManager: CBCentralManagerDelegate {
         guard let services = advertisementData[CBAdvertisementDataServiceDataKey]
                 as? [CBUUID: Data],
               let payload = services[PerimeterBle.serviceUUID],
-              let decoded = PerimeterBle.decode(payload) else { return }
-        // Règle d'or (SPEC.md §4) : en cas de doute, on respecte le
-        // drapeau le plus protecteur. Ici on ne fait que mémoriser
-        // les drapeaux vus ; le floutage est décidé par la caméra.
-        // TODO : brancher sur le reçu (SPEC-V2 §5) et oublier
-        // l'identifiant éphémère en fin de session (jamais journalisé).
+              let decoded = PerimeterBle.decode(payload),
+              !PerimeterBle.isExpired(expiresAt: decoded.expiresAt) else { return }
+        // Règle d'or (SPEC.md §4) : en cas de doute, on respecte le drapeau le
+        // plus protecteur. L'ephemeral_id n'est jamais stocké ni journalisé.
         lastSeenFlags = decoded.flags
     }
 }

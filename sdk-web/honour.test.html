@@ -3,79 +3,269 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SDK Web PERIMETER — tests dans le navigateur</title>
+<title>PERIMETER Web SDK v0.6.0 — Browser Test Suite</title>
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eef7;line-height:1.6}
-  main{max-width:720px;margin:0 auto;padding:24px}
-  h1{font-size:24px} h1 span{color:#7dd3a8}
-  .ok{color:#86efac}.bad{color:#fca5a5}
-  pre{background:#020617;border:1px solid #1e293b;border-radius:12px;padding:14px;font-size:13px;white-space:pre-wrap;word-break:break-word;color:#a5f3c0}
-  .note{font-size:13px;color:#9fb0cc}
-  a{color:#7dd3a8}
+  :root {
+    --bg: #070b14;
+    --panel: #0d1424;
+    --border: #1c2740;
+    --text: #e6edf7;
+    --muted: #8fa3bf;
+    --accent: #5eead4;
+    --ok: #86efac;
+    --bad: #fca5a5;
+    --warn: #fcd34d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at top right, #111c34 0%, var(--bg) 55%);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 56px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 12px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 14px;
+  }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); font-weight: 500; }
+  .pill {
+    font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+  }
+  .pill.pass { border-color: #14532d; color: var(--ok); background: rgba(20, 83, 45, 0.25); }
+  .pill.fail { border-color: #7f1d1d; color: var(--bad); background: rgba(127, 29, 29, 0.25); }
+  .lead { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+  pre {
+    margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; white-space: pre-wrap; word-break: break-word; line-height: 1.55;
+  }
+  .line-ok { color: var(--ok); }
+  .line-bad { color: var(--bad); font-weight: 600; }
+  .line-skip { color: var(--warn); }
+  .line-summary { color: var(--accent); font-weight: 700; margin-top: 12px; display: block; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 18px; }
+  code { background: rgba(255, 255, 255, 0.06); padding: 1px 6px; border-radius: 6px; font-size: 12.5px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
 <main>
-  <h1>SDK Web PERIMETER <span>— tests dans le navigateur</span></h1>
-  <p>Cette page charge <code>honour.js</code> et lance les mêmes contrôles que <code>node honour.test.js</code>, dans ton navigateur. Tout est local : rien n'est envoyé.</p>
-  <pre id="out">Tests en cours…</pre>
-  <p class="note">Le test complet (avec la vérification croisée du hash contre la crate Rust) se lance en Node : <code>node sdk-web/honour.test.js</code>. Voir <a href="README.md">sdk-web/README.md</a>.</p>
+  <header>
+    <h1>PERIMETER Web SDK <span>v0.6.0 — Browser Suite</span></h1>
+    <span id="badge" class="pill">Running…</span>
+  </header>
+  <p class="lead">
+    Loads zero-dependency UMD bundle <code>honour.js</code> locally (works over <code>file://</code>, HTTP, or HTTPS).
+    Zero network requests, zero face detection, 100% Rust <code>perimeter-core</code> parity.
+  </p>
+  <div class="card">
+    <pre id="out">Running browser test suite…</pre>
+  </div>
+  <p class="note">
+    CLI suites: <code>node sdk-web/honour.test.js</code> and <code>node --test sdk-web/test/sdk.test.mjs</code>.
+    Docs: <a href="README.md">sdk-web/README.md</a> · <a href="../docs/specs/SPEC-V2.md">SPEC-V2.md</a> · <a href="../docs/specs/SPEC-GATT.md">SPEC-GATT.md</a>.
+  </p>
 </main>
 <script src="honour.js"></script>
 <script>
-(function () {
-  var out = [];
-  function check(name, fn) {
-    try { fn(); out.push('ok — ' + name); }
-    catch (e) { out.push('ÉCHEC — ' + name + ' : ' + e.message); }
+(async function () {
+  const results = [];
+  const outEl = document.getElementById('out');
+  const badgeEl = document.getElementById('badge');
+
+  function eq(a, b, msg) {
+    if (a !== b) throw new Error((msg ? msg + ': ' : '') + 'expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a));
   }
-  function eq(a, b) { if (a !== b) throw new Error('attendu ' + JSON.stringify(b) + ', reçu ' + JSON.stringify(a)); }
-  function deepEq(a, b) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error('attendu ' + JSON.stringify(b) + ', reçu ' + JSON.stringify(a)); }
+  function deepEq(a, b, msg) {
+    if (JSON.stringify(a) !== JSON.stringify(b)) {
+      throw new Error((msg ? msg + ': ' : '') + 'expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a));
+    }
+  }
+  function mustThrow(fn, expectedCode) {
+    let threw = false;
+    try { fn(); } catch (e) {
+      threw = true;
+      if (expectedCode && e.code !== expectedCode) {
+        throw new Error('expected error code ' + expectedCode + ', got ' + e.code + ' (' + e.message + ')');
+      }
+    }
+    if (!threw) throw new Error('expected error ' + (expectedCode || '') + ' but did not throw');
+  }
 
-  var NOW = 1798761600;
-  var sample = JSON.stringify({ version: 'PERIMETER-1', subject: 'ephemeral-abc123',
+  async function check(name, fn) {
+    try {
+      const note = await fn();
+      results.push({ status: note === 'SKIP' ? 'skip' : 'ok', text: (note === 'SKIP' ? 'SKIP — ' : 'OK   — ') + name });
+    } catch (e) {
+      results.push({ status: 'bad', text: 'FAIL — ' + name + ' : ' + (e && e.message ? e.message : String(e)) });
+    }
+  }
+
+  const P = globalThis.Perimeter;
+  const NOW = 1798761600;
+  const SAMPLE_JSON = JSON.stringify({
+    version: 'PERIMETER-1',
+    subject: 'ephemeral-abc123',
     flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
-    allow: [{ scope: 'doctor', until: NOW + 3600 }], expires_at: NOW + 3600 });
-
-  check('sha256("") = vecteur connu', function () {
-    eq(Perimeter.sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
-  });
-  check('sha256("abc") = vecteur connu', function () {
-    eq(Perimeter.sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
-  });
-  check('chaîne canonique = spec §3.2', function () {
-    var s = Perimeter.parseSignal(sample);
-    eq(Perimeter.canonicalString(s), 'PERIMETER-1|ephemeral-abc123|1|1|1|1|1798765200|doctor:1798765200');
-  });
-  check('signal_hash = celui de perimeter-core', function () {
-    var s = Perimeter.parseSignal(sample);
-    eq(Perimeter.signalHash(s), '5ba013e13b85f6091d93dedf103a92ec50521aa0ce2bfd97a1ebfd06e3256fdf');
-  });
-  check('decide : no-face frais → flouter', function () {
-    var s = Perimeter.parseSignal(sample);
-    var d = Perimeter.decide(s, NOW, [{ x: 1, y: 1, w: 2, h: 2 }]);
-    eq(d.blur, true);
-    deepEq(d.regions, [{ x: 1, y: 1, w: 2, h: 2 }]);
-  });
-  check('decide : signal expiré → rien', function () {
-    var s = Perimeter.parseSignal(sample);
-    eq(Perimeter.decide(s, NOW + 7200, [{ x: 1, y: 1, w: 2, h: 2 }]).blur, false);
-  });
-  check('reçu valide → vérifié', function () {
-    var s = Perimeter.parseSignal(sample);
-    var receipt = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple' });
-    eq(Perimeter.verifyReceipt(receipt, s, NOW).ok, true);
-  });
-  check('reçu qui a stocké → non vérifié', function () {
-    var s = Perimeter.parseSignal(sample);
-    var receipt = Perimeter.buildReceipt(s, { camerasSeen: 2, honoured: 2, stored: 1, timestamp: NOW });
-    eq(Perimeter.verifyReceipt(receipt, s, NOW).ok, false);
+    allow: [{ scope: 'doctor', until: NOW + 3600 }],
+    expires_at: NOW + 3600,
+    issued_at: NOW,
+    signature: null,
   });
 
-  var fails = out.filter(function (l) { return l.indexOf('ÉCHEC') === 0; }).length;
-  document.getElementById('out').textContent =
-    out.join('\n') + '\n\n' + (out.length - fails) + ' tests passés, ' + fails + ' échec(s).';
+  await check('Global Perimeter v0.6.0 UMD API loaded', () => {
+    eq(P.SDK_VERSION, '0.6.0');
+    eq(P.VERSION, 'PERIMETER-1');
+    eq(P.VERSION_V2, 'PERIMETER-2');
+    eq(P.PERIMETER_BLE_SERVICE_UUID, '50455249-4D45-5445-5200-000000000001');
+  });
+
+  await check('SHA-256 golden vectors ("", "abc", 100x"a", UTF-8)', () => {
+    eq(P.sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+    eq(P.sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    eq(P.sha256Hex('a'.repeat(100)), '2816597888e4a0d3a36b82b83316ab32680eb8f00f8cd3b904d681246d285a0e');
+    eq(P.sha256Hex('PERIMETER — café 🛡️'), '7b046666b1d526e55ac55909c1247c37c480562d87d9254f5fd16767627873b5');
+  });
+
+  await check('HMAC-SHA-256 RFC 4231 & signal signing', () => {
+    eq(P.hmacSha256Hex('Jefe', 'what do ya want for nothing?'), '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843');
+    const signed = P.signSignalHmac(SAMPLE_JSON, 'cle-secrete-appareil');
+    eq(signed.signature, 'b5a288ab2e565873bab45c2f268feeed568c1384de9aed44431f0bafa611f65f');
+    eq(P.verifySignalHmac(signed, 'cle-secrete-appareil'), true);
+    eq(P.verifySignalHmac(signed, 'wrong'), false);
+  });
+
+  await check('Canonical string, UTF-8 allow sort, and Rust signal_hash parity', () => {
+    const s = P.parseSignal(SAMPLE_JSON);
+    eq(P.canonicalString(s), 'PERIMETER-1|ephemeral-abc123|1|1|1|1|1798765200|doctor:1798765200');
+    eq(P.signalHash(s), '5ba013e13b85f6091d93dedf103a92ec50521aa0ce2bfd97a1ebfd06e3256fdf');
+    const sorted = P.parseSignal({
+      version: 'PERIMETER-1', subject: 'x', flags: { 'no-face': true }, expires_at: 100,
+      allow: [{ scope: '\ud83d\ude00', until: 100 }, { scope: '\ue000', until: 100 }],
+    });
+    eq(P.canonicalString(sorted), 'PERIMETER-1|x|1|0|0|0|100|\ue000:100,\ud83d\ude00:100');
+  });
+
+  await check('Hardening: UTF-8 subject length, delimiters, Golden Rule unknown flag', () => {
+    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: '😀'.repeat(33), expires_at: NOW }), 'INVALID_SUBJECT');
+    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: 'a|b', expires_at: NOW }), 'INVALID_CANONICAL_FIELD');
+    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: 'ok', flags: null, expires_at: NOW }), 'INVALID_FLAG');
+    const g = P.parseSignal({ version: 'PERIMETER-1', subject: 'ok', flags: { 'future-v3': true }, expires_at: NOW });
+    eq(g.flags['no-retain'], true);
+  });
+
+  await check('BLE 10-byte exact codec (02 0F 90 FA 36 6B 78 56 34 12)', () => {
+    const frame = P.encodeBleAdvertisement({
+      flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+      expires_at: 1798765200,
+      ephemeral_id: 0x12345678,
+    });
+    eq(P.bytesToHex(frame), '020f90fa366b78563412');
+    eq(P.decodeBleAdvertisement(frame).ephemeral_id, 0x12345678);
+  });
+
+  await check('GATT payload framing + ATT MTU 23 chunking/reassembly', () => {
+    const payload = P.encodeGattSignal(SAMPLE_JSON);
+    const chunks = P.chunkAttPayload(payload, 23);
+    const back = P.decodeGattSignal(P.reassembleAttChunks(chunks));
+    eq(back.subject, 'ephemeral-abc123');
+  });
+
+  await check('Policy decide (allow scope + float now) & mergeSignals (§7.5)', () => {
+    const faces = [{ x: 1, y: 1, w: 2, h: 2 }];
+    eq(P.decide(SAMPLE_JSON, NOW + 3600.8, faces).blur, true);
+    eq(P.decide(SAMPLE_JSON, NOW, faces, { scope: 'doctor' }).blur, false);
+    const merged = P.mergeSignals([
+      { version: 'PERIMETER-1', subject: 'a', flags: { 'no-face': true }, expires_at: NOW + 10 },
+      { version: 'PERIMETER-1', subject: 'b', flags: { 'no-retain': true }, expires_at: NOW + 20 },
+    ], NOW);
+    eq(merged.flags['no-face'], true);
+    eq(merged.flags['no-retain'], true);
+    eq(merged.expires_at, NOW + 20);
+  });
+
+  await check('ReceiptV2 strict schema, JSON string signal, and Merkle root', () => {
+    const r = P.buildReceipt(SAMPLE_JSON, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple' });
+    const res = P.verifyReceipt(JSON.stringify(r), SAMPLE_JSON, NOW);
+    eq(res.ok, true);
+    eq(res.checks.camera_signature_valid, null);
+    eq(P.computeReceiptMerkleRoot([r]).length, 64);
+    mustThrow(() => P.parseReceipt({ version: 'PERIMETER-2', cameras_seen: 0x100000000, honoured: 0, stored: 0, timestamp: NOW, signal_hash: P.signalHash(SAMPLE_JSON) }), 'INVALID_JSON');
+  });
+
+  await check('WebCrypto Ed25519 parity with crates/perimeter-core ([7u8;32] & [9u8;32])', async () => {
+    const supported = await P.isEd25519Supported();
+    if (!supported) return 'SKIP';
+    const seed7 = new Uint8Array(32).fill(7);
+    const signedSig = await P.signSignalEd25519(SAMPLE_JSON, seed7);
+    eq(signedSig.public_key, 'ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c');
+    eq(signedSig.signature_v2, '40ecb956a5b6897322d5d501cc82f8b3b4a2e474395b87a67a3579cca76321dd6970f9926d1b03895cc20d8260d456fd9ce7f026a3def9c4710f1144d6ed530a');
+    eq(await P.verifySignalEd25519(signedSig), true);
+
+    const seed9 = new Uint8Array(32).fill(9);
+    const placePub = await P.deriveEd25519PublicKey(seed9);
+    const receipt = P.buildReceipt(signedSig, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple' });
+    const signedReceipt = await P.signReceiptEd25519(receipt, seed9);
+    eq(signedReceipt.camera_signature, 'efd78a40f5c47fdceccdb61fb5d6cf7545622388283eeb10bcc43341f8ac21afa7445e922ad6645fd43751a61d36185f3ce5fea5e450c58a2d3e6e3105f4460c');
+    const v = await P.verifyReceiptSigned(signedReceipt, signedSig, placePub, NOW);
+    eq(v.fullyVerifiedWithSignature, true);
+  });
+
+  await check('Local ImageData redaction pipeline (blur / pixelate / silhouette)', () => {
+    const img = { width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(255) };
+    const pipe = P.createRedactionPipeline({ mode: 'silhouette', shape: 'rect', padRatio: 0, silhouetteColor: [18, 24, 38, 255] });
+    const out = pipe.redactImageData(img, [{ x: 0, y: 0, w: 4, h: 4 }]);
+    eq(out.data[0], 18);
+    eq(out.data[(7 * 8 + 7) * 4], 255);
+  });
+
+  await check('Web Bluetooth capability detection & ephemeral mock GATT session', async () => {
+    const caps = P.getWebBluetoothCapabilities();
+    eq(typeof caps.supported, 'boolean');
+    let disconnected = false;
+    const gattBytes = P.encodeGattSignal(SAMPLE_JSON, { compact: true });
+    const advBytes = P.encodeBleAdvertisement(P.bleFromSignal(SAMPLE_JSON, 0x11223344));
+    const scanner = P.createBleScanner({
+      now: () => NOW * 1000,
+      transport: {
+        connect: async () => ({
+          getPrimaryService: async () => ({
+            getCharacteristic: async () => ({ readValue: async () => gattBytes }),
+          }),
+          disconnect: () => { disconnected = true; },
+        }),
+      },
+    });
+    const res = await scanner.handleAdvertisement(advBytes, { id: 'mock' });
+    eq(res.source, 'gatt');
+    eq(res.signal.subject, 'ephemeral-abc123');
+    eq(disconnected, true);
+    scanner.stop();
+    eq(scanner.getStats().seenCount, 0);
+  });
+
+  const fails = results.filter((r) => r.status === 'bad').length;
+  const skips = results.filter((r) => r.status === 'skip').length;
+  const passed = results.length - fails - skips;
+
+  outEl.innerHTML = results
+    .map((r) => '<span class="line-' + r.status + '">' + r.text.replace(/</g, '&lt;') + '</span>')
+    .join('\n') +
+    '\n<span class="line-summary">' +
+    passed + ' passed, ' + skips + ' skipped (insecure context/no WebCrypto Ed25519), ' + fails + ' failed.' +
+    '</span>';
+
+  badgeEl.textContent = fails === 0 ? passed + '/' + results.length + ' PASS' : fails + ' FAILED';
+  badgeEl.className = 'pill ' + (fails === 0 ? 'pass' : 'fail');
 })();
 </script>
 </body>

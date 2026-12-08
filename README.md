@@ -47,22 +47,37 @@ pas comme preuve.
 
 ## Comment ça marche
 
+```mermaid
+flowchart LR
+    P["Personne (4 drapeaux + allow)"] --> BLE["Annonce BLE (10 octets, rotation 15 min)"]
+    BLE --> GATT["Lecture GATT (≤ 512 octets, ≤ 5 s, sans appairage)"]
+    GATT --> POL["Politique locale / Runtime OpenXR (floutage par prudence)"]
+    POL --> RED["Rédaction sur l'appareil (floutage visage, 0 stockage)"]
+    RED --> REC["Reçu v2 signé Ed25519 + chaîne de reçus / Merkle"]
+    REC --> VER["Vérificateur local (CLI Rust, SDK Web, démo PWA)"]
+```
+
 1. **Tu règles une fois.** Sur ton téléphone, dans ton
    portefeuille d'identité européen (EUDI Wallet), ou sur un
    badge BLE à ~2 € : les 4 drapeaux `no-face`, `no-voice`,
    `no-identify`, `no-retain`, plus des exceptions avec
    expiration (`allow: doctor, 1 h`).
-2. **Ton téléphone diffuse.** En Bluetooth Low Energy, via un
-   fichier `https://.well-known/perimeter`, ou en QR/NFC.
+2. **Ton téléphone diffuse.** En Bluetooth Low Energy (10 octets),
+   via un fichier `https://…/.well-known/perimeter`, ou en QR/NFC.
    Le signal ne contient ni nom, ni photo, ni empreinte faciale —
    juste un identifiant éphémère et pseudonyme.
-3. **La caméra respecte, en direct.** Elle floute ton visage
-   dans son viseur, supprime les images, refuse la reconnaissance
-   faciale sur toi — sur l'appareil, sans rien envoyer.
-4. **Tu reçois un reçu.** « 2 caméras vues, 2 ont respecté,
-   0 stockée. »
+3. **La caméra respecte, en direct.** Elle lit le signal complet
+   via GATT (≤ 512 octets, ≤ 5 s, ou floute par prudence sur la
+   seule annonce), floute ton visage dans son viseur, supprime les
+   images, refuse la reconnaissance faciale sur toi — sur
+   l'appareil, sans rien envoyer.
+4. **Tu reçois un reçu vérifiable.** « 2 caméras vues, 2 ont
+   respecté, 0 stockée », optionnellement signé par la clé Ed25519
+   du lieu et chaînable par preuve de Merkle pour un audit local.
 
-La spec complète : [`SPEC.md`](SPEC.md) (PERIMETER-1, 3 pages).
+La spec complète : [`docs/specs/SPEC.md`](docs/specs/SPEC.md)
+(PERIMETER-1, 3 pages) et l'index complet dans
+[`docs/README.md`](docs/README.md).
 
 ## Ce que PERIMETER n'est PAS
 
@@ -74,12 +89,13 @@ La spec complète : [`SPEC.md`](SPEC.md) (PERIMETER-1, 3 pages).
   est vraie ou fausse.
 - **Pas une base de données de visages.** Aucun visage n'est
   uploadé, l'appariement est local et éphémère, et il n'y a
-  aucun serveur central en v0.1.
+  aucun serveur central.
 - **Pas un droit légal.** C'est un **signal technique** : une
   demande, pas un droit opposable aux caméras de sécurité /
   CCTV. Le statut juridique d'une diffusion « ne me capte pas »
   sous le RGPD n'est pas établi — un avis juridique sera
-  nécessaire avant toute affirmation en ce sens (voir SPEC.md §8).
+  nécessaire avant toute affirmation en ce sens (voir
+  [`docs/specs/SPEC.md`](docs/specs/SPEC.md) §8).
 
 ## Le modèle : `robots.txt`
 
@@ -94,52 +110,71 @@ pour les gens.
 
 ## Contenu du projet
 
+### Documentation ([`docs/README.md`](docs/README.md))
+
 | Dossier / fichier | Quoi |
 |---|---|
-| [`SPEC.md`](SPEC.md) | Spec PERIMETER-1 : transports, drapeaux, signature, limites |
-| [`SPEC-V2.md`](SPEC-V2.md) | Spec PERIMETER-2 (v0.2–v0.4) : format BLE exact (10 octets), Ed25519 en option, reçu v2 — v0.3 : crypto Ed25519 réelle (`ed25519-dalek`, feature flag) ; v0.4 : reçu signé par le lieu (§5.1) |
-| [`SPEC-GATT.md`](SPEC-GATT.md) | Lecture GATT du signal complet (v0.4) : service et caractéristiques, charge de 512 octets max, flux en 7 étapes, délai de session 5 s |
-| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence (parse, signature HMAC-SHA-256, Ed25519 réel derrière le flag, BLE, GATT, reçus signés par le lieu, vérification de reçu, floutage) — 32 tests (34 avec `--features ed25519`) ; interface UniFFI `src/perimeter.udl` (définition seulement, v0.4) ; échange complet simulé `tests/e2e_exchange.rs` + CLI `perimeter exchange` (v0.5) |
-| [`sdk-web/`](sdk-web/) | SDK Web pour caméras (v0.5) : `honour.js` zéro-dépendance (parse, expiration, décision de floutage, reçu, vérification — SHA-256 pur JS), 19 tests Node (`honour.test.js`), page de test navigateur (`honour.test.html`) |
-| [`PILOT.md`](PILOT.md) | Kit pilote 1 jour pour le premier lieu (v0.5) : panneau, fiche de comptage, formulaire d'avis — page imprimable `apps/site/pilot.html` |
-| [`GLASSES.md`](GLASSES.md) | Spec lunettes connectées (v0.5) : ce que Ray-Ban Meta, Vision Pro, Android XR devraient faire — aucun accord, aucun partenariat inventé |
-| [`ROADMAP.md`](ROADMAP.md) | Feuille de route vers la v1.0 (v0.5) : 6 éléments, statut honnête par élément, ordre de travail |
-| [`VERIFY.md`](VERIFY.md) | Vérifier un reçu : ce que ça prouve et ne prouve pas (CLI + démo Web, local) — v0.4 : 6e contrôle, signature du lieu |
-| [`PLACE.md`](PLACE.md) | Guide pour un lieu qui respecte PERIMETER (`.well-known`, panneau, reçus) — v0.4 : signer ses reçus et publier sa clé publique |
-| [`SECURITY.md`](SECURITY.md) | Modèle de menaces, mitigations, risques ouverts, signalement de vulnérabilité (aucun audit externe) |
-| [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions v0.1 → v0.4 (2026-12-07) |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Comment contribuer : tests, spec, style, code de conduite |
-| [`EUDI.md`](EUDI.md) | Note de design : comment l'EUDI Wallet pourrait porter le signal un jour — non intégré |
-| [`PRESS.md`](PRESS.md) | Kit presse FR + EN (aucune couverture inventée) |
-| [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé**, avec reçu — v0.2 : mode caméra réelle optionnel (local, cadre entier flouté) ; v0.3 : détection de visage FaceDetector quand le navigateur la propose (locale, repli cadre entier) + vérificateur de reçu local |
-| [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system — v0.2 : modules BLE câblés (non testés sur appareil réel) ; v0.3 : design du pont Rust UniFFI/XCFramework (`BRIDGE.md`) ; v0.4 : interface UniFFI écrite (`perimeter.udl`, liaisons non générées) |
-| [`apps/site/`](apps/site/) | Page d'accueil statique, en français + page lieu (`place.html`) — v0.4 : bascule de langue FR / EN sur la page d'accueil, sans ressource externe |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI : `cargo test` + vérification des exemples de spec |
+| [`docs/README.md`](docs/README.md) | Index central de toute la documentation (specs, guides, vision, outreach) |
+| [`docs/specs/SPEC.md`](docs/specs/SPEC.md) | Spec PERIMETER-1 : transports, drapeaux, signature HMAC-SHA-256, limites |
+| [`docs/specs/SPEC-V2.md`](docs/specs/SPEC-V2.md) | Spec PERIMETER-2 : annonce BLE exacte (10 octets), Ed25519 en option, rotation des clés, reçu v2 et signature du lieu (§5.1) |
+| [`docs/specs/SPEC-GATT.md`](docs/specs/SPEC-GATT.md) | Lecture GATT du signal complet : service et caractéristiques, charge de 512 octets max, flux en 7 étapes, délai de session 5 s |
+| [`docs/specs/SPEC-OPENXR.md`](docs/specs/SPEC-OPENXR.md) | Brouillon de mapping PERIMETER × OpenXR (EN, KhronosGroup/OpenXR-Docs #216 — discussion, aucun accord fabricant) |
+| [`docs/specs/GLASSES.md`](docs/specs/GLASSES.md) | Spec lunettes connectées : ce que Ray-Ban Meta, Vision Pro, Android XR devraient faire — aucun accord, aucun partenariat inventé |
+| [`docs/specs/EUDI.md`](docs/specs/EUDI.md) | Note de design : comment l'EUDI Wallet pourrait porter le signal un jour — non intégré |
+| [`docs/guides/PLACE.md`](docs/guides/PLACE.md) | Guide pour un lieu qui respecte PERIMETER (`.well-known/perimeter` du lieu, panneau, reçus signés et clé publique) |
+| [`docs/guides/PILOT.md`](docs/guides/PILOT.md) | Kit pilote 1 jour pour le premier lieu : panneau, fiche de comptage, formulaire d'avis — page imprimable `apps/site/pilot.html` |
+| [`docs/guides/VERIFY.md`](docs/guides/VERIFY.md) | Vérifier un reçu : 5 contrôles + 6e contrôle (signature du lieu), ce que ça prouve et ne prouve pas |
+| [`docs/guides/TEST-PHONE.md`](docs/guides/TEST-PHONE.md) | Protocole de test de la démo PWA sur vrai téléphone + 3 personnes extérieures |
+| [`docs/guides/STORE.md`](docs/guides/STORE.md) | Checklist boutiques (App Store / Play Store / Microsoft Store) — rien publié |
+| [`docs/guides/VIDEO-60S.md`](docs/guides/VIDEO-60S.md) | Script et storyboard de la vidéo 60 secondes (à tourner ; voir aussi [`video/README.md`](video/README.md)) |
+| [`docs/vision/ROADMAP.md`](docs/vision/ROADMAP.md) | Feuille de route vers la v1.0 : 6 éléments de preuve terrain, statut honnête, ordre de travail |
+| [`docs/vision/VISION.md`](docs/vision/VISION.md) | Vision à 10 ans, 7 lignes rouges, métrique nord (voir aussi [`ANALYSIS.md`](docs/vision/ANALYSIS.md), [`VERSIONS.md`](docs/vision/VERSIONS.md), [`PLAN-LONG-TERME.md`](docs/vision/PLAN-LONG-TERME.md)) |
+| [`docs/vision/PLAN.md`](docs/vision/PLAN.md) | Feuille de route solo de 8 semaines et historique des itérations |
+| [`docs/vision/PROJECT.md`](docs/vision/PROJECT.md) | Suivi du projet : statut, étapes, décisions |
+| [`docs/outreach/PRESS.md`](docs/outreach/PRESS.md) | Kit presse FR + EN (aucune couverture inventée) |
+| [`docs/outreach/OUTREACH.md`](docs/outreach/OUTREACH.md) | Approche des premiers lieux + sélection préparée à Paris ([`PARIS.md`](docs/outreach/PARIS.md)) et contacts mondiaux ([`CONTACTS-MONDE.md`](docs/outreach/CONTACTS-MONDE.md)) |
+
+### Code, applications & gouvernance
+
+| Dossier / fichier | Quoi |
+|---|---|
+| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence **v0.6.0** (architecture modulaire, parseur JSON strict RFC 8259, HMAC-SHA-256, Ed25519 réel `verify_strict` + zéroïsation derrière `--features ed25519`, `KeyRing` & rotation, `ReceiptChain` + preuves Merkle, session GATT sans-I/O & découpage ATT MTU, moteur de politique OpenXR, vecteurs d'or, CLI complète, `perimeter.udl` enrichi `[Throws]`) — **62 tests** (**65** avec `--features ed25519`) |
+| [`sdk-web/`](sdk-web/) | SDK Web **v0.6.0** pour caméras : `honour.js` zéro-dépendance (UMD) + modules ESM & définitions TypeScript (parse, BLE, GATT, Ed25519, rédaction, Web Bluetooth, vérification), **36 tests Node** (`14` UMD/CJS + `22` ESM) & parité Rust |
+| [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé** (mode caméra réelle locale optionnel + FaceDetector si supporté), vérificateur de reçu local, icônes PWA et Service Worker |
+| [`apps/site/`](apps/site/) | Site vitrine statique FR / EN (`index.html`), Simulateur de terrain interactif, page lieu (`place.html`), kit pilote imprimable (`pilot.html`) avec QR SVG hors-ligne |
+| [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system (`DESIGN.md`) + pont UniFFI (`BRIDGE.md`) — modules BLE câblés, non testés sur matériel physique |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI GitHub Actions : Rust (`fmt`, `clippy`, `test` avec/sans `ed25519`), SDK Web, parité Rust ↔ JS, vérifications specs / liens / Web |
+| [`SECURITY.md`](SECURITY.md) | Modèle de menaces v0.6.0, durcissements appliqués, risques ouverts, signalement (aucun audit externe) |
 | [`PRIVACY.md`](PRIVACY.md) | Politique de confidentialité : aucune donnée collectée (FR + EN) |
-| [`STORE.md`](STORE.md) | Checklist boutiques (App Store / Play Store / Microsoft Store) — rien publié |
-| [`PLAN.md`](PLAN.md) | Feuille de route solo de 8 semaines |
-| [`PROJECT.md`](PROJECT.md) | Suivi du projet : statut, étapes, décisions |
-| [`.well-known/perimeter`](.well-known/perimeter) | Exemple de fichier `.well-known/perimeter` |
+| [`CHANGELOG.md`](CHANGELOG.md) | Historique complet des versions v0.1.0 → v0.6.0 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Comment contribuer : tests, CI, spec, style, code de conduite |
+| [`.well-known/perimeter`](.well-known/perimeter) | Exemple de signal PERIMETER-1 au format `.well-known/perimeter` |
 
 ## Démarrer en 2 minutes
 
 ```sh
-# Tests Rust
+# Tests et CLI Rust (v0.6.0)
 cd crates/perimeter-core
 cargo test
-cargo test --features ed25519   # Ed25519 réel (34 tests)
-cargo run -- example
-cargo run -- exchange            # échange complet simulé (v0.5)
+cargo test --features ed25519     # Ed25519 réel (verify_strict, rotation, reçus signés)
+cargo run -- example              # signal d'exemple signé et vérifié
+cargo run -- exchange             # échange complet simulé (personne → BLE → GATT → reçu)
+cargo run -- audit                # auto-audit sécurité & durcissements locaux
+cargo run -- vectors              # vecteurs d'or inter-langages (Rust ↔ SDK Web)
+cargo run -- gatt-sim             # simulation session GATT sans-I/O & découpage ATT MTU
+cargo run -- openxr-sim           # simulation moteur de politique OpenXR (passthrough)
+cargo run -- chain-sim            # simulation chaîne de reçus & preuve d'inclusion Merkle
 cargo run -- verify-receipt '<receipt-json>' '<signal-json>'
 cargo run --features ed25519 -- place-keygen-from-seed <seed-hex-64>
 cargo run --features ed25519 -- place-sign-receipt '<receipt-json>' <place-secret-hex-64>
 
 # Tests SDK Web (caméras)
 cd ../../sdk-web
-node honour.test.js              # 19 tests, aucun framework
+node honour.test.js               # tests UMD zéro-dépendance
+node --test test/sdk.test.mjs     # suite ESM / BLE / GATT / rédaction / Ed25519
 
 # Démo (navigateur, sans installation)
-cd ../../apps/demo
+cd ../apps/demo
 python3 -m http.server 8000
 # ouvrir http://localhost:8000
 
@@ -151,41 +186,52 @@ python3 -m http.server 8001
 
 ## Statut
 
-**En cours — v0.5 construite (2026-12-07).** SDK Web pour caméras
-(`sdk-web/honour.js`, zéro dépendance, 19 tests, hash vérifié
-contre la crate Rust), échange complet simulé de bout en bout
-(`tests/e2e_exchange.rs` + CLI `perimeter exchange` — personne
-→ BLE → GATT → floutage → reçu signé par le lieu → vérification),
-kit pilote 1 jour (`PILOT.md` + page imprimable `pilot.html`),
-spec lunettes connectées (`GLASSES.md`, aucun accord inventé),
-feuille de route vers la v1.0 (`ROADMAP.md`, 6 éléments, aucun
-coché). Cœur Rust 0.5.0 : 32 tests verts (34 avec le flag
-Ed25519). Il reste la vidéo de 60 secondes et le premier lieu
-qui respecte PERIMETER (voir [`PLAN.md`](PLAN.md)) — et le test
-du BLE, du GATT et des apps sur de vrais appareils, jamais fait
-ici.
+**En cours — v0.6.0 construite (2026-12-08).** Restructuration complète
+de la documentation (`docs/`), durcissement sécurité et modularisation
+du cœur Rust (`perimeter-core` v0.6.0 : parseur JSON RFC 8259 contre la
+contrebande de champs, protection contre l'injection de délimiteurs,
+bornes `u32`, `verify_strict` Ed25519 + zéroïsation de clé secrète,
+`place-keygen` corrigé, `KeyRing` avec preuves de rotation,
+`ReceiptChain` + preuves Merkle, session GATT sans-I/O + découpage ATT
+MTU, moteur de politique OpenXR, vecteurs d'or, UDL validé avec
+`uniffi`), SDK Web v0.6.0 (ESM/UMD/TypeScript + BLE/GATT/Ed25519/
+rédaction), refonte de `apps/site` et `apps/demo` (Simulateur de
+terrain, QR SVG hors-ligne, icônes PWA & Service Worker corrigés),
+correctifs des apps natives (Windows/Android/iOS/macOS) et pipeline CI
+GitHub Actions complet (Rust, SDK Web, parité Rust ↔ JS, specs, liens).
 
-**Réel vs simulé en v0.5 :** réel — parse/validation, HMAC,
-format BLE (10 octets, testé), Ed25519 (signature +
-vérification réelles avec le flag, 34 tests), reçu v2 et sa
-vérification (CLI + démo, 5 contrôles), reçu signé par le
-lieu (signature + vérification réelles avec le flag, CLI
-`place-keygen` / `place-sign-receipt` / `verify-receipt`
-vérifiées de bout en bout), format GATT (encode/decode
-testés), détection de visage FaceDetector quand le
-navigateur la propose (locale, sans modèle téléchargé),
-SDK Web (SHA-256 pur JS testé, hash identique à la crate
-Rust), échange complet simulé (test d'intégration + CLI,
-vérifiés dans les deux sens) ;
-**simulé / câblé non testé** — diffusion BLE sur
-iOS/Android/macOS/Windows, lecture GATT entre deux
-appareils réels, caméra réelle de la démo (cadre entier
-flouté, FaceDetector indisponible sur la plupart des
-navigateurs), échange de bout en bout (simulé, sans radio) ;
-**pas encore implémenté** — le pont Rust
-mobile (interface UniFFI écrite, liaisons non générées,
-`BRIDGE.md`), l'intégration EUDI Wallet (note de design
-seulement, `EUDI.md`).
+La ville choisie pour les premiers lieux est **Paris**
+([`docs/outreach/PARIS.md`](docs/outreach/PARIS.md)), mais **aucun lieu
+n'a encore été contacté**, **la vidéo 60 secondes réelle n'est pas
+encore tournée**, et **aucun test BLE/GATT sur deux téléphones réels
+n'a encore été exécuté** (voir [`docs/vision/ROADMAP.md`](docs/vision/ROADMAP.md)).
+
+**Réel vs simulé en v0.6.0 :**
+
+- **Réel (testé en local et en CI) :** parseur JSON RFC 8259 /
+  validation stricte, HMAC-SHA-256, format BLE (10 octets), Ed25519
+  réel (`verify_strict`, clés zéroïsées derrière `--features ed25519`),
+  rotation de clés (`KeyRing`), reçu v2 + signature du lieu +
+  vérification (5/6 contrôles), chaîne de reçus + preuves Merkle,
+  format GATT + machine à états `GattSession` sans-I/O + découpage ATT
+  MTU, moteur de politique OpenXR simulé en Rust, vecteurs d'or et
+  tests de parité Rust ↔ SDK Web (`sdk-web`), détection de visage
+  `FaceDetector` quand le navigateur la propose (locale, sans modèle
+  téléchargé), `perimeter.udl` validé par `uniffi`.
+- **Simulé / câblé non testé sur matériel physique :** diffusion BLE et
+  lecture GATT sur iOS / Android / macOS / Windows (code natif corrigé
+  et câblé, jamais compilé ni testé sur de vrais téléphones / lunettes),
+  mode caméra réelle de la démo Web (cadre entier flouté quand
+  `FaceDetector` est absent), simulations CLI (`exchange`, `gatt-sim`,
+  `openxr-sim`, `chain-sim`, sans radio).
+- **Pas encore réalisé / hors v0.6.0 :** tests BLE/GATT entre deux
+  appareils physiques, premier lieu pilote réel à Paris, liaisons
+  UniFFI générées et embarquées (XCFramework / `.so`, voir
+  [`apps-native/BRIDGE.md`](apps-native/BRIDGE.md)), soumissions aux
+  boutiques ([`docs/guides/STORE.md`](docs/guides/STORE.md)),
+  intégration EUDI Wallet (note de design seulement,
+  [`docs/specs/EUDI.md`](docs/specs/EUDI.md)), audit de sécurité
+  externe indépendant.
 
 Projet unique d'Amadou, développeur solo (Rust + TypeScript).
 Licence : Apache-2.0.

@@ -3,7 +3,7 @@
 **Date :** 2026-12-07
 **Statut :** 🟡 **prêt à envoyer, en attente de validation d'Amadou**
 **Projet :** PERIMETER — https://github.com/hakille/PERIMETER
-**Spec :** https://github.com/hakille/PERIMETER/blob/main/SPEC.md
+**Spec :** https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md
 
 > ⚠️ **Rien n'a été envoyé.** Aucun e-mail, formulaire, message ni post
 > n'a été soumis. Ce fichier prépare tout ; Amadou valide le premier
@@ -285,7 +285,7 @@ légal et demandent un regard, un avis, un aiguillage — pas un accord.
 > direct et lui donnent un reçu.
 >
 > Dépôt : https://github.com/hakille/PERIMETER
-> Spec PERIMETER-1 : https://github.com/hakille/PERIMETER/blob/main/SPEC.md
+> Spec PERIMETER-1 : https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md
 >
 > PERIMETER n'est pas un droit nouveau : c'est un signal technique,
 > qui ne remplace ni le RGPD ni le consentement. Je vous écris pour
@@ -310,7 +310,7 @@ demande d'avis sur un protocole ouvert »
 > and robots that meet them blur them live and give them a receipt.
 >
 > Repo: https://github.com/hakille/PERIMETER
-> Spec PERIMETER-1: https://github.com/hakille/PERIMETER/blob/main/SPEC.md
+> Spec PERIMETER-1: https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md
 >
 > PERIMETER is a technical signal, not a new legal right, and it
 > doesn't replace consent or data-protection law. I'm writing to ask

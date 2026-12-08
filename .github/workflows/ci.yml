@@ -1,0 +1,129 @@
+name: PERIMETER CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (perimeter-core)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/perimeter-core
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/perimeter-core
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy (default features)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Clippy (ed25519 feature)
+        run: cargo clippy --features ed25519 --all-targets -- -D warnings
+
+      - name: Test (default features)
+        run: cargo test
+
+      - name: Test (ed25519 feature)
+        run: cargo test --features ed25519
+
+      - name: CLI smoke tests
+        run: |
+          cargo run -- example
+          cargo run -- exchange
+          cargo run --features ed25519 -- exchange
+          cargo run -- audit
+          cargo run -- vectors
+          cargo run -- verify "$(cat ../../.well-known/perimeter)"
+
+  web-sdk:
+    name: Web SDK (sdk-web)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Syntax check honour.js
+        run: node --check sdk-web/honour.js
+
+      - name: Run UMD tests (honour.test.js)
+        run: node sdk-web/honour.test.js
+
+      - name: Run ESM SDK tests (test/sdk.test.mjs)
+        run: node --test sdk-web/test/sdk.test.mjs
+
+  parity:
+    name: Cross-Language Parity (Rust ↔ Web SDK)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/perimeter-core
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify Rust ↔ sdk-web parity
+        run: node .github/scripts/check_parity.mjs
+
+  docs-and-web-checks:
+    name: Specs, Links & Web Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check spec consistency
+        run: python3 .github/scripts/check_spec.py
+
+      - name: Check links, assets & leaked paths
+        run: python3 .github/scripts/check_links.py
+
+      - name: Check web JS/JSON syntax
+        run: node .github/scripts/check_web.mjs

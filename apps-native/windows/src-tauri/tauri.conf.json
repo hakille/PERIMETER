@@ -1,1 +1,35 @@
-{"$schema":"https://schema.tauri.app/config/2","app":{"security":{"csp":"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"},"windows":[{"height":640,"minHeight":480,"minWidth":720,"title":"PERIMETER","width":960}]},"build":{"beforeBuildCommand":"","beforeDevCommand":"","devUrl":"http://localhost:1420","frontendDist":"../src"},"bundle":{"active":true,"category":"Utility","longDescription":"PERIMETER est une couche ouverte et locale : une personne règle une fois qu'elle ne veut pas être enregistrée, identifiée ou retenue, et les caméras qui la croisent la floutent en direct et lui donnent un reçu.","shortDescription":"« Ne me capte pas », lisible par les machines.","targets":["msi","nsis"]},"identifier":"com.hakille.perimeter","productName":"PERIMETER","version":"0.1.0"}
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PERIMETER",
+  "version": "0.6.0",
+  "identifier": "com.hakille.perimeter",
+  "build": {
+    "beforeDevCommand": "",
+    "beforeBuildCommand": "",
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    },
+    "windows": [
+      {
+        "label": "main",
+        "title": "PERIMETER",
+        "width": 1060,
+        "height": 740,
+        "minWidth": 760,
+        "minHeight": 540,
+        "backgroundColor": "#070a10"
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis"],
+    "category": "Utility",
+    "shortDescription": "« Ne me capte pas », lisible par les machines.",
+    "longDescription": "PERIMETER est une couche ouverte et locale : une personne règle une fois qu'elle ne veut pas être enregistrée, identifiée ou retenue, et les caméras qui la croisent la floutent en direct et lui donnent un reçu."
+  }
+}

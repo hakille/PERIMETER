@@ -1,4 +1,4 @@
-# PERIMETER pour un lieu (v0.3)
+# PERIMETER pour un lieu (v0.6)
 
 **Pour :** un café, une salle de sport, un coworking, une école,
 une maison de quartier — n'importe quel lieu avec des caméras
@@ -11,10 +11,12 @@ aucune donnée collectée.
 
 ## 1. Ce que le lieu publie (3 choses, statiques)
 
-### a) Une page `.well-known/perimeter`
+### a) Un manifeste de lieu `/.well-known/perimeter`
 
-Le fichier `https://ton-lieu.fr/.well-known/perimeter` dit,
-en JSON lisible par une machine, que le lieu respecte PERIMETER :
+Le fichier `https://ton-lieu.fr/.well-known/perimeter` déclare,
+en JSON lisible par une machine, que **le lieu** respecte PERIMETER
+(avec optionnellement sa clé publique Ed25519 pour vérifier les
+reçus signés, voir §4) :
 
 ```json
 {
@@ -31,13 +33,19 @@ en JSON lisible par une machine, que le lieu respecte PERIMETER :
   une adresse postale dans ce fichier.
 - `honours` : les drapeaux que les caméras du lieu respectent.
   Ne mettre que ce qui est vraiment respecté.
-- `policy_url` : la page publique du lieu (voir §2).
+- `policy_url` : la page publique du lieu (voir §1b).
 - `contact` : un moyen de joindre le lieu pour signaler un
   non-respect. Un lieu sans contact ne peut pas être tenu
   responsable — c'est le minimum.
 
-Exemple complet dans le dépôt : `.well-known/perimeter`
-(à adapter avec ton `place_id`).
+> **Attention à ne pas confondre deux formats :** le fichier
+> [`.well-known/perimeter`](../../.well-known/perimeter) à la racine
+> de ce dépôt est un exemple de **signal de personne** PERIMETER-1
+> (`subject`, `flags`, `allow`, `expires_at`, tel que spécifié dans
+> [`SPEC.md`](../specs/SPEC.md) §2). Un **lieu**, lui, publie le
+> **manifeste de lieu** ci-dessus (`place_id`, `honours`,
+> `policy_url`, `contact`, et optionnellement `place_public_key`) à
+> l'URL `https://ton-lieu.fr/.well-known/perimeter`.
 
 ### b) Une page publique : `apps/site/place.html`
 

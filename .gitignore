@@ -1,0 +1,26 @@
+# Rust build artifacts
+target/
+crates/*/target/
+apps-native/windows/src-tauri/target/
+
+# Node / JS
+node_modules/
+
+# Android / Gradle
+apps-native/android/.gradle/
+apps-native/android/build/
+apps-native/android/app/build/
+apps-native/android/local.properties
+
+# Apple / Xcode
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+.build/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

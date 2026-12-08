@@ -1,8 +1,8 @@
 [package]
 name = "perimeter-windows"
-version = "0.1.0"
+version = "0.6.0"
 edition = "2021"
-description = "PERIMETER — application de bureau Windows (Tauri). Le cœur PERIMETER-1 vient de perimeter-core, partagé avec les autres plateformes."
+description = "PERIMETER — application de bureau Windows (Tauri 2). Le cœur PERIMETER-1/2 vient de perimeter-core, partagé avec les autres plateformes."
 license = "Apache-2.0"
 
 [build-dependencies]
@@ -12,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Cœur partagé : parse/validation, signature HMAC-SHA-256, floutage, reçu.
-# Chemin relatif depuis src-tauri/ vers la crate du projet.
-perimeter-core = { path = "../../crates/perimeter-core" }
+# Cœur partagé : parse/validation, signature HMAC-SHA-256 / Ed25519 (optionnel),
+# format BLE 10 octets, cadrage GATT 512 octets, floutage, reçus v1/v2.
+# Chemin relatif depuis apps-native/windows/src-tauri/ vers crates/perimeter-core/.
+perimeter-core = { path = "../../../crates/perimeter-core" }

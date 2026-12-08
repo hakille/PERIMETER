@@ -3,73 +3,940 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nos caméras respectent PERIMETER — Café L'Exemple</title>
+<meta name="theme-color" content="#070a10">
+<title>PERIMETER — Studio Lieu &amp; Générateur .well-known/perimeter (v0.6)</title>
+<meta name="description" content="Configurez votre lieu PERIMETER : générez /.well-known/perimeter, votre QR SVG hors ligne et une page perimeter.html autonome prête à héberger.">
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eef7;line-height:1.6}
-  header,main,footer{max-width:760px;margin:0 auto;padding:20px}
-  header{padding-top:36px}
-  h1{font-size:28px;margin:0 0 8px}
-  h1 span{color:#7dd3a8}
-  h2{font-size:20px;margin-top:32px}
-  .badge{display:inline-block;background:#052e1b;border:1px solid #14532d;color:#86efac;border-radius:999px;padding:8px 16px;font-weight:700;font-size:15px}
-  .card{background:#111c33;border:1px solid #2a3a5c;border-radius:14px;padding:16px 18px;margin:14px 0}
-  .card b{color:#7dd3a8}
-  .numbers{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:14px 0}
-  @media(max-width:560px){.numbers{grid-template-columns:1fr}}
-  .num{background:#111c33;border:1px solid #2a3a5c;border-radius:14px;padding:14px;text-align:center}
-  .num b{display:block;font-size:28px;color:#7dd3a8}
-  .num span{font-size:13px;color:#9fb0cc}
-  code{background:#020617;border:1px solid #1e293b;border-radius:6px;padding:2px 6px;font-size:13px;color:#a5f3c0}
-  pre{background:#020617;border:1px solid #1e293b;border-radius:12px;padding:12px;font-size:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#a5f3c0}
-  a{color:#7dd3a8}
-  .note{font-size:13px;color:#9fb0cc}
-  footer{color:#9fb0cc;font-size:13px;padding-bottom:40px}
+  :root {
+    --bg: #070a10;
+    --surface: #0d121c;
+    --surface-2: #131a28;
+    --surface-3: #182234;
+    --border: rgba(226, 232, 240, 0.10);
+    --border-strong: rgba(226, 232, 240, 0.18);
+    --ink: #eef2f8;
+    --muted: #94a3b8;
+    --emerald: #10b981;
+    --emerald-hi: #34d399;
+    --emerald-bg: rgba(16, 185, 129, 0.11);
+    --emerald-bd: rgba(16, 185, 129, 0.36);
+    --crimson: #ef4444;
+    --crimson-hi: #f87171;
+    --crimson-bg: rgba(239, 68, 68, 0.11);
+    --crimson-bd: rgba(239, 68, 68, 0.36);
+    --amber: #f59e0b;
+    --amber-hi: #fbbf24;
+    --amber-bg: rgba(245, 158, 11, 0.10);
+    --amber-bd: rgba(245, 158, 11, 0.32);
+    --cyan: #38bdf8;
+    --mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --radius: 14px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  a { color: var(--emerald-hi); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--emerald-hi); outline-offset: 2px; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(7, 10, 16, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 20px;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+  }
+  .brand:hover { text-decoration: none; }
+  .nav-links { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .nav-links a {
+    color: var(--muted);
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 10px 11px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 8px;
+  }
+  .nav-links a:hover, .nav-links a[aria-current="page"] {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.05);
+    text-decoration: none;
+  }
+  .lang-switch {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .lang-switch button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 38px;
+    min-width: 40px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .lang-switch button[aria-pressed="true"] { background: var(--surface-3); color: var(--ink); }
+
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 20px 56px; }
+  .page-head { margin-bottom: 24px; max-width: 780px; }
+  h1 {
+    margin: 0 0 8px;
+    font-size: clamp(26px, 3.6vw, 38px);
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .lead { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+  .studio-grid {
+    display: grid;
+    grid-template-columns: minmax(320px, 470px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 920px) { .studio-grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .panel-head h2 {
+    margin: 0;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 5px;
+    color: var(--ink);
+  }
+  .field small {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .field input[type="text"],
+  .field input[type="url"],
+  .field input[type="email"],
+  .field input[type="number"] {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: #06090f;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+  }
+  .field input.mono { font-family: var(--mono); font-size: 12.5px; }
+  .field-err {
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--crimson-hi);
+  }
+  .field-ok {
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--emerald-hi);
+  }
+
+  .check-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  @media (max-width: 440px) { .check-grid { grid-template-columns: 1fr; } }
+  .check-tile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .check-tile input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--emerald);
+    cursor: pointer;
+  }
+
+  .cli-snippet {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: #05080f;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    margin-top: 8px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--cyan);
+    overflow-x: auto;
+  }
+
+  .stats-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 10px;
+  }
+  .switch-wrap { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .switch {
+    position: relative;
+    width: 50px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: #070a10;
+    cursor: pointer;
+    padding: 0;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.15s, background 0.15s;
+  }
+  .switch[aria-checked="true"] { background: var(--emerald); border-color: var(--emerald); }
+  .switch[aria-checked="true"]::after { transform: translateX(22px); background: #04130c; }
+
+  .stats-inputs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  @media (max-width: 500px) { .stats-inputs { grid-template-columns: 1fr; } }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 15px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { background: var(--surface-3); }
+  .btn-primary { background: var(--emerald); border-color: var(--emerald); color: #04130c; }
+  .btn-primary:hover { background: var(--emerald-hi); border-color: var(--emerald-hi); }
+  .btn-sm { min-height: 36px; padding: 0 11px; font-size: 12px; border-radius: 7px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* Output Stack */
+  .out-stack { display: grid; gap: 18px; }
+
+  /* Live Venue Pledge Preview */
+  .preview-card {
+    background: #090e18;
+    border: 1px solid var(--emerald-bd);
+    border-radius: var(--radius);
+    padding: 22px;
+  }
+  .preview-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .preview-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--emerald-hi);
+    background: var(--emerald-bg);
+    border: 1px solid var(--emerald-bd);
+    padding: 4px 10px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+  }
+  .preview-card h3 {
+    margin: 0 0 6px;
+    font-size: 24px;
+    letter-spacing: -0.025em;
+  }
+  .preview-qr {
+    width: 116px;
+    height: 116px;
+    background: #fff;
+    border-radius: 8px;
+    padding: 4px;
+    flex: none;
+  }
+  .preview-qr svg { width: 100%; height: 100%; display: block; }
+
+  .pledge-rows {
+    display: grid;
+    gap: 8px;
+    margin: 14px 0;
+  }
+  .pledge-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13.5px;
+    padding: 8px 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+  }
+  .pledge-row.off { opacity: 0.45; }
+
+  .preview-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 14px 0 8px;
+  }
+  @media (max-width: 520px) { .preview-stats { grid-template-columns: 1fr; } }
+  .pstat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px;
+    text-align: center;
+  }
+  .pstat strong { display: block; font-size: 22px; font-family: var(--mono); color: var(--emerald-hi); font-variant-numeric: tabular-nums; }
+  .pstat span { font-size: 11.5px; color: var(--muted); }
+
+  pre.json-out {
+    margin: 0;
+    background: #05080f;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--emerald-hi);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .qr-out-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .qr-big {
+    width: 148px;
+    height: 148px;
+    background: #fff;
+    border-radius: 10px;
+    padding: 6px;
+    flex: none;
+  }
+  .qr-big svg { width: 100%; height: 100%; display: block; }
+
+  footer {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 20px 20px 44px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <p><span class="badge">🛡 Nos caméras respectent PERIMETER</span></p>
-  <h1>Café L'Exemple <span>— un lieu qui vous respecte</span></h1>
-  <p>Si vous avez activé « ne me capte pas » (PERIMETER), nos caméras vous floutent en direct, ne vous identifient pas, ne retiennent rien de vous — et vous donnent un reçu.</p>
-  <p class="note">Page modèle — remplacez « Café L'Exemple » et <code>cafe-lexemple</code> par votre lieu. Voir <code>PLACE.md</code> dans le dépôt PERIMETER.</p>
-</header>
 
-<main>
-  <h2>Concrètement, quand vous entrez ici</h2>
-  <div class="card">
-    <p>📷 <b>Votre visage est flouté en direct</b> dans le viseur de nos caméras, avant tout enregistrement — si votre signal porte <code>no-face</code>.</p>
-    <p>🔇 <b>Votre voix n'est pas utilisée</b> — si votre signal porte <code>no-voice</code>.</p>
-    <p>🕵️ <b>Vous n'êtes pas identifié</b> — aucune reconnaissance faciale sur vous, si votre signal porte <code>no-identify</code>.</p>
-    <p>🗑️ <b>Rien n'est retenu</b> — aucune image stockée, si votre signal porte <code>no-retain</code>.</p>
-    <p>🧾 <b>Vous recevez un reçu</b> : « 2 caméras vues, 2 ont respecté, 0 stockée » — vérifiable en local, sans envoyer de données (voir <a href="https://github.com/hakille/PERIMETER/blob/main/VERIFY.md">VERIFY.md</a>).</p>
+<nav class="topbar" aria-label="Navigation principale">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#0d121c" stroke="rgba(226,232,240,0.16)"/>
+        <circle cx="16" cy="16" r="10.5" stroke="#10b981" stroke-width="1.6"/>
+        <path d="M16 8.5l5.5 2.2v4.8c0 3.7-2.4 6.6-5.5 7.9-3.1-1.3-5.5-4.2-5.5-7.9v-4.8L16 8.5z" stroke="#34d399" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M13 19l6-6" stroke="#eef2f8" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span>PERIMETER</span>
+    </a>
+
+    <div class="nav-links">
+      <a href="index.html" data-i18n="navHome">Accueil</a>
+      <a href="../demo/index.html" data-i18n="navDemo">Démo PWA</a>
+      <a href="place.html" aria-current="page" data-i18n="navPlace">Studio Lieu</a>
+      <a href="pilot.html" data-i18n="navPilot">Kit Pilote</a>
+      <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/PLACE.md" target="_blank" rel="noopener">PLACE.md</a>
+    </div>
+
+    <div class="lang-switch" role="group" aria-label="Langue / Language">
+      <button id="langFr" type="button" aria-pressed="true">FR</button>
+      <button id="langEn" type="button" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div class="page-head">
+    <h1 data-i18n="h1">Studio Lieu — Générateur <code style="font-family:var(--mono);font-size:0.85em">/.well-known/perimeter</code></h1>
+    <p class="lead" data-i18n="lead">Configurez l'engagement de votre lieu en 30 secondes : générez le JSON machine-lisible, un QR code SVG hors ligne et une page <code style="font-family:var(--mono)">perimeter.html</code> autonome sans aucun backend.</p>
   </div>
 
-  <h2>Nos chiffres — un simple compteur, sans traçage</h2>
-  <div class="numbers">
-    <div class="num"><b>2 431</b><span>reçus émis ce mois-ci</span></div>
-    <div class="num"><b>0</b><span>image stockée de personnes ayant refusé</span></div>
-    <div class="num"><b>100&nbsp;%</b><span>des caméras vues ont respecté</span></div>
+  <div class="studio-grid">
+    <!-- Left: Configuration Form -->
+    <section class="panel" aria-label="Configuration du lieu">
+      <div class="panel-head">
+        <h2 data-i18n="formTitle">Paramètres du lieu</h2>
+      </div>
+
+      <div class="field">
+        <label for="inName" data-i18n="lblName">Nom du lieu</label>
+        <input id="inName" type="text" value="Café L'Exemple" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label for="inPlaceId" data-i18n="lblPlaceId">Identifiant opaque (<code>place_id</code>)</label>
+        <input id="inPlaceId" class="mono" type="text" value="cafe-lexemple" autocomplete="off">
+        <small data-i18n="hintPlaceId">Minuscules, chiffres et tirets uniquement. Jamais d'espace ni de coordonnées GPS.</small>
+        <div id="placeIdFeedback" aria-live="polite"></div>
+      </div>
+
+      <div class="field">
+        <label for="inPolicyUrl" data-i18n="lblPolicy">URL de la page politique (<code>policy_url</code>)</label>
+        <input id="inPolicyUrl" class="mono" type="url" value="https://cafe-lexemple.fr/perimeter" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label for="inContact" data-i18n="lblContact">Contact pour signaler un non-respect (<code>contact</code>)</label>
+        <input id="inContact" type="email" value="bonjour@cafe-lexemple.fr" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label data-i18n="lblFlags">Drapeaux réellement respectés (<code>honours</code>)</label>
+        <div class="check-grid">
+          <label class="check-tile"><input type="checkbox" data-hflag="no-face" checked><code>no-face</code></label>
+          <label class="check-tile"><input type="checkbox" data-hflag="no-voice" checked><code>no-voice</code></label>
+          <label class="check-tile"><input type="checkbox" data-hflag="no-identify" checked><code>no-identify</code></label>
+          <label class="check-tile"><input type="checkbox" data-hflag="no-retain" checked><code>no-retain</code></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="inPubKey" data-i18n="lblKey">Clé publique Ed25519 du lieu (optionnel · 64 car. hex)</label>
+        <input id="inPubKey" class="mono" type="text" placeholder="aabbcc... (64 hex chars)" autocomplete="off">
+        <div id="pubKeyFeedback" aria-live="polite"></div>
+        <div class="cli-snippet">
+          <code id="cliCmd">cargo run --features ed25519 -- place-keygen</code>
+          <button class="btn btn-sm" id="btnCopyCli" type="button" data-i18n="btnCopy">Copier</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="stats-toggle-row">
+          <div id="lbl-stats-toggle">
+            <strong style="font-size:13px;display:block" data-i18n="lblStats">Afficher un compteur mensuel (optionnel)</strong>
+            <span style="font-size:11.5px;color:var(--muted)" data-i18n="subStats">Laisser désactivé si non mesuré. Ne jamais inventer de chiffres.</span>
+          </div>
+          <div class="switch-wrap">
+            <button class="switch" id="sw-stats" type="button" role="switch" aria-checked="false" aria-labelledby="lbl-stats-toggle"></button>
+          </div>
+        </div>
+        <div class="stats-inputs" id="statsInputs" hidden>
+          <div>
+            <label for="inStatRec" style="font-size:11.5px" data-i18n="stRec">Reçus / mois</label>
+            <input id="inStatRec" type="number" min="0" value="47">
+          </div>
+          <div>
+            <label for="inStatSto" style="font-size:11.5px" data-i18n="stSto">Images stockées</label>
+            <input id="inStatSto" type="number" min="0" value="0">
+          </div>
+          <div>
+            <label for="inStatPct" style="font-size:11.5px" data-i18n="stPct">% respectées</label>
+            <input id="inStatPct" type="number" min="0" max="100" value="100">
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row" style="margin-top:16px">
+        <button class="btn btn-primary" id="btnDownloadHtml" type="button" data-i18n="btnDlHtml">Télécharger perimeter.html autonome</button>
+        <a class="btn" href="pilot.html" data-i18n="btnGoPilot">Ouvrir le Kit Pilote A4</a>
+      </div>
+    </section>
+
+    <!-- Right: Live Studio Outputs -->
+    <div class="out-stack">
+      <!-- Live Venue Pledge Preview -->
+      <section class="preview-card" aria-label="Aperçu public du lieu">
+        <div class="preview-top">
+          <div>
+            <span class="preview-badge" data-i18n="prevBadge">NOS CAMÉRAS RESPECTENT PERIMETER</span>
+            <h3 id="prevName">Café L'Exemple</h3>
+            <p style="margin:0;font-size:13.5px;color:var(--muted);max-width:46ch" data-i18n="prevSub">Si vous avez activé « ne me capte pas » (PERIMETER), nos caméras vous protègent en direct sur l'appareil et émettent un reçu vérifiable en local.</p>
+          </div>
+          <div class="preview-qr" id="prevQrMount" aria-label="Aperçu du QR code"></div>
+        </div>
+
+        <div class="pledge-rows" id="prevFlags"></div>
+
+        <div id="prevStatsWrap" hidden>
+          <div class="preview-stats">
+            <div class="pstat"><strong id="pStatRec">47</strong><span data-i18n="pRecLbl">reçus émis ce mois-ci</span></div>
+            <div class="pstat"><strong id="pStatSto">0</strong><span data-i18n="pStoLbl">image stockée (opt-out)</span></div>
+            <div class="pstat"><strong id="pStatPct">100 %</strong><span data-i18n="pPctLbl">caméras conformes</span></div>
+          </div>
+          <p style="margin:4px 0 0;font-size:11.5px;color:var(--amber-hi)" data-i18n="pStatNote">Simple compteur sans PII : aucune liste de reçus, aucune corrélation entre visites.</p>
+        </div>
+
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12.5px;color:var(--muted)">
+          <span>Contact : <a id="prevContact" href="mailto:bonjour@cafe-lexemple.fr">bonjour@cafe-lexemple.fr</a></span>
+          <span style="font-family:var(--mono)" id="prevKeyTag"></span>
+        </div>
+      </section>
+
+      <!-- Live .well-known/perimeter JSON -->
+      <section class="panel" aria-label="Fichier .well-known/perimeter">
+        <div class="panel-head">
+          <h2>/.well-known/perimeter</h2>
+          <div class="btn-row">
+            <button class="btn btn-sm" id="btnCopyJson" type="button" data-i18n="btnCopy">Copier</button>
+            <button class="btn btn-sm btn-primary" id="btnDlJson" type="button" data-i18n="btnDlJson">Télécharger perimeter</button>
+          </div>
+        </div>
+        <pre class="json-out" id="wellKnownOut" aria-live="polite"></pre>
+      </section>
+
+      <!-- Offline SVG QR Export -->
+      <section class="panel" aria-label="Export QR SVG hors ligne">
+        <div class="panel-head">
+          <h2 data-i18n="qrHead">QR Code SVG hors ligne (ISO/IEC 18004)</h2>
+          <button class="btn btn-sm" id="btnDlSvg" type="button" data-i18n="btnDlSvg">Télécharger QR .svg</button>
+        </div>
+        <div class="qr-out-row">
+          <div class="qr-big" id="bigQrMount"></div>
+          <div style="flex:1;min-width:200px">
+            <p style="margin:0 0 8px;font-size:13.5px;color:var(--muted)" data-i18n="qrDesc">Généré 100 % localement dans votre navigateur vers votre <code style="font-family:var(--mono);color:var(--ink)">policy_url</code>. Aucun service tiers, aucun suivi de scan.</p>
+            <p style="margin:0;font-family:var(--mono);font-size:12px;color:var(--cyan);word-break:break-all" id="qrTargetUrl"></p>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
-  <p class="note">⚠ Chiffres d'exemple — un lieu doit les remplacer par ses vrais chiffres, ou les retirer. Ne jamais inventer de chiffres. Ce compteur ne contient aucune donnée par personne : pas de liste de reçus, pas de corrélation entre deux visites.</p>
-
-  <h2>Notre engagement, lisible par les machines</h2>
-  <p>Notre fichier <code>/.well-known/perimeter</code> dit aux caméras et aux appareils que nous respectons PERIMETER :</p>
-  <pre>{
-  "version": "PERIMETER-1",
-  "place_id": "cafe-lexemple",
-  "honours": ["no-face", "no-voice", "no-identify", "no-retain"],
-  "policy_url": "https://cafe-lexemple.fr/perimeter",
-  "contact": "bonjour@cafe-lexemple.fr"
-}</pre>
-
-  <h2>Un problème ? Un non-respect à signaler ?</h2>
-  <p>Écrivez-nous : <a href="mailto:bonjour@cafe-lexemple.fr">bonjour@cafe-lexemple.fr</a>. Un reçu falsifié se vérifie — et un lieu pris en flagrant délit perd la confiance. C'est le mécanisme d'application de PERIMETER en v0.3, en attendant un avis juridique.</p>
-  <p class="note">PERIMETER est un signal technique, pas un droit légal — voir la spec <a href="https://github.com/hakille/PERIMETER/blob/main/SPEC.md">PERIMETER-1</a> §8. Protocole ouvert (Apache-2.0) : <a href="https://github.com/hakille/PERIMETER">github.com/hakille/PERIMETER</a>.</p>
 </main>
 
 <footer>
-  <p>Café L'Exemple — page modèle PERIMETER v0.3. Démo : <a href="https://github.com/hakille/PERIMETER">dépôt PERIMETER</a> · Vérifier un reçu : <a href="https://github.com/hakille/PERIMETER/blob/main/VERIFY.md">VERIFY.md</a>.</p>
+  <p data-i18n="foot">PERIMETER Studio Lieu v0.6 — signal technique ouvert (Apache-2.0), pas un droit légal (<a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md" target="_blank" rel="noopener">SPEC.md §8</a>). Guides : <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/PLACE.md" target="_blank" rel="noopener">PLACE.md</a> · <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/VERIFY.md" target="_blank" rel="noopener">VERIFY.md</a>.</p>
 </footer>
+
+<script src="qr.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var I18N = {
+    fr: {
+      title: 'PERIMETER — Studio Lieu & Générateur .well-known/perimeter (v0.6)',
+      navHome: 'Accueil', navDemo: 'Démo PWA', navPlace: 'Studio Lieu', navPilot: 'Kit Pilote',
+      h1: 'Studio Lieu — Générateur <code style="font-family:var(--mono);font-size:0.85em">/.well-known/perimeter</code>',
+      lead: 'Configurez l\'engagement de votre lieu en 30 secondes : générez le JSON machine-lisible, un QR code SVG hors ligne et une page <code style="font-family:var(--mono)">perimeter.html</code> autonome sans aucun backend.',
+      formTitle: 'Paramètres du lieu',
+      lblName: 'Nom du lieu',
+      lblPlaceId: 'Identifiant opaque (<code>place_id</code>)',
+      hintPlaceId: 'Minuscules, chiffres et tirets uniquement. Jamais d\'espace ni de coordonnées GPS.',
+      lblPolicy: 'URL de la page politique (<code>policy_url</code>)',
+      lblContact: 'Contact pour signaler un non-respect (<code>contact</code>)',
+      lblFlags: 'Drapeaux réellement respectés (<code>honours</code>)',
+      lblKey: 'Clé publique Ed25519 du lieu (optionnel · 64 car. hex)',
+      btnCopy: 'Copier', btnCopied: 'Copié',
+      lblStats: 'Afficher un compteur mensuel (optionnel)',
+      subStats: 'Laisser désactivé si non mesuré. Ne jamais inventer de chiffres.',
+      stRec: 'Reçus / mois', stSto: 'Images stockées', stPct: '% respectées',
+      btnDlHtml: 'Télécharger perimeter.html autonome',
+      btnGoPilot: 'Ouvrir le Kit Pilote A4',
+      prevBadge: 'NOS CAMÉRAS RESPECTENT PERIMETER',
+      prevSub: 'Si vous avez activé « ne me capte pas » (PERIMETER), nos caméras vous protègent en direct sur l\'appareil et émettent un reçu vérifiable en local.',
+      pRecLbl: 'reçus émis ce mois-ci', pStoLbl: 'image stockée (opt-out)', pPctLbl: 'caméras conformes',
+      pStatNote: 'Simple compteur sans PII : aucune liste de reçus, aucune corrélation entre visites.',
+      btnDlJson: 'Télécharger perimeter',
+      qrHead: 'QR Code SVG hors ligne (ISO/IEC 18004)',
+      btnDlSvg: 'Télécharger QR .svg',
+      qrDesc: 'Généré 100 % localement dans votre navigateur vers votre <code style="font-family:var(--mono);color:var(--ink)">policy_url</code>. Aucun service tiers, aucun suivi de scan.',
+      foot: 'PERIMETER Studio Lieu v0.6 — signal technique ouvert (Apache-2.0), pas un droit légal (<a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md" target="_blank" rel="noopener">SPEC.md §8</a>). Guides : <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/PLACE.md" target="_blank" rel="noopener">PLACE.md</a> · <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/VERIFY.md" target="_blank" rel="noopener">VERIFY.md</a>.',
+      errSpace: 'Rejeté : aucun espace autorisé dans place_id.',
+      errCoord: 'Rejeté : ne jamais mettre de coordonnées GPS dans place_id (SPEC-V2).',
+      errSlug: 'Utilisez uniquement a-z, 0-9 et tirets (ex. cafe-lexemple).',
+      okSlug: 'place_id valide et opaque.',
+      errKey: 'Format invalide : exactement 64 caractères hexadécimaux attendus pour Ed25519.',
+      okKey: 'Clé publique Ed25519 valide (32 octets / 64 car. hex).',
+      flagDesc: {
+        'no-face': 'Visage flouté en direct avant tout enregistrement',
+        'no-voice': 'Voix non captée ni transcrite',
+        'no-identify': 'Aucune reconnaissance faciale ni suivi d\'identité',
+        'no-retain': 'Zéro image conservée pour les personnes protégées'
+      }
+    },
+    en: {
+      title: 'PERIMETER — Place Studio & .well-known/perimeter Builder (v0.6)',
+      navHome: 'Home', navDemo: 'Demo PWA', navPlace: 'Place Studio', navPilot: 'Pilot Kit',
+      h1: 'Place Studio — <code style="font-family:var(--mono);font-size:0.85em">/.well-known/perimeter</code> Builder',
+      lead: 'Configure your venue commitment in 30 seconds: generate machine-readable JSON, an offline SVG QR code, and a standalone <code style="font-family:var(--mono)">perimeter.html</code> page with zero backend.',
+      formTitle: 'Venue Configuration',
+      lblName: 'Venue Name',
+      lblPlaceId: 'Opaque Identifier (<code>place_id</code>)',
+      hintPlaceId: 'Lowercase letters, digits, and hyphens only. Never spaces or GPS coordinates.',
+      lblPolicy: 'Policy Page URL (<code>policy_url</code>)',
+      lblContact: 'Violation Report Contact (<code>contact</code>)',
+      lblFlags: 'Honoured Flags (<code>honours</code>)',
+      lblKey: 'Optional Venue Ed25519 Public Key (64 hex chars)',
+      btnCopy: 'Copy', btnCopied: 'Copied',
+      lblStats: 'Include optional monthly counter',
+      subStats: 'Keep OFF when unmeasured. Never fabricate numbers.',
+      stRec: 'Receipts / mo', stSto: 'Stored frames', stPct: '% honoured',
+      btnDlHtml: 'Download Standalone perimeter.html',
+      btnGoPilot: 'Open A4 Pilot Kit',
+      prevBadge: 'OUR CAMERAS HONOUR PERIMETER',
+      prevSub: 'When your "don\'t capture me" (PERIMETER) signal is active, our cameras redact on-device in real time and issue a locally verifiable receipt.',
+      pRecLbl: 'receipts issued this month', pStoLbl: 'frames stored (opt-out)', pPctLbl: 'cameras compliant',
+      pStatNote: 'Simple zero-PII counter: no receipt list, no cross-visit correlation.',
+      btnDlJson: 'Download perimeter',
+      qrHead: 'Offline SVG QR Code (ISO/IEC 18004)',
+      btnDlSvg: 'Download QR .svg',
+      qrDesc: 'Generated 100% locally in your browser targeting your <code style="font-family:var(--mono);color:var(--ink)">policy_url</code>. Zero third-party services, zero scan tracking.',
+      foot: 'PERIMETER Place Studio v0.6 — open technical signal (Apache-2.0), not a legal right (<a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md" target="_blank" rel="noopener">SPEC.md §8</a>). Guides: <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/PLACE.md" target="_blank" rel="noopener">PLACE.md</a> · <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/VERIFY.md" target="_blank" rel="noopener">VERIFY.md</a>.',
+      errSpace: 'Rejected: spaces are not allowed in place_id.',
+      errCoord: 'Rejected: never include GPS coordinates in place_id (SPEC-V2).',
+      errSlug: 'Use lowercase a-z, 0-9, and hyphens only (e.g. cafe-example).',
+      okSlug: 'Valid opaque place_id.',
+      errKey: 'Invalid format: exactly 64 hexadecimal characters required for Ed25519.',
+      okKey: 'Valid Ed25519 public key (32 bytes / 64 hex chars).',
+      flagDesc: {
+        'no-face': 'Face redacted live before any recording',
+        'no-voice': 'Voice excluded and not transcribed',
+        'no-identify': 'Zero facial recognition or identity tracking',
+        'no-retain': 'Zero frames retained for opted-out visitors'
+      }
+    }
+  };
+
+  var FLAG_SVGS = {
+    'no-face': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.6" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+    'no-voice': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.6" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><line x1="12" y1="19" x2="12" y2="23"/></svg>',
+    'no-identify': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/><line x1="4" y1="4" x2="20" y2="20"/></svg>',
+    'no-retain': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.6" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>'
+  };
+
+  var lang = 'fr';
+  var manualSlug = false;
+  var showStats = false;
+  var lastSvg = '';
+  var lastJson = '';
+
+  function slugify(str) {
+    return String(str || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'my-venue';
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function validatePlaceId(val) {
+    var d = I18N[lang];
+    if (/\s/.test(val)) return { ok: false, msg: d.errSpace };
+    if (/-?\d{1,2}\.\d{2,}/.test(val)) return { ok: false, msg: d.errCoord };
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(val)) return { ok: false, msg: d.errSlug };
+    return { ok: true, msg: d.okSlug };
+  }
+
+  function validatePubKey(val) {
+    var d = I18N[lang];
+    var trimmed = val.trim();
+    if (!trimmed) return { empty: true, ok: true, msg: '' };
+    if (/^[0-9a-fA-F]{64}$/.test(trimmed)) return { empty: false, ok: true, msg: d.okKey, clean: trimmed.toLowerCase() };
+    return { empty: false, ok: false, msg: d.errKey };
+  }
+
+  function getHonouredFlags() {
+    var out = [];
+    document.querySelectorAll('[data-hflag]').forEach(function (cb) {
+      if (cb.checked) out.push(cb.getAttribute('data-hflag'));
+    });
+    return out;
+  }
+
+  function render() {
+    var dict = I18N[lang];
+    var name = document.getElementById('inName').value.trim() || 'Café L\'Exemple';
+    var pid = document.getElementById('inPlaceId').value;
+    var policyUrl = document.getElementById('inPolicyUrl').value.trim() || 'https://example.org/perimeter';
+    var contact = document.getElementById('inContact').value.trim() || 'contact@example.org';
+    var pubRaw = document.getElementById('inPubKey').value;
+    var flags = getHonouredFlags();
+
+    var pidCheck = validatePlaceId(pid);
+    var pidFb = document.getElementById('placeIdFeedback');
+    pidFb.className = pidCheck.ok ? 'field-ok' : 'field-err';
+    pidFb.textContent = pidCheck.msg;
+
+    var keyCheck = validatePubKey(pubRaw);
+    var keyFb = document.getElementById('pubKeyFeedback');
+    keyFb.className = keyCheck.ok ? 'field-ok' : 'field-err';
+    keyFb.textContent = keyCheck.msg;
+
+    // Build .well-known/perimeter object
+    var doc = {
+      version: 'PERIMETER-1',
+      place_id: pidCheck.ok ? pid : slugify(name),
+      honours: flags,
+      policy_url: policyUrl,
+      contact: contact
+    };
+    if (!keyCheck.empty && keyCheck.ok) {
+      doc.place_public_key = keyCheck.clean;
+    }
+    lastJson = JSON.stringify(doc, null, 2);
+    document.getElementById('wellKnownOut').textContent = lastJson;
+
+    // QR Code
+    document.getElementById('qrTargetUrl').textContent = policyUrl;
+    if (window.PerimeterQR) {
+      try {
+        lastSvg = window.PerimeterQR.toSvg(policyUrl, { fg: '#070a10', bg: '#ffffff', margin: 3, label: 'QR code ' + policyUrl });
+        document.getElementById('prevQrMount').innerHTML = lastSvg;
+        document.getElementById('bigQrMount').innerHTML = lastSvg;
+      } catch (e) {
+        document.getElementById('bigQrMount').textContent = e.message;
+      }
+    }
+
+    // Live Preview Card
+    document.getElementById('prevName').textContent = name;
+    var cEl = document.getElementById('prevContact');
+    cEl.textContent = contact;
+    cEl.href = contact.indexOf('http') === 0 ? contact : ('mailto:' + contact);
+
+    document.getElementById('prevKeyTag').textContent = (!keyCheck.empty && keyCheck.ok)
+      ? ('Ed25519: ' + keyCheck.clean.slice(0, 12) + '…')
+      : '';
+
+    var allFlags = ['no-face', 'no-voice', 'no-identify', 'no-retain'];
+    document.getElementById('prevFlags').innerHTML = allFlags.map(function (f) {
+      var active = flags.indexOf(f) !== -1;
+      return '<div class="pledge-row' + (active ? '' : ' off') + '">' +
+        FLAG_SVGS[f] +
+        '<div><code style="font-family:var(--mono);font-size:12px;color:var(--emerald-hi)">' + f + '</code> — ' +
+        escHtml(dict.flagDesc[f]) + '</div></div>';
+    }).join('');
+
+    document.getElementById('statsInputs').hidden = !showStats;
+    document.getElementById('prevStatsWrap').hidden = !showStats;
+    if (showStats) {
+      document.getElementById('pStatRec').textContent = document.getElementById('inStatRec').value || '0';
+      document.getElementById('pStatSto').textContent = document.getElementById('inStatSto').value || '0';
+      document.getElementById('pStatPct').textContent = (document.getElementById('inStatPct').value || '100') + ' %';
+    }
+  }
+
+  function buildStandaloneHtml() {
+    var dict = I18N[lang];
+    var name = document.getElementById('inName').value.trim() || 'Café L\'Exemple';
+    var contact = document.getElementById('inContact').value.trim() || 'contact@example.org';
+    var flags = getHonouredFlags();
+    var statsBlock = '';
+    if (showStats) {
+      statsBlock = '<section><h2>' + (lang === 'fr' ? 'Compteur mensuel (sans PII)' : 'Monthly Counter (Zero PII)') + '</h2>' +
+        '<div class="grid"><div class="box"><b>' + escHtml(document.getElementById('inStatRec').value) + '</b><span>' + escHtml(dict.pRecLbl) + '</span></div>' +
+        '<div class="box"><b>' + escHtml(document.getElementById('inStatSto').value) + '</b><span>' + escHtml(dict.pStoLbl) + '</span></div>' +
+        '<div class="box"><b>' + escHtml(document.getElementById('inStatPct').value) + ' %</b><span>' + escHtml(dict.pPctLbl) + '</span></div></div>' +
+        '<p class="muted">' + escHtml(dict.pStatNote) + '</p></section>';
+    }
+
+    var flagItems = flags.map(function (f) {
+      return '<li><code>' + f + '</code> — ' + escHtml(dict.flagDesc[f]) + '</li>';
+    }).join('');
+
+    return '<!doctype html>\n<html lang="' + lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n' +
+      '<title>' + escHtml(name) + ' — PERIMETER</title>\n' +
+      '<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#070a10;color:#eef2f8;line-height:1.6}main{max-width:760px;margin:0 auto;padding:36px 20px}h1{margin:0 0 8px;letter-spacing:-.03em}h2{margin:28px 0 10px;font-size:18px}.badge{display:inline-block;padding:4px 10px;border-radius:6px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);color:#34d399;font-family:ui-monospace,monospace;font-size:12px;font-weight:700}.card{background:#0d121c;border:1px solid rgba(226,232,240,.12);border-radius:14px;padding:20px;margin:16px 0}.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.qr{width:130px;height:130px;background:#fff;padding:5px;border-radius:8px;flex:none}.qr svg{width:100%;height:100%;display:block}ul{padding-left:20px}li{margin:6px 0}code{font-family:ui-monospace,monospace;color:#34d399}pre{background:#05080f;border:1px solid rgba(226,232,240,.1);border-radius:10px;padding:14px;overflow:auto;font-size:12px;color:#34d399}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}@media(max-width:520px){.grid{grid-template-columns:1fr}}.box{background:#0d121c;border:1px solid rgba(226,232,240,.1);border-radius:10px;padding:12px;text-align:center}.box b{display:block;font-size:24px;color:#34d399;font-family:ui-monospace,monospace}.box span{font-size:12px;color:#94a3b8}.muted{color:#94a3b8;font-size:13px}a{color:#34d399}</style>\n' +
+      '</head>\n<body><main>\n' +
+      '<div class="top"><div><span class="badge">' + escHtml(dict.prevBadge) + '</span><h1>' + escHtml(name) + '</h1><p class="muted">' + escHtml(dict.prevSub) + '</p></div>' +
+      '<div class="qr">' + lastSvg + '</div></div>\n' +
+      '<section class="card"><h2>' + (lang === 'fr' ? 'Engagements actifs' : 'Active Commitments') + '</h2><ul>' + flagItems + '</ul></section>\n' +
+      statsBlock +
+      '<section><h2>/.well-known/perimeter</h2><pre>' + escHtml(lastJson) + '</pre></section>\n' +
+      '<section><p>Contact: <a href="' + escHtml(contact.indexOf('http') === 0 ? contact : 'mailto:' + contact) + '">' + escHtml(contact) + '</a></p>' +
+      '<p class="muted">PERIMETER (Apache-2.0): <a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md">SPEC.md</a> · <a href="https://github.com/hakille/PERIMETER/blob/main/docs/guides/VERIFY.md">VERIFY.md</a></p></section>\n' +
+      '</main></body>\n</html>\n';
+  }
+
+  function downloadFile(filename, content, mime) {
+    var blob = new Blob([content], { type: mime });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  function detectLang() {
+    try {
+      var q = new URLSearchParams(window.location.search).get('lang');
+      if (q === 'en' || q === 'fr') return q;
+      var s = localStorage.getItem('perimeter_lang');
+      if (s === 'en' || s === 'fr') return s;
+    } catch (e) {}
+    return 'fr';
+  }
+
+  function applyLang(l) {
+    lang = l === 'en' ? 'en' : 'fr';
+    document.documentElement.lang = lang;
+    try { localStorage.setItem('perimeter_lang', lang); } catch (e) {}
+    var dict = I18N[lang];
+    document.title = dict.title;
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (typeof dict[k] === 'string') el.innerHTML = dict[k];
+    });
+    document.getElementById('langFr').setAttribute('aria-pressed', lang === 'fr' ? 'true' : 'false');
+    document.getElementById('langEn').setAttribute('aria-pressed', lang === 'en' ? 'true' : 'false');
+    render();
+  }
+
+  document.getElementById('langFr').addEventListener('click', function () { applyLang('fr'); });
+  document.getElementById('langEn').addEventListener('click', function () { applyLang('en'); });
+
+  document.getElementById('inName').addEventListener('input', function () {
+    if (!manualSlug) {
+      var s = slugify(this.value);
+      document.getElementById('inPlaceId').value = s;
+    }
+    render();
+  });
+  document.getElementById('inPlaceId').addEventListener('input', function () {
+    manualSlug = true;
+    render();
+  });
+  ['inPolicyUrl', 'inContact', 'inPubKey', 'inStatRec', 'inStatSto', 'inStatPct'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', render);
+  });
+  document.querySelectorAll('[data-hflag]').forEach(function (cb) {
+    cb.addEventListener('change', render);
+  });
+  document.getElementById('sw-stats').addEventListener('click', function () {
+    showStats = !showStats;
+    this.setAttribute('aria-checked', showStats ? 'true' : 'false');
+    render();
+  });
+
+  function copyBtn(btn, text) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+    navigator.clipboard.writeText(text).then(function () {
+      btn.textContent = I18N[lang].btnCopied;
+      setTimeout(function () { btn.textContent = I18N[lang].btnCopy; }, 1300);
+    }).catch(function () {});
+  }
+  document.getElementById('btnCopyJson').addEventListener('click', function () { copyBtn(this, lastJson); });
+  document.getElementById('btnCopyCli').addEventListener('click', function () {
+    copyBtn(this, document.getElementById('cliCmd').textContent);
+  });
+  document.getElementById('btnDlJson').addEventListener('click', function () {
+    downloadFile('perimeter', lastJson + '\n', 'application/json');
+  });
+  document.getElementById('btnDlSvg').addEventListener('click', function () {
+    downloadFile('perimeter-qr.svg', lastSvg, 'image/svg+xml');
+  });
+  document.getElementById('btnDownloadHtml').addEventListener('click', function () {
+    downloadFile('perimeter.html', buildStandaloneHtml(), 'text/html');
+  });
+
+  applyLang(detectLang());
+})();
+</script>
 </body>
 </html>

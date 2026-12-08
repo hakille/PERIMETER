@@ -6,10 +6,11 @@ import SwiftUI
 @main
 struct PerimeterMacApp: App {
     @StateObject private var model = PerimeterModel()
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         // Fenêtre principale : le même flux que sur iOS, adapté au bureau.
-        WindowGroup {
+        WindowGroup(id: "main") {
             MacContentView()
                 .environmentObject(model)
                 .frame(minWidth: 680, minHeight: 560)
@@ -29,6 +30,7 @@ struct PerimeterMacApp: App {
                  ? "Protégé — les caméras te floutent en direct."
                  : "Non protégé — les caméras enregistrent.")
             Button("Ouvrir PERIMETER…") {
+                openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
             }
             Divider()

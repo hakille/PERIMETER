@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["crates/perimeter-core"]
+exclude = ["apps-native/windows/src-tauri"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

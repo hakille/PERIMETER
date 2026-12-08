@@ -3,65 +3,313 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>PERIMETER — Windows</title>
+<meta name="color-scheme" content="dark light">
+<title>PERIMETER — Windows (v0.6)</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <h1>🛡 PERIMETER</h1>
-  <p class="sub">« Ne me capte pas », lisible par les machines — Windows, Tauri + Rust.</p>
-  <p class="sim"><b>Démo simulée —</b> aucun visage réel n'est reconnu, aucune photo n'est envoyée.</p>
-</header>
-
-<main>
-  <section class="card" aria-label="État PERIMETER">
-    <div class="status"><span id="statusDot" class="dot off"></span>
-      <div><strong id="statusText">Non protégé</strong>
-      <p class="muted">Aucune protection active : les caméras enregistrent.</p></div>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" id="brandMark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l7 3v6c0 4.6-3 7.9-7 9-4-1.1-7-4.4-7-9V6l7-3z"/>
+          <circle cx="12" cy="11.5" r="2.2"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-row">
+          <h1>PERIMETER</h1>
+          <span class="version-pill" id="versionPill">v0.6.0 · PERIMETER-2</span>
+          <span class="runtime-pill" id="runtimePill">Aperçu navigateur</span>
+        </div>
+        <p class="sub">« Ne me capte pas », lisible par les machines — Windows, Tauri 2 + cœur Rust <code>perimeter-core</code>.</p>
+      </div>
     </div>
-    <button id="toggle" class="primary">Activer PERIMETER</button>
-    <p class="muted small">Raccourci : <kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>P</kbd></p>
-  </section>
 
-  <section class="card" aria-label="Les 4 drapeaux">
-    <h2>Les 4 drapeaux</h2>
-    <label class="flag"><span>Ne pas enregistrer mon visage <small>no-face — flouter en direct</small></span><input type="checkbox" data-flag="no-face" checked></label>
-    <label class="flag"><span>Ne pas utiliser ma voix <small>no-voice</small></span><input type="checkbox" data-flag="no-voice" checked></label>
-    <label class="flag"><span>Ne pas m'identifier <small>no-identify — pas de reconnaissance faciale</small></span><input type="checkbox" data-flag="no-identify" checked></label>
-    <label class="flag"><span>Ne rien retenir de moi <small>no-retain — rien stocké</small></span><input type="checkbox" data-flag="no-retain" checked></label>
-    <button id="doctor" class="secondary">Autoriser le médecin (1 h)</button>
-  </section>
-
-  <section class="card" aria-label="Caméra simulée">
-    <h2>Caméra de l'autre — café (démo simulée)</h2>
-    <div class="scene">
-      <div class="person"><div class="head" id="leaHead"></div><div class="body blue"></div><strong id="leaName">Léa</strong><span class="tag" id="leaTag" hidden>🛡 floutée — rien stocké</span></div>
-      <div class="person"><div class="head"></div><div class="body red"></div><strong>Marc</strong></div>
-      <div class="person"><div class="head"></div><div class="body green"></div><strong>Sam</strong></div>
+    <div class="demo-banner" role="note">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/>
+        <line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+      <span><strong>Démo simulée —</strong> aucun visage réel n'est reconnu, aucune photo n'est envoyée, radio BLE Windows non branchée (non testé sur matériel Windows réel).</span>
     </div>
-  </section>
+  </header>
 
-  <section class="card receipt" aria-label="Reçu">
-    <h2>Reçu</h2>
-    <div class="line"><span>Caméras vues</span><b id="rSeen">2</b></div>
-    <div class="line"><span>Ont respecté</span><b id="rHonoured">0</b></div>
-    <div class="line"><span>Stockées</span><b id="rStored">2</b></div>
-    <p class="muted small" id="receiptText">PERIMETER désactivé : les caméras enregistrent.</p>
-  </section>
+  <main class="grid">
+    <!-- Colonne gauche : Contrôle du signal -->
+    <div class="col">
+      <section class="card hero-card" id="statusCard" aria-label="État PERIMETER">
+        <div class="status-row">
+          <span id="statusDot" class="status-dot" aria-hidden="true"></span>
+          <div class="status-copy">
+            <div class="status-head">
+              <strong id="statusText">Non protégé</strong>
+              <span class="badge badge-danger" id="statusBadge">Inactif</span>
+            </div>
+            <p class="muted" id="status-subtitle">Aucune protection active : les caméras enregistrent.</p>
+          </div>
+        </div>
 
-  <section class="card" aria-label="Signal JSON">
-    <h2>Signal JSON envoyé (PERIMETER-1)</h2>
-    <pre id="signalJson">{}</pre>
-    <button id="verify" class="secondary">Vérifier avec le cœur Rust</button>
-    <p class="muted small" id="verifyResult">Le cœur Rust (perimeter-core) vérifie le signal localement.</p>
-  </section>
-</main>
+        <button id="toggle" type="button" class="btn-primary">
+          <svg class="ico" id="toggleIconOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l7 3v6c0 4.6-3 7.9-7 9-4-1.1-7-4.4-7-9V6l7-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+          <svg class="ico" id="toggleIconOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M19.69 14a6.9 6.9 0 0 0 .31-2V6l-7-3-3.16 1.35"/>
+            <path d="M4.73 4.73L4 5v7c0 4.6 3 7.9 7 9a10.4 10.4 0 0 0 5.47-3.15"/>
+            <line x1="2" y1="2" x2="22" y2="22"/>
+          </svg>
+          <span id="toggleLabel">Activer PERIMETER</span>
+        </button>
 
-<footer>
-  <p>PERIMETER-1 — spec dans <code>SPEC.md</code>, cœur Rust dans <code>crates/perimeter-core</code>.
-  Tout est local : aucun compte, aucun cloud, aucune photo envoyée.</p>
-</footer>
+        <div class="meta-bar">
+          <span>Raccourci : <kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>P</kbd></span>
+          <span id="expiryMeta">Validité : 1 h glissante</span>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Les 4 drapeaux">
+        <div class="card-head">
+          <h2>Les 4 drapeaux</h2>
+          <span class="mono-chip" id="flagsMaskChip">0x0F</span>
+        </div>
+
+        <div class="flag-list">
+          <label class="flag-row">
+            <span class="flag-text">
+              <span class="flag-title">Ne pas enregistrer mon visage</span>
+              <span class="flag-sub"><code>no-face</code> — flouter en direct</span>
+            </span>
+            <span class="switch-wrap">
+              <input type="checkbox" role="switch" data-flag="no-face" checked aria-label="Ne pas enregistrer mon visage">
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+
+          <label class="flag-row">
+            <span class="flag-text">
+              <span class="flag-title">Ne pas utiliser ma voix</span>
+              <span class="flag-sub"><code>no-voice</code> — ne pas capter l'audio</span>
+            </span>
+            <span class="switch-wrap">
+              <input type="checkbox" role="switch" data-flag="no-voice" checked aria-label="Ne pas utiliser ma voix">
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+
+          <label class="flag-row">
+            <span class="flag-text">
+              <span class="flag-title">Ne pas m'identifier</span>
+              <span class="flag-sub"><code>no-identify</code> — pas de reconnaissance faciale</span>
+            </span>
+            <span class="switch-wrap">
+              <input type="checkbox" role="switch" data-flag="no-identify" checked aria-label="Ne pas m'identifier">
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+
+          <label class="flag-row">
+            <span class="flag-text">
+              <span class="flag-title">Ne rien retenir de moi</span>
+              <span class="flag-sub"><code>no-retain</code> — rien stocké</span>
+            </span>
+            <span class="switch-wrap">
+              <input type="checkbox" role="switch" data-flag="no-retain" checked aria-label="Ne rien retenir de moi">
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+        </div>
+
+        <button id="doctor" type="button" class="btn-exception" aria-pressed="false">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="6" width="18" height="14" rx="2"/>
+            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            <line x1="12" y1="10" x2="12" y2="16"/>
+            <line x1="9" y1="13" x2="15" y2="13"/>
+          </svg>
+          <span id="doctorLabel">Autoriser le médecin (1 h)</span>
+          <span class="exception-state" id="doctorState">Inactif</span>
+        </button>
+      </section>
+
+      <section class="card" aria-label="Télémétrie BLE et budget GATT">
+        <div class="card-head">
+          <h2>
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"/>
+            </svg>
+            BLE (10 o) &amp; budget GATT
+          </h2>
+          <button id="rotateEphemeral" type="button" class="btn-ghost" title="Faire tourner l'identifiant éphémère">
+            <svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            Rotation ID
+          </button>
+        </div>
+
+        <div class="telemetry-block">
+          <div class="telemetry-label">
+            <span>Annonce BLE PERIMETER-2 (10 octets, v0x02)</span>
+            <span class="mono-muted" id="bleSourceTag">codec local</span>
+          </div>
+          <code class="hex-readout" id="bleHex">02 0F 00 00 00 00 00 00 00 00</code>
+          <div class="kv-grid">
+            <div><span class="kv-k">Service UUID</span><code class="kv-v" id="bleServiceUuid">…0001</code></div>
+            <div><span class="kv-k">ephemeral_id</span><code class="kv-v" id="ephemeralIdReadout">0x00000000</code></div>
+            <div><span class="kv-k">Rotation</span><code class="kv-v" id="rotationCountdown">15:00</code></div>
+          </div>
+        </div>
+
+        <div class="telemetry-block">
+          <div class="telemetry-label">
+            <span>Charge GATT signal (<code>…0002</code>, u16 LE + JSON)</span>
+            <span class="mono-strong" id="gattBudgetText">0 / 512 o</span>
+          </div>
+          <div class="budget-track" role="progressbar" aria-valuemin="0" aria-valuemax="512" aria-valuenow="0" id="gattProgress">
+            <div class="budget-fill" id="gattBudgetFill"></div>
+          </div>
+          <p class="muted small" id="bleStatusText">Radio BLE Windows non branchée — format vérifié localement.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Colonne droite : Caméra simulée, Reçu v2 + vérificateur, Signal JSON -->
+    <div class="col">
+      <section class="card" aria-label="Caméra simulée">
+        <div class="card-head">
+          <h2>
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+            Caméra de l'autre — café (démo simulée)
+          </h2>
+          <span class="rec-pill" aria-hidden="true"><span class="rec-dot"></span>REC</span>
+        </div>
+
+        <div class="scene" id="cameraScene" role="img" aria-label="Caméra simulée : tout le monde est visible, aucune protection active.">
+          <div class="person">
+            <div class="avatar-frame" id="leaFrame">
+              <div class="head" id="leaHead"></div>
+            </div>
+            <div class="torso blue"></div>
+            <strong id="leaName">Léa</strong>
+            <span class="tag" id="leaTag" hidden>
+              <svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l7 3v6c0 4.6-3 7.9-7 9-4-1.1-7-4.4-7-9V6l7-3z"/>
+                <path d="M9 12l2 2 4-4"/>
+              </svg>
+              floutée — rien stocké
+            </span>
+          </div>
+          <div class="person">
+            <div class="avatar-frame">
+              <div class="head"></div>
+            </div>
+            <div class="torso red"></div>
+            <strong>Marc</strong>
+          </div>
+          <div class="person">
+            <div class="avatar-frame">
+              <div class="head"></div>
+            </div>
+            <div class="torso green"></div>
+            <strong>Sam</strong>
+          </div>
+        </div>
+        <p class="muted small">Démo simulée — personnages dessinés, aucun visage réel capté.</p>
+      </section>
+
+      <section class="card receipt-card" id="receiptCard" aria-label="Reçu local et vérificateur v2">
+        <div class="card-head">
+          <h2>
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2H4z"/>
+              <line x1="8" y1="8" x2="16" y2="8"/>
+              <line x1="8" y1="12" x2="16" y2="12"/>
+              <line x1="8" y1="16" x2="12" y2="16"/>
+            </svg>
+            Reçu local &amp; vérificateur v2
+          </h2>
+          <span class="badge" id="receiptVerdictBadge">En attente</span>
+        </div>
+
+        <div class="metrics-row" aria-live="polite">
+          <div class="metric">
+            <span class="metric-label">Caméras vues</span>
+            <strong class="metric-value" id="rSeen">2</strong>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Ont respecté</span>
+            <strong class="metric-value" id="rHonoured">0</strong>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Stockées</span>
+            <strong class="metric-value" id="rStored">2</strong>
+          </div>
+        </div>
+
+        <p class="muted small" id="receiptText">PERIMETER désactivé : les caméras enregistrent.</p>
+
+        <div class="checks-strip" id="receiptChecks" aria-label="Contrôles du reçu v2">
+          <span class="check-pill" data-check="signal_hash_matches">hash</span>
+          <span class="check-pill" data-check="signal_valid_at_receipt">signal valide</span>
+          <span class="check-pill" data-check="stored_is_zero">0 stocké</span>
+          <span class="check-pill" data-check="honoured_all_seen">toutes respectées</span>
+          <span class="check-pill" data-check="timestamp_not_in_future">horodatage</span>
+        </div>
+
+        <details class="inspector">
+          <summary>
+            <span>Vérifier un reçu v2 JSON en local</span>
+            <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </summary>
+          <div class="inspector-body">
+            <label class="field-label" for="receiptJsonInput">JSON reçu v2 (<code>PERIMETER-2</code>)</label>
+            <textarea id="receiptJsonInput" rows="5" spellcheck="false"></textarea>
+            <label class="field-label" for="placePubKeyInput">Clé publique Ed25519 du lieu (optionnelle, 64 hex)</label>
+            <input id="placePubKeyInput" type="text" placeholder="Ex. 64 caractères hex (laisser vide pour reçu non signé)" spellcheck="false">
+            <div class="action-row">
+              <button id="generateReceiptBtn" type="button" class="btn-secondary">Générer reçu courant</button>
+              <button id="verifyReceiptBtn" type="button" class="btn-secondary">Vérifier ce reçu</button>
+            </div>
+            <p class="muted small" id="receiptVerifyMessage">Le vérificateur local contrôle les 5 règles VERIFY.md sans aucun envoi réseau.</p>
+          </div>
+        </details>
+      </section>
+
+      <section class="card" aria-label="Signal JSON">
+        <details class="inspector" id="signalDetails">
+          <summary>
+            <span>Signal JSON envoyé (<code>PERIMETER-1</code>)</span>
+            <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </summary>
+          <div class="inspector-body">
+            <pre id="signalJson">{}</pre>
+            <div class="action-row">
+              <button id="verify" type="button" class="btn-secondary">Vérifier avec le cœur Rust</button>
+              <button id="copySignal" type="button" class="btn-secondary">Copier le JSON</button>
+            </div>
+            <p class="muted small" id="verifyResult">Le cœur Rust (<code>perimeter-core</code>) vérifie le signal localement.</p>
+          </div>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>PERIMETER-2 (v0.6.0) — specs dans <code>docs/specs/</code>, cœur Rust dans <code>crates/perimeter-core</code>. Tout est local : aucun compte, aucun cloud, aucune photo envoyée.</p>
+  </footer>
+</div>
 <script src="main.js"></script>
 </body>
 </html>

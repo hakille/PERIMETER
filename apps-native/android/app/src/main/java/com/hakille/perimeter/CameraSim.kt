@@ -1,6 +1,8 @@
 package com.hakille.perimeter
 
+import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +28,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+private val EmeraldProtect = Color(0xFF10B981)
+
 /**
  * Vue caméra **simulée** : trois personnes dessinées (Léa, Marc, Sam).
  * Quand PERIMETER est actif et `no-face` aussi, Léa est floutée en
- * direct (flou natif Compose) avec un cadre vert. Aucun visage réel
- * n'est reconnu, aucune photo n'est prise. Même scène que la démo Web.
+ * direct (flou natif Compose sur Android 12+ / masque opaque de repli
+ * sur API 26–30 où `Modifier.blur` est sans effet) avec une bordure
+ * émeraude protectrice. Aucun visage réel n'est reconnu, aucune photo
+ * n'est prise.
  */
 @Composable
 fun CameraSimCard(isActive: Boolean, noFace: Boolean) {
@@ -38,9 +44,9 @@ fun CameraSimCard(isActive: Boolean, noFace: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(12.dp)
+            .padding(14.dp)
             .semantics {
                 contentDescription = if (leaBlurred)
                     "Caméra simulée : Léa est floutée, Marc et Sam sont visibles."
@@ -52,7 +58,7 @@ fun CameraSimCard(isActive: Boolean, noFace: Boolean) {
             "Caméra de l'autre — café (démo simulée)",
             style = MaterialTheme.typography.titleSmall
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -62,31 +68,83 @@ fun CameraSimCard(isActive: Boolean, noFace: Boolean) {
             SimulatedPerson(name = "Marc", color = Color(0xFFDC2626), blurred = false)
             SimulatedPerson(name = "Sam", color = Color(0xFF059669), blurred = false)
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             "Démo simulée — aucun visage réel n'est reconnu, aucune photo n'est envoyée.",
-            style = MaterialTheme.typography.bodySmall
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
 @Composable
 private fun SimulatedPerson(name: String, color: Color, blurred: Boolean) {
+    val supportsRenderEffectBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFF2C89B))
-                .then(if (blurred) Modifier.blur(radius = 10.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded) else Modifier),
+                .size(62.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .then(
+                    if (blurred) {
+                        Modifier
+                            .border(2.5.dp, EmeraldProtect, RoundedCornerShape(14.dp))
+                            .background(EmeraldProtect.copy(alpha = 0.14f))
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center
-        ) {}
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF2C89B))
+                    .then(
+                        if (blurred && supportsRenderEffectBlur) {
+                            Modifier.blur(radius = 10.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                // Repli API 26–30 (Android 8–11) : Modifier.blur est un no-op avant API 31.
+                // On superpose un masque pixélisé / voile protecteur lisible.
+                if (blurred && !supportsRenderEffectBlur) {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF070A10).copy(alpha = 0.84f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Box(Modifier.size(8.dp).background(EmeraldProtect.copy(alpha = 0.55f)))
+                                Box(Modifier.size(8.dp).background(EmeraldProtect.copy(alpha = 0.28f)))
+                                Box(Modifier.size(8.dp).background(EmeraldProtect.copy(alpha = 0.55f)))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Box(Modifier.size(8.dp).background(EmeraldProtect.copy(alpha = 0.28f)))
+                                Box(Modifier.size(8.dp).background(EmeraldProtect.copy(alpha = 0.75f)))
+                                Box(Modifier.size(8.dp).background(EmeraldProtect.copy(alpha = 0.28f)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Box(
             modifier = Modifier
-                .size(width = 64.dp, height = 48.dp)
+                .size(width = 64.dp, height = 46.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(color)
         )
@@ -94,13 +152,13 @@ private fun SimulatedPerson(name: String, color: Color, blurred: Boolean) {
             if (blurred) "Personne inconnue" else name,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = if (blurred) Color(0xFF16A34A) else Color.Unspecified
+            color = if (blurred) EmeraldProtect else Color.Unspecified
         )
         if (blurred) {
             Text(
-                "🛡 floutée — rien stocké",
+                "floutée — rien stocké",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF16A34A)
+                color = EmeraldProtect
             )
         }
     }
@@ -114,24 +172,31 @@ fun ReceiptCard(receipt: Triple<Int, Int, Int>) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(
-                if (fullyHonoured) Color(0xFF052E1B) else Color(0xFF3F1D1D)
+                if (fullyHonoured) Color(0xFF06291D) else Color(0xFF3A151A)
             )
-            .padding(12.dp)
+            .border(
+                1.dp,
+                if (fullyHonoured) EmeraldProtect.copy(alpha = 0.45f) else Color(0xFFF87171).copy(alpha = 0.45f),
+                RoundedCornerShape(14.dp)
+            )
+            .padding(14.dp)
             .semantics {
                 contentDescription = "$seen caméras vues, $honoured ont respecté, $stored stockée."
             }
     ) {
-        Text("Reçu", style = MaterialTheme.typography.titleSmall, color = Color.White)
+        Text("Reçu", style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(6.dp))
         ReceiptLine(label = "Caméras vues", value = "$seen")
         ReceiptLine(label = "Ont respecté", value = "$honoured")
         ReceiptLine(label = "Stockées", value = "$stored")
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             if (fullyHonoured) "Tout a été respecté, rien n'a été stocké."
             else "PERIMETER désactivé : les caméras enregistrent.",
             style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF9FB0CC)
+            color = Color(0xFFCBD5E1)
         )
     }
 }

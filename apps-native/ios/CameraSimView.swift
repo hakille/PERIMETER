@@ -1,15 +1,30 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// Vue caméra **simulée** : trois personnes dessinées (Léa, Marc, Sam).
 /// Quand PERIMETER est actif et `no-face` aussi, Léa est floutée en
 /// direct avec un cadre vert ; sinon elle est nette. Aucun visage réel
 /// n'est reconnu, aucune photo n'est prise, aucune image n'est envoyée.
-/// C'est la même scène que la démo Web (`apps/demo/`), en SwiftUI natif.
+/// Partagée entre les cibles iOS et macOS.
 struct CameraSimView: View {
     let isActive: Bool
     let noFace: Bool
 
     private var leaBlurred: Bool { isActive && noFace }
+
+    private var cardBackground: Color {
+        #if canImport(UIKit)
+        Color(.secondarySystemBackground)
+        #elseif canImport(AppKit)
+        Color(nsColor: .controlBackgroundColor)
+        #else
+        Color.secondary.opacity(0.12)
+        #endif
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -44,7 +59,7 @@ struct CameraSimView: View {
                 .foregroundStyle(.secondary)
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
+        .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityLabel(
             leaBlurred
@@ -81,7 +96,7 @@ struct SimulatedPerson: View {
                 .font(.caption.bold())
                 .foregroundStyle(blurred ? .green : .primary)
             if blurred {
-                Text("🛡 floutée — rien stocké")
+                Label("floutée — rien stocké", systemImage: "checkmark.shield.fill")
                     .font(.caption2)
                     .foregroundStyle(.green)
             }

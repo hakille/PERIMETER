@@ -67,12 +67,12 @@ un reçu vérifiable : « 2 caméras vues, 2 ont respecté,
 ### Liens
 
 - Dépôt : https://github.com/hakille/PERIMETER
-- Spec PERIMETER-1 : https://github.com/hakille/PERIMETER/blob/main/SPEC.md
-- Spec PERIMETER-2 (BLE, Ed25519, reçu v2) : https://github.com/hakille/PERIMETER/blob/main/SPEC-V2.md
+- Spec PERIMETER-1 : https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md
+- Spec PERIMETER-2 (BLE, Ed25519, reçu v2) : https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC-V2.md
 - Démo deux téléphones : `apps/demo/` (dans le dépôt)
-- Vérifier un reçu : https://github.com/hakille/PERIMETER/blob/main/VERIFY.md
-- Un lieu qui respecte PERIMETER : https://github.com/hakille/PERIMETER/blob/main/PLACE.md
-- Script vidéo 60 secondes : https://github.com/hakille/PERIMETER/blob/main/VIDEO-60S.md
+- Vérifier un reçu : https://github.com/hakille/PERIMETER/blob/main/docs/guides/VERIFY.md
+- Un lieu qui respecte PERIMETER : https://github.com/hakille/PERIMETER/blob/main/docs/guides/PLACE.md
+- Script vidéo 60 secondes : https://github.com/hakille/PERIMETER/blob/main/docs/guides/VIDEO-60S.md
 - Contact : via le dépôt GitHub (aucune adresse personnelle publiée ici).
 
 ---
@@ -131,12 +131,12 @@ and gives a verifiable receipt: "2 cameras seen, 2 honoured,
 ### Links
 
 - Repo: https://github.com/hakille/PERIMETER
-- Spec PERIMETER-1: https://github.com/hakille/PERIMETER/blob/main/SPEC.md
-- Spec PERIMETER-2 (BLE, Ed25519, receipt v2): https://github.com/hakille/PERIMETER/blob/main/SPEC-V2.md
+- Spec PERIMETER-1: https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md
+- Spec PERIMETER-2 (BLE, Ed25519, receipt v2): https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC-V2.md
 - Two-phone demo: `apps/demo/` (in the repo)
-- Verify a receipt: https://github.com/hakille/PERIMETER/blob/main/VERIFY.md
-- A place that honours PERIMETER: https://github.com/hakille/PERIMETER/blob/main/PLACE.md
-- 60-second video script: https://github.com/hakille/PERIMETER/blob/main/VIDEO-60S.md
+- Verify a receipt: https://github.com/hakille/PERIMETER/blob/main/docs/guides/VERIFY.md
+- A place that honours PERIMETER: https://github.com/hakille/PERIMETER/blob/main/docs/guides/PLACE.md
+- 60-second video script: https://github.com/hakille/PERIMETER/blob/main/docs/guides/VIDEO-60S.md
 - Contact: via the GitHub repo (no personal address published here).
 
 ---
