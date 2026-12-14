@@ -17,11 +17,10 @@
 
 use perimeter_core::{
     create_presence_commitment, ed25519_available, escape_json_str, evaluate_openxr_frame,
-    evaluate_openxr_frame_authenticated,
-    generate_golden_vectors_json, hex_decode, hex_encode, parse_json, run_security_audit,
-    signal_hash, verify_receipt_v2, verify_receipt_v2_signed, BleAdvertisement,
-    BystanderObservation, Ed25519PublicKey, Error, Flags, JsonValue, ReceiptV2, Rect,
-    RedactionStyle, Signal, CORE_VERSION,
+    evaluate_openxr_frame_authenticated, generate_golden_vectors_json, hex_decode, hex_encode,
+    parse_json, run_security_audit, signal_hash, verify_receipt_v2, verify_receipt_v2_signed,
+    BleAdvertisement, BystanderObservation, Ed25519PublicKey, Error, Flags, JsonValue, ReceiptV2,
+    Rect, RedactionStyle, Signal, CORE_VERSION,
 };
 use std::alloc::{alloc, dealloc, Layout};
 

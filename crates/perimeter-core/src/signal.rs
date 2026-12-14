@@ -44,6 +44,7 @@ pub const MAX_CLOCK_SKEW_SECS: u64 = CLOCK_TOLERANCE_SECS;
 ///   [`Signal::allows_authenticated`]) : elle élargit la protection,
 ///   jamais l'exemption ;
 /// - elle ne s'applique jamais à la validité d'une signature elle-même.
+///
 /// Un appelant peut choisir une tolérance plus stricte (jusqu'à 0) via
 /// [`Signal::validate_at`] ; appliquer plus de 120 s n'est pas conforme.
 pub const CLOCK_TOLERANCE_SECS: u64 = 120;
@@ -88,7 +89,12 @@ impl Flags {
 
     /// Les 4 drapeaux dans l'ordre canonique [`FLAG_NAMES`].
     pub fn to_array(self) -> [bool; 4] {
-        [self.no_face, self.no_voice, self.no_identify, self.no_retain]
+        [
+            self.no_face,
+            self.no_voice,
+            self.no_identify,
+            self.no_retain,
+        ]
     }
 
     /// Reconstruit depuis l'ordre canonique [`FLAG_NAMES`].
@@ -137,7 +143,11 @@ impl AllowEntry {
     /// Entrée non authentifiée : parsée et transportée, mais **jamais
     /// honorée** (compatibilité de lecture des signaux anciens).
     pub fn new(scope: impl Into<String>, until: u64) -> Self {
-        AllowEntry { scope: scope.into(), until, place_key_hash: None }
+        AllowEntry {
+            scope: scope.into(),
+            until,
+            place_key_hash: None,
+        }
     }
 
     /// Entrée authentifiée, liée à la clé publique du lieu autorisé.
@@ -255,9 +265,7 @@ impl Signal {
         // Durée de vie bornée (révocation = expiration courte + arrêt
         // d'émission ; aucune liste centrale). `issued_at` est obligatoire.
         let issued = self.issued_at.ok_or(Error::MissingField("issued_at"))?;
-        if self.expires_at <= issued
-            || self.expires_at - issued > MAX_SIGNAL_LIFETIME_SECS
-        {
+        if self.expires_at <= issued || self.expires_at - issued > MAX_SIGNAL_LIFETIME_SECS {
             return Err(Error::InvalidCanonicalField(format!(
                 "durée de vie du signal hors bornes : expires_at - issued_at doit être dans 1..={MAX_SIGNAL_LIFETIME_SECS}"
             )));
@@ -297,9 +305,7 @@ impl Signal {
         }
 
         if let Some(sig) = &self.signature {
-            if *sig != sig.to_ascii_lowercase()
-                || hex_decode(sig).is_none_or(|b| b.len() != 32)
-            {
+            if *sig != sig.to_ascii_lowercase() || hex_decode(sig).is_none_or(|b| b.len() != 32) {
                 return Err(Error::InvalidFlag(
                     "signature HMAC doit être 64 caractères hex".to_string(),
                 ));
@@ -336,8 +342,7 @@ impl Signal {
                     Some(sig) => {
                         if *sig != sig.to_ascii_lowercase() {
                             return Err(Error::InvalidFlag(
-                                "signature_v2 doit être 128 caractères hex minuscules"
-                                    .to_string(),
+                                "signature_v2 doit être 128 caractères hex minuscules".to_string(),
                             ));
                         }
                         Ed25519Signature::from_hex(sig)?;
@@ -634,20 +639,18 @@ impl Signal {
         let allow: Vec<String> = self
             .allow
             .iter()
-            .map(|a| {
-                match &a.place_key_hash {
-                    Some(hash) => format!(
-                        "{{\"scope\":\"{}\",\"until\":{},\"place_key_hash\":\"{}\"}}",
-                        escape_json_str(&a.scope),
-                        a.until,
-                        escape_json_str(hash)
-                    ),
-                    None => format!(
-                        "{{\"scope\":\"{}\",\"until\":{}}}",
-                        escape_json_str(&a.scope),
-                        a.until
-                    ),
-                }
+            .map(|a| match &a.place_key_hash {
+                Some(hash) => format!(
+                    "{{\"scope\":\"{}\",\"until\":{},\"place_key_hash\":\"{}\"}}",
+                    escape_json_str(&a.scope),
+                    a.until,
+                    escape_json_str(hash)
+                ),
+                None => format!(
+                    "{{\"scope\":\"{}\",\"until\":{}}}",
+                    escape_json_str(&a.scope),
+                    a.until
+                ),
             })
             .collect();
         let issued = match self.issued_at {
@@ -824,11 +827,11 @@ impl Signal {
         // Hex normalisé en minuscules au parse (parité sdk-web) : la forme
         // canonique v3 lie ces chaînes, deux casses du même signal ne
         // doivent pas produire deux formes signées différentes.
-        let signature = parse_opt_string(obj.get("signature"), "signature")?
-            .map(|h| h.to_ascii_lowercase());
+        let signature =
+            parse_opt_string(obj.get("signature"), "signature")?.map(|h| h.to_ascii_lowercase());
         let sig_alg = parse_opt_string(obj.get("sig_alg"), "sig_alg")?;
-        let public_key = parse_opt_string(obj.get("public_key"), "public_key")?
-            .map(|h| h.to_ascii_lowercase());
+        let public_key =
+            parse_opt_string(obj.get("public_key"), "public_key")?.map(|h| h.to_ascii_lowercase());
         let signature_v2 = parse_opt_string(obj.get("signature_v2"), "signature_v2")?
             .map(|h| h.to_ascii_lowercase());
 
@@ -930,9 +933,7 @@ fn parse_allow_array(val: Option<&JsonValue>) -> Result<Vec<AllowEntry>> {
                     Error::InvalidJson("chaque entrée allow doit être un objet JSON".to_string())
                 })?;
                 let scope = match obj.get("scope") {
-                    None | Some(JsonValue::Null) => {
-                        return Err(Error::MissingField("allow.scope"))
-                    }
+                    None | Some(JsonValue::Null) => return Err(Error::MissingField("allow.scope")),
                     Some(v) => v
                         .as_str()
                         .ok_or_else(|| {
@@ -941,21 +942,21 @@ fn parse_allow_array(val: Option<&JsonValue>) -> Result<Vec<AllowEntry>> {
                         .to_string(),
                 };
                 let until = match obj.get("until") {
-                    None | Some(JsonValue::Null) => {
-                        return Err(Error::MissingField("allow.until"))
-                    }
+                    None | Some(JsonValue::Null) => return Err(Error::MissingField("allow.until")),
                     Some(v) => v.as_u64().ok_or_else(|| {
                         Error::InvalidJson(
                             "allow.until doit être un entier positif u64".to_string(),
                         )
                     })?,
                 };
-                let place_key_hash = parse_opt_string(
-                    obj.get("place_key_hash"),
-                    "allow.place_key_hash",
-                )?
-                .map(|h| h.to_ascii_lowercase());
-                out.push(AllowEntry { scope, until, place_key_hash });
+                let place_key_hash =
+                    parse_opt_string(obj.get("place_key_hash"), "allow.place_key_hash")?
+                        .map(|h| h.to_ascii_lowercase());
+                out.push(AllowEntry {
+                    scope,
+                    until,
+                    place_key_hash,
+                });
             }
             Ok(out)
         }

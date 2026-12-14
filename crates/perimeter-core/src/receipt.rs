@@ -6,8 +6,8 @@
 //! Spécifications : `../../docs/specs/SPEC-V2.md` §5 et `../../docs/guides/VERIFY.md`.
 
 use crate::crypto::{
-    ct_eq, hex_decode, hex_encode, sign_ed25519_bytes, verify_ed25519_bytes,
-    Ed25519PublicKey, Ed25519SecretKey, Ed25519Signature, Sha256,
+    ct_eq, hex_decode, hex_encode, sign_ed25519_bytes, verify_ed25519_bytes, Ed25519PublicKey,
+    Ed25519SecretKey, Ed25519Signature, Sha256,
 };
 use crate::error::{Error, Result};
 use crate::json::{escape_json_str, parse_json, JsonValue};
@@ -258,7 +258,12 @@ impl FlagsHonoured {
     }
 
     pub fn to_array(self) -> [FlagHonourStatus; 4] {
-        [self.no_face, self.no_voice, self.no_identify, self.no_retain]
+        [
+            self.no_face,
+            self.no_voice,
+            self.no_identify,
+            self.no_retain,
+        ]
     }
 
     pub fn from_array(statuses: [FlagHonourStatus; 4]) -> Self {
@@ -272,9 +277,7 @@ impl FlagsHonoured {
 
     /// `true` si au moins un drapeau est déclaré `exempted`.
     pub fn any_exempted(&self) -> bool {
-        self.to_array()
-            .iter()
-            .any(|st| *st == FlagHonourStatus::Exempted)
+        self.to_array().contains(&FlagHonourStatus::Exempted)
     }
 
     /// Cohérence avec les drapeaux demandés par le signal lié
@@ -432,14 +435,12 @@ impl ReceiptV2 {
         self.stored == 0
             && self.cameras_seen > 0
             && self.honoured == self.cameras_seen
-            && self
-                .flags_honoured
-                .to_array()
-                .iter()
-                .all(|st| matches!(
+            && self.flags_honoured.to_array().iter().all(|st| {
+                matches!(
                     st,
                     FlagHonourStatus::Honoured | FlagHonourStatus::NotRequested
-                ))
+                )
+            })
     }
 
     pub fn to_json(&self) -> String {
@@ -546,9 +547,7 @@ impl ReceiptV2 {
                 .as_str()
                 .and_then(ClockDeclaration::from_str_v1)
                 .ok_or_else(|| {
-                    Error::InvalidJson(
-                        "clock doit valoir \"trusted\" ou \"untrusted\"".to_string(),
-                    )
+                    Error::InvalidJson("clock doit valoir \"trusted\" ou \"untrusted\"".to_string())
                 })?,
         };
         let place_key = match obj.get("place_key") {
@@ -697,9 +696,9 @@ fn parse_flags_honoured(val: Option<&JsonValue>) -> Result<FlagsHonoured> {
         None | Some(JsonValue::Null) => return Err(Error::MissingField("flags_honoured")),
         Some(v) => v,
     };
-    let map = v.as_object().ok_or_else(|| {
-        Error::InvalidJson("flags_honoured doit être un objet JSON".to_string())
-    })?;
+    let map = v
+        .as_object()
+        .ok_or_else(|| Error::InvalidJson("flags_honoured doit être un objet JSON".to_string()))?;
     if map.len() != FLAG_NAMES.len() {
         return Err(Error::InvalidJson(format!(
             "flags_honoured doit déclarer exactement les 4 drapeaux, {} clé(s) reçue(s)",
@@ -708,9 +707,9 @@ fn parse_flags_honoured(val: Option<&JsonValue>) -> Result<FlagsHonoured> {
     }
     let mut statuses = [FlagHonourStatus::NotRequested; 4];
     for (i, name) in FLAG_NAMES.iter().enumerate() {
-        let raw = map.get(*name).ok_or_else(|| {
-            Error::InvalidJson(format!("flags_honoured.{name} manquant"))
-        })?;
+        let raw = map
+            .get(*name)
+            .ok_or_else(|| Error::InvalidJson(format!("flags_honoured.{name} manquant")))?;
         let status = raw
             .as_str()
             .and_then(FlagHonourStatus::from_str_v1)
@@ -1470,7 +1469,10 @@ mod tests {
         assert!(check.flags_consistent_with_signal);
         assert!(!check.requested_flags_honoured);
         assert_eq!(check.flags_honoured.no_face, FlagHonourStatus::Honoured);
-        assert_eq!(check.flags_honoured.no_retain, FlagHonourStatus::NotHonoured);
+        assert_eq!(
+            check.flags_honoured.no_retain,
+            FlagHonourStatus::NotHonoured
+        );
         assert!(check.warnings().contains(&"no-retain-not-honoured"));
         assert!(!receipt.fully_honoured());
         // Aller-retour JSON : les statuts survivent au parse.
@@ -1493,18 +1495,20 @@ mod tests {
         // Gonfler un honneur non demandé.
         let mut partial = sample_signal();
         partial.flags.no_voice = false;
-        let inflated = ReceiptV2::for_signal(&partial, 1, 1, 0, NOW).with_flags_honoured(
-            FlagsHonoured {
+        let inflated =
+            ReceiptV2::for_signal(&partial, 1, 1, 0, NOW).with_flags_honoured(FlagsHonoured {
                 no_voice: FlagHonourStatus::Honoured,
                 ..FlagsHonoured::all_honoured_for(partial.flags)
-            },
-        );
+            });
         let check2 = verify_receipt_v2(&inflated, &partial, NOW);
         assert!(!check2.ok());
         assert!(!check2.flags_consistent_with_signal);
         // Le même signal avec no-voice not-requested est ok.
         let honest = ReceiptV2::for_signal(&partial, 1, 1, 0, NOW);
-        assert_eq!(honest.flags_honoured.no_voice, FlagHonourStatus::NotRequested);
+        assert_eq!(
+            honest.flags_honoured.no_voice,
+            FlagHonourStatus::NotRequested
+        );
         assert!(verify_receipt_v2(&honest, &partial, NOW).ok());
     }
 
@@ -1514,7 +1518,10 @@ mod tests {
         let good = ReceiptV2::for_signal(&s, 1, 1, 0, NOW).to_json();
         // flags_honoured absent.
         let absent = good.replace(
-            &format!(",\"flags_honoured\":{}", FlagsHonoured::all_honoured_for(s.flags).to_json()),
+            &format!(
+                ",\"flags_honoured\":{}",
+                FlagsHonoured::all_honoured_for(s.flags).to_json()
+            ),
             "",
         );
         assert!(matches!(
@@ -1522,16 +1529,32 @@ mod tests {
             Err(Error::MissingField("flags_honoured"))
         ));
         // Statut inconnu, clé inconnue, drapeau manquant : rejetés.
-        assert!(ReceiptV2::from_json(&good.replace("\"no-face\":\"honoured\"", "\"no-face\":\"blurred\"")).is_err());
+        assert!(ReceiptV2::from_json(
+            &good.replace("\"no-face\":\"honoured\"", "\"no-face\":\"blurred\"")
+        )
+        .is_err());
         assert!(ReceiptV2::from_json(&good.replace("\"no-face\"", "\"no-gps\"")).is_err());
         assert!(ReceiptV2::from_json(&good.replace(",\"no-retain\":\"honoured\"", "")).is_err());
         // exempted sur no-retain / no-identify : rejeté au parse.
-        assert!(ReceiptV2::from_json(&good.replace("\"no-retain\":\"honoured\"", "\"no-retain\":\"exempted\"")).is_err());
-        assert!(ReceiptV2::from_json(&good.replace("\"no-identify\":\"honoured\"", "\"no-identify\":\"exempted\"")).is_err());
+        assert!(ReceiptV2::from_json(
+            &good.replace("\"no-retain\":\"honoured\"", "\"no-retain\":\"exempted\"")
+        )
+        .is_err());
+        assert!(ReceiptV2::from_json(&good.replace(
+            "\"no-identify\":\"honoured\"",
+            "\"no-identify\":\"exempted\""
+        ))
+        .is_err());
         // exempted sur no-face parse (la vérification décidera).
-        assert!(ReceiptV2::from_json(&good.replace("\"no-face\":\"honoured\"", "\"no-face\":\"exempted\"")).is_ok());
+        assert!(ReceiptV2::from_json(
+            &good.replace("\"no-face\":\"honoured\"", "\"no-face\":\"exempted\"")
+        )
+        .is_ok());
         // Booléen au lieu de statut : rejeté, pas coercé.
-        assert!(ReceiptV2::from_json(&good.replace("\"no-face\":\"honoured\"", "\"no-face\":true")).is_err());
+        assert!(ReceiptV2::from_json(
+            &good.replace("\"no-face\":\"honoured\"", "\"no-face\":true")
+        )
+        .is_err());
     }
 
     #[test]
@@ -1558,11 +1581,17 @@ mod tests {
         let person_secret = Ed25519SecretKey::from_bytes([7u8; 32]);
         let mut s = Signal::new(
             "ephemeral-abc123",
-            Flags { no_face: true, no_voice: true, no_identify: true, no_retain: true },
+            Flags {
+                no_face: true,
+                no_voice: true,
+                no_identify: true,
+                no_retain: true,
+            },
             NOW + 3600,
         );
         s.issued_at = Some(NOW);
-        s.allow.push(AllowEntry::for_place("doctor", NOW + 3600, &place_key));
+        s.allow
+            .push(AllowEntry::for_place("doctor", NOW + 3600, &place_key));
         s.sign_ed25519_with(&person_secret).unwrap();
 
         let mut flags = FlagsHonoured::all_honoured_for(s.flags);
@@ -1581,7 +1610,9 @@ mod tests {
         assert!(!receipt.fully_honoured());
 
         // Même reçu, autre clé de lieu : signature invalide, exemption non prouvée.
-        let other_key = Ed25519SecretKey::from_bytes([10u8; 32]).public_key().unwrap();
+        let other_key = Ed25519SecretKey::from_bytes([10u8; 32])
+            .public_key()
+            .unwrap();
         let check2 = verify_receipt_v2_signed(&receipt, &s, &other_key, NOW);
         assert_eq!(check2.exemptions_verified, Some(false));
         assert!(!check2.ok());
@@ -1623,7 +1654,10 @@ mod tests {
             receipt.receipt_canonical_v3().unwrap(),
             tampered.receipt_canonical_v3().unwrap()
         );
-        assert!(receipt.receipt_canonical_v4().unwrap().starts_with(b"PERIMETER-4-RECEIPT\0"));
+        assert!(receipt
+            .receipt_canonical_v4()
+            .unwrap()
+            .starts_with(b"PERIMETER-4-RECEIPT\0"));
     }
 
     #[test]
@@ -1631,17 +1665,15 @@ mod tests {
         // Pire cas : place_id 64 car., signature présente, statuts les
         // plus longs, déclarations les plus longues.
         let s = sample_signal();
-        let mut receipt = ReceiptV2::for_signal(&s, 1, 1, 0, NOW).with_flags_honoured(
-            FlagsHonoured {
+        let mut receipt =
+            ReceiptV2::for_signal(&s, 1, 1, 0, NOW).with_flags_honoured(FlagsHonoured {
                 no_face: FlagHonourStatus::NotRequested,
                 no_voice: FlagHonourStatus::NotRequested,
                 no_identify: FlagHonourStatus::NotRequested,
                 no_retain: FlagHonourStatus::NotRequested,
-            },
-        );
+            });
         receipt.place_id = Some("a".repeat(64));
-        receipt.camera_signature =
-            Some(Ed25519Signature::from_hex(&"ab".repeat(64)).unwrap());
+        receipt.camera_signature = Some(Ed25519Signature::from_hex(&"ab".repeat(64)).unwrap());
         receipt.clock = ClockDeclaration::Untrusted;
         receipt.place_key = PlaceKeyDeclaration::Unverified;
         let json = receipt.to_json();

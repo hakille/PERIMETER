@@ -9,9 +9,8 @@
 
 use perimeter_core::json::{parse_json, JsonValue};
 use perimeter_core::{
-    honour, signal_hash, verify_receipt_v2, verify_receipt_v2_with_skew, AllowEntry,
-    ClockDeclaration, Error, Flags, PlaceKeyDeclaration, PolicyEngine, ReceiptV2, Rect, Signal,
-    CLOCK_TOLERANCE_SECS,
+    honour, verify_receipt_v2, verify_receipt_v2_with_skew, AllowEntry, ClockDeclaration, Error,
+    Flags, PlaceKeyDeclaration, PolicyEngine, ReceiptV2, Rect, Signal, CLOCK_TOLERANCE_SECS,
 };
 
 const VECTORS: &str = include_str!("../../../sdk-web/test-vectors/parser-vectors.json");
@@ -140,7 +139,10 @@ fn clock_tolerance_120s_inclusive_at_both_bounds() {
     let s = clock_signal();
     // Borne issued_at : -119/-120 valides, -121 pas encore valide.
     for early in [119, 120] {
-        assert!(s.validate_with_clock_tolerance(NOW - early).is_ok(), "-{early}");
+        assert!(
+            s.validate_with_clock_tolerance(NOW - early).is_ok(),
+            "-{early}"
+        );
     }
     assert!(matches!(
         s.validate_with_clock_tolerance(NOW - 121),
@@ -161,7 +163,12 @@ fn clock_tolerance_120s_inclusive_at_both_bounds() {
     assert!(s.validate(NOW + 901).is_err());
     assert!(s.validate_at(NOW + 900 + 121, 10_000).is_err());
     // L'appareil qui honore floute dans la tolérance, plus au-delà.
-    let faces = [Rect { x: 0, y: 0, w: 4, h: 4 }];
+    let faces = [Rect {
+        x: 0,
+        y: 0,
+        w: 4,
+        h: 4,
+    }];
     assert_eq!(honour(&s, NOW - 120, &faces).len(), 1);
     assert!(honour(&s, NOW - 121, &faces).is_empty());
     assert_eq!(honour(&s, NOW + 900 + 120, &faces).len(), 1);
@@ -169,8 +176,16 @@ fn clock_tolerance_120s_inclusive_at_both_bounds() {
     // PolicyEngine : tolérance normative par défaut.
     let engine = PolicyEngine::new(None);
     assert_eq!(engine.max_skew_secs, CLOCK_TOLERANCE_SECS);
-    assert_eq!(engine.evaluate(&[s.clone()], NOW + 900 + 120).active_signal_count, 1);
-    assert_eq!(engine.evaluate(&[s], NOW + 900 + 121).active_signal_count, 0);
+    assert_eq!(
+        engine
+            .evaluate(std::slice::from_ref(&s), NOW + 900 + 120)
+            .active_signal_count,
+        1
+    );
+    assert_eq!(
+        engine.evaluate(&[s], NOW + 900 + 121).active_signal_count,
+        0
+    );
 }
 
 #[test]
@@ -182,7 +197,10 @@ fn receipt_declarations_defaults_warnings_and_tolerance() {
     assert_eq!(r.place_key, PlaceKeyDeclaration::Unverified);
     let check = verify_receipt_v2(&r, &s, NOW);
     assert!(check.ok());
-    assert_eq!(check.warnings(), vec!["clock-untrusted", "place-key-unverified"]);
+    assert_eq!(
+        check.warnings(),
+        vec!["clock-untrusted", "place-key-unverified"]
+    );
     // Déclarations explicites sérialisées et relues.
     let declared = ReceiptV2::for_signal(&s, 1, 1, 0, NOW)
         .with_clock(ClockDeclaration::Trusted)

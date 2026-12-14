@@ -74,7 +74,7 @@ Retour à la racine : [`README.md`](../README.md) · [`CHANGELOG.md`](../CHANGEL
 - [`crates/perimeter-uniffi/README.md`](../crates/perimeter-uniffi/README.md)
   — contrat du pont : `perimeter.udl` canonique dans cette crate,
   23 fonctions, 5 métadonnées, sémantique `validate_signal`.
-- [`wave-v05-docs/README.md`](../wave-v05-docs/README.md) — archive
-  rangée des documents v0.5 importés (unique / doublons identiques /
-  fusionnés dans les guides / fusion en attente pour specs, vision,
-  outreach). La documentation vivante reste ce dossier `docs/`.
+- Archive locale (non publiée) des documents v0.5 importés (unique /
+  doublons identiques / fusionnés dans les guides / fusion en attente
+  pour specs, vision, outreach). La documentation vivante reste ce
+  dossier `docs/`.

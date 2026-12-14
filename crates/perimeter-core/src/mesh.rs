@@ -325,15 +325,13 @@ impl SpatialMeshCoordinator {
                 let face = [b.face_region_2d.unwrap_or(default_face)];
                 if let Some(ref sig) = b.signal {
                     if sig.validate(now_unix).is_ok() {
-                        let exempted = match (
-                            sensor.scope.as_deref(),
-                            sensor.place_public_key.as_ref(),
-                        ) {
-                            (Some(sc), Some(key)) => {
-                                sig.allows_authenticated(sc, key, now_unix)
-                            }
-                            _ => false,
-                        };
+                        let exempted =
+                            match (sensor.scope.as_deref(), sensor.place_public_key.as_ref()) {
+                                (Some(sc), Some(key)) => {
+                                    sig.allows_authenticated(sc, key, now_unix)
+                                }
+                                _ => false,
+                            };
                         if exempted {
                             scope_exempted_signals += 1;
                         }

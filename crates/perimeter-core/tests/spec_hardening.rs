@@ -4,10 +4,9 @@
 
 #[cfg_attr(not(feature = "ed25519"), allow(unused_imports))]
 use perimeter_core::{
-    decode_gatt_signal, encode_gatt_signal_compact, evaluate_openxr_frame, honour,
-    place_key_hash, signal_hash, AllowEntry, BleAdvertisement, BoundingBox3D,
-    BystanderObservation, Ed25519PublicKey, Ed25519SecretKey, EphemeralIdRotator, Flags,
-    PairingMode, PolicyEngine,
+    decode_gatt_signal, encode_gatt_signal_compact, evaluate_openxr_frame, honour, place_key_hash,
+    signal_hash, AllowEntry, BleAdvertisement, BoundingBox3D, BystanderObservation,
+    Ed25519PublicKey, Ed25519SecretKey, EphemeralIdRotator, Flags, PairingMode, PolicyEngine,
     Pose3D, ReceiptV2, Rect, RedactionStyle, Signal, MAX_SIGNAL_JSON_BYTES,
 };
 
@@ -31,13 +30,28 @@ fn place_key() -> Ed25519PublicKey {
 fn scene_mode_blurs_every_face_and_never_claims_person_pairing() {
     let s = Signal::new_at("ephemeral-scene-01", full_flags(), NOW, NOW + 900);
     let faces = [
-        Rect { x: 0, y: 0, w: 10, h: 10 },
-        Rect { x: 20, y: 0, w: 10, h: 10 },
-        Rect { x: 40, y: 0, w: 10, h: 10 },
+        Rect {
+            x: 0,
+            y: 0,
+            w: 10,
+            h: 10,
+        },
+        Rect {
+            x: 20,
+            y: 0,
+            w: 10,
+            h: 10,
+        },
+        Rect {
+            x: 40,
+            y: 0,
+            w: 10,
+            h: 10,
+        },
     ];
     assert_eq!(honour(&s, NOW, &faces), faces.to_vec());
 
-    let decision = PolicyEngine::new(None).evaluate(&[s.clone()], NOW);
+    let decision = PolicyEngine::new(None).evaluate(std::slice::from_ref(&s), NOW);
     assert_eq!(decision.pairing, PairingMode::Scene);
     assert!(decision.blur_faces && decision.mute_voice);
     assert!(decision.block_identification && decision.forbid_retention);
@@ -165,24 +179,27 @@ fn strict_json_parse_rejects_differentials_and_oversize() {
     assert!(Signal::from_json(&base("")).is_ok());
     // Clé dupliquée, booléen non strict, flottant, négatif, contrôle brut.
     assert!(Signal::from_json(&base(",\"subject\":\"ephemeral-2\"")).is_err());
-    assert!(Signal::from_json(
-        &base("").replace("\"no-face\":true", "\"no-face\":truex")
-    )
-    .is_err());
-    assert!(Signal::from_json(
-        &base("").replace(&format!("\"expires_at\":{}", NOW + 900), "\"expires_at\":1798762500.9")
-    )
+    assert!(Signal::from_json(&base("").replace("\"no-face\":true", "\"no-face\":truex")).is_err());
+    assert!(Signal::from_json(&base("").replace(
+        &format!("\"expires_at\":{}", NOW + 900),
+        "\"expires_at\":1798762500.9"
+    ))
     .is_err());
     assert!(Signal::from_json(
         &base("").replace(&format!("\"issued_at\":{NOW}"), "\"issued_at\":-1")
     )
     .is_err());
     // \u0041 décodé en 'A' puis rejeté par le charset (pas lu littéralement).
-    assert!(Signal::from_json(&base("").replace("ephemeral-1", "\\u0041lice"))
-        .and_then(|s| s.validate(NOW))
-        .is_err());
+    assert!(
+        Signal::from_json(&base("").replace("ephemeral-1", "\\u0041lice"))
+            .and_then(|s| s.validate(NOW))
+            .is_err()
+    );
     // Plus de 768 octets : rejeté quel que soit le transport.
-    let big = base(&format!(",\"note\":\"{}\"", "x".repeat(MAX_SIGNAL_JSON_BYTES)));
+    let big = base(&format!(
+        ",\"note\":\"{}\"",
+        "x".repeat(MAX_SIGNAL_JSON_BYTES)
+    ));
     assert!(Signal::from_json(&big).is_err());
     // Plus de 8 entrées allow : rejeté.
     let entries: Vec<String> = (0..9)
@@ -265,7 +282,10 @@ fn lifetime_is_bounded_and_revocation_is_short_expiry() {
     assert!(long.validate(NOW).is_err());
     let exact = Signal::new_at("ephemeral-1", full_flags(), NOW, NOW + 3600);
     assert!(exact.validate(NOW).is_ok());
-    assert!(exact.validate(NOW + 3600).is_ok(), "now == expires_at : valide");
+    assert!(
+        exact.validate(NOW + 3600).is_ok(),
+        "now == expires_at : valide"
+    );
     assert!(exact.validate(NOW + 3601).is_err());
 
     // allow au-delà du signal : invalide.

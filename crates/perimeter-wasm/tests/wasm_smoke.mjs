@@ -97,13 +97,33 @@ assert.equal(xrWordOnly.ok, true);
 assert.equal(xrWordOnly.mute_microphone, true);
 assert.equal(xrWordOnly.disable_face_recognition, true);
 
-// Authenticated allow (golden signal is bound to place key aa*32):
-// face/voice lifted, identify/retain never.
-const xrDoctor = wasm.openxrEval({
+// Place key alone lifts nothing either: the golden signal is only
+// HMAC-signed, and since the attack pass an exemption requires a
+// verified Ed25519 signal signature (the place-key fingerprint is
+// public and injectable by a relay). Unsigned allow = no exemption.
+const xrUnsigned = wasm.openxrEval({
   now_unix: 1798761600,
   scope: 'doctor',
   place_public_key: 'aa'.repeat(32),
   bystanders: [{ id: 1, distance_m: 2.0, face_region_2d: { x: 0, y: 0, w: 32, h: 32 }, signal_json: sigJson }],
+});
+assert.equal(xrUnsigned.ok, true);
+assert.equal(xrUnsigned.mute_microphone, true);
+assert.equal(xrUnsigned.disable_face_recognition, true);
+
+// Authenticated allow: same golden signal (bound to place key aa*32),
+// now Ed25519-signed by its emitter — face/voice lifted,
+// identify/retain never.
+const signedSignal = await sdk.signSignalEd25519(
+  sigJson,
+  sdk.hexToBytes(vecs.ed25519.person_seed_hex),
+);
+const signedSigJson = sdk.serializeSignal(signedSignal, { compact: true });
+const xrDoctor = wasm.openxrEval({
+  now_unix: 1798761600,
+  scope: 'doctor',
+  place_public_key: 'aa'.repeat(32),
+  bystanders: [{ id: 1, distance_m: 2.0, face_region_2d: { x: 0, y: 0, w: 32, h: 32 }, signal_json: signedSigJson }],
 });
 assert.equal(xrDoctor.ok, true);
 assert.equal(xrDoctor.mute_microphone, false);

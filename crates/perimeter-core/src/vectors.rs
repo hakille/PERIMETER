@@ -24,9 +24,7 @@ use crate::mesh::{
 use crate::policy::{
     evaluate_openxr_frame, BoundingBox3D, BystanderObservation, Pose3D, Rect, RedactionStyle,
 };
-use crate::receipt::{
-    signal_hash, FlagHonourStatus, FlagsHonoured, ReceiptChain, ReceiptV2,
-};
+use crate::receipt::{signal_hash, FlagHonourStatus, FlagsHonoured, ReceiptChain, ReceiptV2};
 use crate::signal::{AllowEntry, Flags, Signal};
 
 /// Horodatage de référence déterministe pour les vecteurs dorés (2027-01-01 00:00:00 UTC).
@@ -283,8 +281,11 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
     sig.issued_at = Some(now);
     let audit_place_key =
         crate::crypto::Ed25519PublicKey::from_hex(&"aa".repeat(32)).expect("clé lieu audit");
-    sig.allow
-        .push(AllowEntry::for_place("doctor", now + 3600, &audit_place_key));
+    sig.allow.push(AllowEntry::for_place(
+        "doctor",
+        now + 3600,
+        &audit_place_key,
+    ));
     sig.sign(b"audit-hmac");
     #[cfg(feature = "ed25519")]
     let ed_check_ok = {
@@ -439,7 +440,7 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
                 Some("doctor".to_string()),
                 Pose3D::new(0.4, 1.5, -0.5),
             )
-            .with_place_key(audit_place_key.clone()),
+            .with_place_key(audit_place_key),
         );
         let adv = BleAdvertisement::from_signal(&sig, id1);
         let bystander = MeshBystander {
@@ -506,11 +507,29 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
     // déclaré "scene", jamais de protection par personne revendiquée.
     let scene_sig = Signal::new_at(
         "ephemeral-scene",
-        Flags { no_face: true, no_voice: true, no_identify: true, no_retain: true },
+        Flags {
+            no_face: true,
+            no_voice: true,
+            no_identify: true,
+            no_retain: true,
+        },
         now,
         now + 900,
     );
-    let faces = [Rect { x: 0, y: 0, w: 8, h: 8 }, Rect { x: 16, y: 0, w: 8, h: 8 }];
+    let faces = [
+        Rect {
+            x: 0,
+            y: 0,
+            w: 8,
+            h: 8,
+        },
+        Rect {
+            x: 16,
+            y: 0,
+            w: 8,
+            h: 8,
+        },
+    ];
     let scene_ok = crate::policy::honour(&scene_sig, now, &faces).len() == 2
         && crate::policy::PolicyEngine::new(None)
             .evaluate(std::slice::from_ref(&scene_sig), now)
@@ -527,11 +546,13 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
     // signé ne lève rien non plus (l'empreinte est publique, injectable
     // par un relais). L'exemption exige une signature Ed25519 vérifiée.
     let mut patient = scene_sig.clone();
-    patient.allow.push(AllowEntry::for_place("doctor", now + 900, &audit_place_key));
+    patient
+        .allow
+        .push(AllowEntry::for_place("doctor", now + 900, &audit_place_key));
     let unauth = crate::policy::PolicyEngine::new(Some("doctor".to_string()))
         .evaluate(std::slice::from_ref(&patient), now);
     let auth = crate::policy::PolicyEngine::new(Some("doctor".to_string()))
-        .with_place_key(audit_place_key.clone())
+        .with_place_key(audit_place_key)
         .evaluate(std::slice::from_ref(&patient), now);
     let allow_ok = unauth.blur_faces
         && auth.blur_faces

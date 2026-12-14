@@ -222,7 +222,11 @@ fn parse_allow_json(allow_json: &str) -> Result<Vec<AllowEntry>, PerimeterError>
             Some(JsonValue::String(h)) => Some(h.to_ascii_lowercase()),
             Some(_) => return Err(PerimeterError::InvalidFlag {}),
         };
-        allow.push(AllowEntry { scope, until, place_key_hash });
+        allow.push(AllowEntry {
+            scope,
+            until,
+            place_key_hash,
+        });
     }
     Ok(allow)
 }
@@ -752,9 +756,19 @@ mod tests {
         receipt.place_id = Some("cafe-lexemple".to_string());
         let signed_receipt_json = sign_receipt_with_place_key(receipt.to_json(), vec![12u8; 32])
             .expect("sign_receipt_with_place_key");
-        assert!(signed_receipt_json.contains(
-            r#""camera_signature":"b41e15795f9355d85bfffd625cabe0ede306ce5280bece26ac7c7058ca7b4bcde35444fa3e99ff48c3d3e5073d484d24519f61d9a9336073efd65fb35fc25801""#
-        ));
+        // Parité pont ↔ cœur : la signature produite par le pont doit être
+        // bit à bit celle du cœur sur le même reçu (la canonique du reçu
+        // a évolué avec la graduation PERIMETER-3 ; ne pas figer ici une
+        // valeur qui périme à chaque évolution de canonique).
+        let mut core_receipt = receipt.clone();
+        core_receipt
+            .sign_with_place_key(&Ed25519SecretKey::from_bytes([12u8; 32]))
+            .expect("signature cœur du reçu");
+        let core_signature = core_receipt
+            .camera_signature
+            .expect("camera_signature cœur")
+            .to_hex();
+        assert!(signed_receipt_json.contains(&format!(r#""camera_signature":"{core_signature}""#)));
         let check = verify_receipt_signed(
             signed_receipt_json.clone(),
             signal2.to_json(),

@@ -401,9 +401,9 @@ pub fn evaluate_openxr_frame_authenticated(
             .signal
             .as_ref()
             .filter(|sig| sig.validate_with_clock_tolerance(now_unix).is_ok());
-        let live_adv = obs.advertisement.filter(|adv| {
-            now_unix <= adv.expires_at.saturating_add(CLOCK_TOLERANCE_SECS)
-        });
+        let live_adv = obs
+            .advertisement
+            .filter(|adv| now_unix <= adv.expires_at.saturating_add(CLOCK_TOLERANCE_SECS));
 
         let exempted = match (valid_signal, place_scope, place_key) {
             (Some(sig), Some(sc), Some(key)) => sig.allows_authenticated(sc, key, now_unix),

@@ -18,13 +18,13 @@
 use perimeter_core::{
     blur_region, blur_region_rgba, chunk_att_payload, decode_gatt_receipt, decode_gatt_signal,
     encode_gatt_receipt, encode_gatt_signal, encode_gatt_signal_compact, evaluate_openxr_frame,
-    generate_golden_vectors_json, hex_encode, honour_with_authenticated_scope, honour_with_scope, parse_json, pixelate_region,
-    redact_region, signal_hash, verify_receipt_v2, verify_receipt_v2_with_skew, AllowEntry,
-    AttReassembler, AttReassemblyState, BleAdvertisement, BoundingBox3D, BystanderObservation,
-    Ed25519PublicKey, Ed25519SecretKey, EphemeralIdRotator, Error, FailSafeAction, Flags,
-    GattOutcome, GattSession, KeyRing, KeyRotation, PolicyEngine, Pose3D, ReceiptChain, ReceiptV2,
-    Rect, RedactionStyle, ReplayCache, Signal, ATT_DEFAULT_MTU, ED25519_KEY_GRACE_SECS,
-    ED25519_KEY_LIFETIME_SECS, GATT_MAX_PAYLOAD_BYTES, MAX_JSON_DEPTH,
+    generate_golden_vectors_json, hex_encode, honour_with_authenticated_scope, honour_with_scope,
+    parse_json, pixelate_region, redact_region, signal_hash, verify_receipt_v2,
+    verify_receipt_v2_with_skew, AllowEntry, AttReassembler, AttReassemblyState, BleAdvertisement,
+    BoundingBox3D, BystanderObservation, Ed25519PublicKey, Ed25519SecretKey, EphemeralIdRotator,
+    Error, FailSafeAction, Flags, GattOutcome, GattSession, KeyRing, KeyRotation, PolicyEngine,
+    Pose3D, ReceiptChain, ReceiptV2, Rect, RedactionStyle, ReplayCache, Signal, ATT_DEFAULT_MTU,
+    ED25519_KEY_GRACE_SECS, ED25519_KEY_LIFETIME_SECS, GATT_MAX_PAYLOAD_BYTES, MAX_JSON_DEPTH,
 };
 
 const NOW: u64 = 1_798_761_600;
@@ -635,7 +635,10 @@ fn spatial_mesh_coordinator_and_venue_bundle_end_to_end() {
     assert_eq!(evals[0].faces_blurred, 1);
     assert_eq!(evals[1].faces_blurred, 1);
     assert_eq!(evals[2].faces_blurred, 1);
-    assert_eq!(evals[3].faces_blurred, usize::from(!cfg!(feature = "ed25519")));
+    assert_eq!(
+        evals[3].faces_blurred,
+        usize::from(!cfg!(feature = "ed25519"))
+    );
     assert_eq!(
         evals[3].scope_exempted_signals,
         usize::from(cfg!(feature = "ed25519"))

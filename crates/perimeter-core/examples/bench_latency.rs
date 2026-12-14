@@ -85,7 +85,8 @@ fn main() {
     });
     bench("parse + validate_at", || {
         let s = Signal::from_json(black_box(&json)).unwrap();
-        black_box(s.validate_at(NOW, 120).unwrap());
+        s.validate_at(NOW, 120).unwrap();
+        black_box(());
     });
     bench("canonical_v3 + signal_hash (SHA-256)", || {
         black_box(signal_hash(black_box(&signal)));

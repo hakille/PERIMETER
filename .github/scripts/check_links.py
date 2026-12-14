@@ -10,6 +10,9 @@ Contrôles :
 6. Les chemins locaux `path = "..."` dans tous les `Cargo.toml` existent.
 7. Aucun chemin local personnel ne fuite dans les docs/code du dépôt.
 
+Les dossiers coulisses non publiés (BACKSTAGE_DIRS) sont ignorés comme
+sources, mais un lien public vers eux est une erreur.
+
 Sortie 0 = OK, 1 = erreurs détectées.
 """
 import json
@@ -20,6 +23,24 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 SKIP_DIRS = {".git", "target", "node_modules", ".idea", ".vscode", "__pycache__"}
+
+# Dossiers « coulisses » : présents dans l'arbre de travail local mais
+# volontairement NON publiés sur GitHub (brouillons d'outreach, textes
+# prêts à envoyer, archives de fusion, staging, signature locale).
+# Leurs liens internes ne sont pas vérifiés ici — ils ne font pas partie
+# du dépôt public. En revanche, un lien depuis un fichier public vers
+# l'un de ces dossiers EST une erreur : il serait cassé sur GitHub
+# (c'est exactement ce qui a fait échouer la CI du commit 539612c :
+# docs/README.md -> ../wave-v05-docs/README.md).
+BACKSTAGE_DIRS = {
+    "contributeurs",
+    "outreach-prep",
+    "ready-to-send",
+    "wave-v05-docs",
+    "port-staging",
+    "social",
+    ".local-signing",
+}
 
 # Découpés pour ne pas déclencher l'auto-détection dans ce script.
 FORBIDDEN_FRAGMENTS = (
@@ -35,9 +56,20 @@ HTML_ATTR_RE = re.compile(r"""\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')""", r
 CARGO_PATH_RE = re.compile(r"""\bpath\s*=\s*"([^"]+)\"""")
 
 
+def is_backstage(path: Path) -> bool:
+    """Vrai si `path` (absolu ou relatif à ROOT) est dans un dossier coulisses."""
+    try:
+        rel = path.resolve().relative_to(ROOT)
+    except ValueError:
+        return False
+    return bool(rel.parts) and rel.parts[0] in BACKSTAGE_DIRS
+
+
 def iter_files(suffixes: tuple[str, ...]):
     for p in sorted(ROOT.rglob("*")):
         if any(part in SKIP_DIRS for part in p.parts):
+            continue
+        if is_backstage(p):
             continue
         if p.is_file() and p.suffix.lower() in suffixes:
             yield p
@@ -94,12 +126,16 @@ def main() -> None:
             if is_external_or_ignored(target):
                 continue
             resolved = resolve_rel_path(md, target)
-            if not resolved.exists():
+            if is_backstage(resolved):
+                errors.append(f"[MD lien vers coulisses non publiées] {rel_md} -> {target}")
+            elif not resolved.exists():
                 errors.append(f"[MD lien cassé] {rel_md} -> {target}")
 
         for match in GH_URL_RE.finditer(raw):
             gh_rel = match.group(1).split("#", 1)[0].rstrip(".,;:)")
-            if not (ROOT / gh_rel).exists():
+            if is_backstage(ROOT / gh_rel):
+                errors.append(f"[GitHub URL vers coulisses non publiées] {rel_md} -> {match.group(0)}")
+            elif not (ROOT / gh_rel).exists():
                 errors.append(f"[GitHub URL cassée] {rel_md} -> {match.group(0)}")
 
     print(f"Vérifié : {md_count} fichiers Markdown")
@@ -113,7 +149,9 @@ def main() -> None:
 
         for match in GH_URL_RE.finditer(raw):
             gh_rel = match.group(1).split("#", 1)[0].rstrip(".,;:)")
-            if not (ROOT / gh_rel).exists():
+            if is_backstage(ROOT / gh_rel):
+                errors.append(f"[GitHub URL vers coulisses non publiées] {rel_html} -> {match.group(0)}")
+            elif not (ROOT / gh_rel).exists():
                 errors.append(f"[GitHub URL cassée] {rel_html} -> {match.group(0)}")
 
         cleaned = strip_html_script_style(raw)
@@ -122,7 +160,9 @@ def main() -> None:
             if is_external_or_ignored(ref):
                 continue
             resolved = resolve_rel_path(html, ref)
-            if not resolved.exists():
+            if is_backstage(resolved):
+                errors.append(f"[HTML actif vers coulisses non publiées] {rel_html} -> {ref}")
+            elif not resolved.exists():
                 errors.append(f"[HTML actif cassé] {rel_html} -> {ref}")
 
     print(f"Vérifié : {html_count} fichiers HTML")
@@ -167,6 +207,8 @@ def main() -> None:
     cargo_count = 0
     for cargo in sorted(ROOT.rglob("Cargo.toml")):
         if any(part in SKIP_DIRS for part in cargo.parts):
+            continue
+        if is_backstage(cargo):
             continue
         cargo_count += 1
         rel_cargo = cargo.relative_to(ROOT)

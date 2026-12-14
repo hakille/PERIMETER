@@ -236,11 +236,7 @@ impl EphemeralIdRotator {
     /// La graine maîtresse ne quitte jamais l'appareil ; la clé de fenêtre
     /// est détruite à la rotation. Une signature de fenêtre ne prouve que
     /// la continuité du pseudonyme dans la fenêtre — rien d'autre.
-    pub fn window_key_for_time(
-        &self,
-        now_unix: u64,
-        activation_nonce: u64,
-    ) -> Ed25519SecretKey {
+    pub fn window_key_for_time(&self, now_unix: u64, activation_nonce: u64) -> Ed25519SecretKey {
         let mut info = [0u8; 16];
         info[..8].copy_from_slice(&self.epoch(now_unix).to_be_bytes());
         info[8..16].copy_from_slice(&activation_nonce.to_be_bytes());

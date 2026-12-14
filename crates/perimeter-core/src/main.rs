@@ -145,7 +145,11 @@ fn example() {
         now + 3600,
     );
     signal.issued_at = Some(now);
-    signal.allow.push(AllowEntry::for_place("doctor", now + 3600, &demo_place_key()));
+    signal.allow.push(AllowEntry::for_place(
+        "doctor",
+        now + 3600,
+        &demo_place_key(),
+    ));
     signal.sign(b"cle-secrete-appareil");
     println!("Signal JSON :");
     println!("{}", signal.to_json());
@@ -676,7 +680,11 @@ fn cmd_openxr_sim(opts: &CliOpts) {
         },
         now + 3600,
     );
-    s_doctor.allow.push(AllowEntry::for_place("clinic", now + 3600, &demo_place_key()));
+    s_doctor.allow.push(AllowEntry::for_place(
+        "clinic",
+        now + 3600,
+        &demo_place_key(),
+    ));
 
     let ble_hint = BleAdvertisement {
         flags: Flags {
@@ -876,7 +884,11 @@ fn cmd_mesh_sim(opts: &CliOpts) {
         now + 3600,
     );
     patient_sig.issued_at = Some(now);
-    patient_sig.allow.push(AllowEntry::for_place("doctor", now + 3600, &demo_place_key()));
+    patient_sig.allow.push(AllowEntry::for_place(
+        "doctor",
+        now + 3600,
+        &demo_place_key(),
+    ));
     let adv = BleAdvertisement::from_signal(&patient_sig, 0xCAFE_BABE);
     let bystander = MeshBystander {
         ephemeral_id: 0xCAFE_BABE,
@@ -994,7 +1006,11 @@ fn cmd_commitment_sim(opts: &CliOpts) {
         now + 3600,
     );
     sig.issued_at = Some(now);
-    sig.allow.push(AllowEntry::for_place("doctor", now + 3600, &demo_place_key()));
+    sig.allow.push(AllowEntry::for_place(
+        "doctor",
+        now + 3600,
+        &demo_place_key(),
+    ));
     let sh = signal_hash(&sig);
     let place_id = "cafe-lexemple";
 

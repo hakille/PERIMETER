@@ -210,10 +210,10 @@ fn fuzz_canonical_v3_is_injective_on_generated_signals() {
         let mut s = Signal::new_at(
             format!("ephemeral-{:08x}", rng.next() as u32),
             Flags {
-                no_face: rng.next() % 2 == 0,
-                no_voice: rng.next() % 2 == 0,
-                no_identify: rng.next() % 2 == 0,
-                no_retain: rng.next() % 2 == 0,
+                no_face: rng.next().is_multiple_of(2),
+                no_voice: rng.next().is_multiple_of(2),
+                no_identify: rng.next().is_multiple_of(2),
+                no_retain: rng.next().is_multiple_of(2),
             },
             NOW,
             NOW + 1 + (rng.next() % 3600),

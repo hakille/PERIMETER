@@ -113,8 +113,8 @@ pub use receipt::{
     MAX_RECEIPT_JSON_BYTES, RECEIPT_VERSION,
 };
 pub use signal::{
-    place_key_hash, sign_ed25519, verify_ed25519, AllowEntry, Flags, Signal, FLAG_NAMES,
-    CLOCK_TOLERANCE_SECS, IDENTIFIER_ROTATION_SECS, MAX_ALLOW_ENTRIES, MAX_CLOCK_SKEW_SECS,
+    place_key_hash, sign_ed25519, verify_ed25519, AllowEntry, Flags, Signal, CLOCK_TOLERANCE_SECS,
+    FLAG_NAMES, IDENTIFIER_ROTATION_SECS, MAX_ALLOW_ENTRIES, MAX_CLOCK_SKEW_SECS,
     MAX_SIGNAL_JSON_BYTES, MAX_SIGNAL_LIFETIME_SECS,
 };
 pub use vectors::{

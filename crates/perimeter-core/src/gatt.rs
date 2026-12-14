@@ -489,9 +489,8 @@ impl GattSession {
         // (bait-and-switch). En cas d'écart : repli sur l'annonce, flouter.
         if let Some(adv) = self.advertisement {
             if signal.flags != adv.flags || signal.expires_at != adv.expires_at {
-                return self.fallback(
-                    "signal GATT incohérent avec l'annonce BLE (drapeaux/expiration)",
-                );
+                return self
+                    .fallback("signal GATT incohérent avec l'annonce BLE (drapeaux/expiration)");
             }
         }
 
@@ -705,9 +704,9 @@ impl GattRateLimiter {
         if let Some((_, starts)) = self.peers.iter().find(|(k, _)| *k == peer_key) {
             if starts.len() >= GATT_RATE_LIMIT_PER_PEER {
                 let oldest = starts.iter().min().copied().unwrap_or(now_unix);
-                return Err(
-                    (oldest + GATT_RATE_LIMIT_WINDOW_SECS).saturating_sub(now_unix).max(1),
-                );
+                return Err((oldest + GATT_RATE_LIMIT_WINDOW_SECS)
+                    .saturating_sub(now_unix)
+                    .max(1));
             }
         } else if self.peers.len() >= GATT_RATE_LIMIT_MAX_PEERS {
             // Table pleine : refuser les nouveaux pairs plutôt qu'évincer
@@ -716,7 +715,9 @@ impl GattRateLimiter {
         }
         if self.global_starts.len() >= GATT_RATE_LIMIT_GLOBAL {
             let oldest = self.global_starts.iter().min().copied().unwrap_or(now_unix);
-            return Err((oldest + GATT_RATE_LIMIT_WINDOW_SECS).saturating_sub(now_unix).max(1));
+            return Err((oldest + GATT_RATE_LIMIT_WINDOW_SECS)
+                .saturating_sub(now_unix)
+                .max(1));
         }
         match self.peers.iter_mut().find(|(k, _)| *k == peer_key) {
             Some((_, starts)) => starts.push(now_unix),
