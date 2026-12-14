@@ -1,0 +1,23 @@
+name: Hardware test report
+description: BLE/GATT or native-app test on real devices (roadmap criteria 1–2)
+labels: ["hardware-test"]
+body:
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: Device models, OS versions, which side emitted / which side honoured, distance, app/build used.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What you observed
+      description: Advertisement seen? GATT read completed, how long? Scene blurred? Receipt produced? Failures are valuable — report them as-is.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / evidence
+      description: Sanitised logs only. No MAC addresses, ephemeral ids or captures that could identify a person; rotate/redact before posting.

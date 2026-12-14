@@ -1,0 +1,34 @@
+name: Spec proposal
+description: Propose a protocol/spec change (open this before writing code)
+labels: ["spec"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Concrete problem
+      description: A real case the current spec handles badly — not an abstract feature.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Smallest change that solves it. Note wire-format impact and backwards compatibility (a PERIMETER-1 emitter must stay understood).
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy / security impact
+      description: Does it add identifiers, retention, correlation, or a signal-to-face match? Scene mode is v1 semantics; per-person matching needs extraordinary justification.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This does not add an account, cloud, central database, assistant, payment or truth score.
+          required: true
+        - label: This does not claim a legal right or manufacturer/regulator approval.
+          required: true

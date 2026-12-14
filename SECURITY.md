@@ -1,29 +1,49 @@
-# Sécurité — modèle de menaces PERIMETER (v0.7.0)
+# Security
 
-**Statut :** modèle de menaces honnête, **pas un audit**.
-Aucun audit externe indépendant n'a été réalisé, aucune revue
-formelle tierce n'a été commandée, aucune prime aux bugs
-(*bug bounty*) n'existe. Des durcissements internes ont été
-appliqués en v0.6.0 et v0.7.0 (voir §1 et `perimeter audit`),
-mais ils ne remplacent pas un audit indépendant. Ce document dit
-ce qui est protégé, ce qui ne l'est pas, et ce qui reste ouvert —
-pour que personne ne surestime PERIMETER.
+**Status: honest threat model, not an audit.** No independent external
+audit has been performed, no bug-bounty programme exists, and no venue,
+manufacturer or runtime honours PERIMETER yet (zero adopters, 2026-12-14).
+Internal hardening is documented in the threat model; it does not replace
+an independent review — which is an explicitly wanted contribution.
 
-**Principe :** en v1, PERIMETER vise une protection par
-présence / mode scène (toute la scène protégée quand un signal
-est présent) face à des capteurs *configurés pour le respecter* ;
-la protection ciblée par personne est une feuille de route v2+,
-pas une promesse v1. Aucun fabricant ni lieu ne l'a encore
-adopté. Il ne peut pas
-empêcher physiquement une caméra malveillante d'enregistrer.
-Un protocole volontaire ne remplace ni la loi, ni une caméra
-conçue pour respecter, ni le contrôle physique d'un lieu.
-Voir aussi [`docs/specs/SPEC.md`](docs/specs/SPEC.md) §8 (limites
-juridiques) et [`docs/guides/VERIFY.md`](docs/guides/VERIFY.md)
-(un reçu vérifié n'est pas une preuve qu'une caméra n'a pas
-menti).
+Core principle: in v1 (scene mode), PERIMETER asks sensors configured to
+honour it to protect the whole scene when a valid signal is present. It
+cannot physically stop a malicious or hidden camera, it is not a legal
+right, and a verified receipt proves a signed claim, not that a camera
+told the truth.
+
+## Reporting a vulnerability
+
+Please use **GitHub Private Vulnerability Reporting** for this repository
+(Security tab → "Report a vulnerability") for anything sensitive — e.g. a
+flaw that would let someone track people via their signal, forge receipts,
+or bypass verification. Do not post sensitive details in a public issue.
+
+For non-sensitive spec or code problems, a public issue is fine.
+
+Include: affected version/commit, what happens, what should happen, and a
+reproducing test if you have one. Solo maintainer, no formal response SLA
+and no reward promised; tracking/receipt-forgery issues are prioritised.
+
+## Threat model and implementation rules
+
+The binding rules for implementers are:
+
+1. Never put a secret key or presence-commitment salt in a public file,
+   log, receipt, audit bundle, URL or repository.
+2. Never "simulate" a signature: without `--features ed25519`, Ed25519
+   operations refuse explicitly.
+3. Fail safe: on any doubt (unreadable signal, invalid signature, GATT
+   timeout), blur. Worst case is an unnecessary blur.
+4. Forget fast: ephemeral ids, MAC addresses and read signals are erased
+   at session end, never logged, never correlated across rotations.
+5. Retain nothing when `no-retain` is set; no log of who emitted a signal.
+6. Minimal dependencies: `perimeter-core` / `perimeter-wasm` stay
+   zero-dependency except `ed25519-dalek` behind the `ed25519` feature.
 
 ---
+
+## Full threat model (French, v0.7.0 — English translation wanted)
 
 ## 1. Ce que PERIMETER protège (et comment)
 
@@ -126,28 +146,6 @@ menti).
    `perimeter-wasm` restent zéro dépendance hors `ed25519-dalek`
    2.x derrière le flag `ed25519` (zéro `wasm-bindgen`). Ne pas
    ajouter de dépendance sans raison forte.
-
-## 5. Signaler une vulnérabilité
-
-**Aucun programme de bug bounty, aucun contact de sécurité
-privé n'existe pour l'instant.** Pour signaler un problème :
-
-1. **Ouvrir une issue publique** sur
-   https://github.com/hakille/PERIMETER (préféré pour les
-   problèmes de spec ou de code non sensibles).
-2. Pour un problème sensible (ex. une faille qui permettrait
-   de suivre des personnes ou de contourner la vérification),
-   **ne pas publier les détails en clair** : ouvrir une issue
-   avec un titre générique (« problème de sécurité — contact
-   demandé ») et attendre un contact avant de détailler.
-3. Indiquer : version concernée, ce qui se passe, ce qui
-   devrait se passer, et si possible un test qui reproduit
-   le problème.
-
-Délai de réponse : aucun engagement formel — projet solo.
-Les problèmes qui permettent de suivre des personnes ou de
-falsifier des reçus sont traités en priorité. **Aucune
-récompense n'est promise.**
 
 ## 6. Historique
 

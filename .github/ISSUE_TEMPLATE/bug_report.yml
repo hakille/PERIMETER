@@ -1,0 +1,33 @@
+name: Bug report
+description: Something is broken in code, demo, or spec examples
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Exact commands or minimal code. No real keys, no personal data, no BLE captures tied to a person.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: "commit, rustc --version, node --version, OS / device"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [rust-core, wasm, sdk-web, android, ios, demo, documentation, other]
+    validations:
+      required: true

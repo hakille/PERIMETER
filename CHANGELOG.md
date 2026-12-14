@@ -1,38 +1,55 @@
 # CHANGELOG — PERIMETER
 
 Historique des versions **v0.1.0 → v0.7.0** (2026-12-07 → 2026-12-08),
-plus une entrée **non publiée** (arbre unifié local, 2026-12-14).
-Les entrées disent ce qui est réel, ce qui est simulé et ce qui
-reste à tester sur matériel physique — pas de marketing.
+plus une entrée **non publiée** (arbre unifié et durcissement du
+2026-12-14). Les entrées disent ce qui est réel, ce qui est simulé et ce
+qui reste à tester sur matériel physique — pas de marketing.
 
-## Non publié — arbre unifié local (2026-12-14, aucun push)
+## Non publié — arbre unifié et durcissement (2026-12-14)
 
-**Réel (local uniquement, rien n'est poussé ni publié) :**
+**Réel :**
 
 - **Fusion des deux arbres divergents** en un arbre unifié : base
   v0.7.0 (`070c380`) + pont UniFFI intégré + travail de la vague du
-  2026-12-14 + documents v0.5 archivés rangés. Inventaire complet,
-  doublons et décisions : [`MERGE.md`](MERGE.md).
+  2026-12-14 + documents v0.5 archivés rangés. **Push effectué le
+  2026-12-14** sur `hakille/PERIMETER` (`main`, commit `dd42e433`,
+  134 fichiers texte) ; restent hors push les binaires et le doublon
+  `crates/perimeter-core/src/perimeter.udl`, à supprimer manuellement
+  sur GitHub.
+- **Sémantique v1 actée le 2026-12-14 : mode scène / protection par
+  présence** — un signal valide entendu protège toute la scène (tous
+  les visages détectés floutés, aucune identité retenue) ; protection
+  par personne = feuille de route v2+, jamais promesse v1.
+  Raisonnement : [`docs/vision/DECISION-SEMANTIQUE.md`](docs/vision/DECISION-SEMANTIQUE.md).
+- **Spec durcie (rupture assumée : les signatures d'avant le
+  durcissement sont invalides)** : rotation des identifiants toutes
+  les 15 minutes (plus d'identifiant stable), forme canonique signée
+  v3, parseur JSON strict, `allow` authentifié, durée du signal
+  bornée à 1 s–1 h.
 - **Pont UniFFI `crates/perimeter-uniffi`** (crate séparée, le cœur
   garde `forbid(unsafe_code)`) : 23 fonctions, 17 erreurs, compilé et
   testé côté Rust ; liaisons Swift/Kotlin générées dans
   `apps-native/bindings/`, **non compilées côté natif, non intégrées
-  aux apps**, pas de XCFramework ni de `.so`. Détail :
-  [`PORT-V07-REPORT.md`](PORT-V07-REPORT.md).
-- **Décisions tranchées le 2026-12-14** (voir `MERGE.md` et
-  `crates/perimeter-uniffi/README.md`) : `perimeter.udl` canonique
+  aux apps**, pas de XCFramework ni de `.so`.
+- **Décisions tranchées le 2026-12-14** : `perimeter.udl` canonique
   dans `crates/perimeter-uniffi/src/` (copie du cœur = doublon à
-  supprimer au push) ; métadonnées du contrat = 5 (les 4
-  supplémentaires de `apps-native/BRIDGE.md` restent hors contrat) ;
-  `validate_signal` ne rend que `Ok(true)` ou lève `PerimeterError`,
-  jamais `Ok(false)`.
-- **Tests : `cargo test --workspace` = 82 verts** (cœur 57+2+3+14,
-  pont 3, WASM 3, doc-tests 0) au 2026-12-14.
-- Sémantique v1 actée par le coordinateur : **mode scène / protection
-  par présence** (documentation des dossiers concernés en cours).
+  supprimer) ; métadonnées du contrat = 5 (les 4 supplémentaires de
+  `apps-native/BRIDGE.md` restent hors contrat) ; `validate_signal`
+  ne rend que `Ok(true)` ou lève `PerimeterError`, jamais `Ok(false)`.
+- **Android BLE branché** : annonce de 31 octets conforme (charge
+  utile 10 octets), 117 vérifications JVM vertes. **Aucun APK, aucun
+  test téléphone/BLE réel.**
+- **Tests : `cargo test --workspace` = 88 verts** au 2026-12-14 ;
+  SDK web : 14 checks + 24 tests verts, parité Rust/JS épinglée par
+  vecteurs d'or.
+- **Documentation contributeur (anglais)** : README, CONTRIBUTING,
+  CODE_OF_CONDUCT, SECURITY, ROADMAP, architecture, guide build/test,
+  templates d'issues et de PR ; le README français est conservé en
+  `README.fr.md`.
 
-**Toujours pas fait :** push, compilation native des liaisons,
-intégration aux apps, test BLE/GATT réel, lieu pilote, boutiques.
+**Toujours pas fait :** compilation native des liaisons UniFFI,
+intégration aux apps, APK, test BLE/GATT réel entre deux appareils,
+lieu pilote (zéro adoptant), boutiques, audit de sécurité externe.
 
 ## v0.7.0 — 2026-12-08
 
