@@ -3,7 +3,7 @@
 //!
 //! Spécifications : `../../docs/specs/SPEC-V2.md` §2 et `../../docs/specs/SPEC-GATT.md` §3.
 
-use crate::crypto::{hex_encode, hkdf_sha256, zeroize_bytes};
+use crate::crypto::{hex_encode, hkdf_sha256, zeroize_bytes, Ed25519SecretKey};
 use crate::error::{Error, Result};
 use crate::signal::{Flags, Signal};
 use std::fmt;
@@ -55,16 +55,13 @@ impl BleAdvertisement {
         Ok(out)
     }
 
-    /// Encode l'annonce BLE (compatibilité v0.5 : sature à `u32::MAX` si hors bornes ;
-    /// préférer [`BleAdvertisement::try_encode`] pour une erreur explicite).
+    /// Encode l'annonce BLE. Panique si `expires_at` dépasse u32 : une
+    /// expiration hors bornes est un bug de l'émetteur, jamais une valeur à
+    /// tronquer/saturer silencieusement (durcissement 2026-12-14). Préférer
+    /// [`BleAdvertisement::try_encode`] quand l'erreur doit être gérée.
     pub fn encode(&self) -> [u8; BLE_ADVERTISEMENT_LEN] {
-        let exp_u32 = u32::try_from(self.expires_at).unwrap_or(u32::MAX);
-        let mut out = [0u8; BLE_ADVERTISEMENT_LEN];
-        out[0] = BLE_ADVERTISEMENT_VERSION;
-        out[1] = self.flags.to_bitmask();
-        out[2..6].copy_from_slice(&exp_u32.to_le_bytes());
-        out[6..10].copy_from_slice(&self.ephemeral_id.to_le_bytes());
-        out
+        self.try_encode()
+            .expect("expires_at BLE hors bornes u32 : signal invalide")
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self> {
@@ -190,15 +187,53 @@ impl EphemeralIdRotator {
         u32::from_le_bytes(okm)
     }
 
-    /// Dérive un identifiant `subject` pseudonyme (`ephemeral-<16 hex>`) aligné
-    /// sur la même époque et le même `activation_nonce`.
+    /// Dérive un identifiant `subject` pseudonyme (`ephemeral-<32 hex>`,
+    /// 128 bits) aligné sur la même époque et le même `activation_nonce`.
     pub fn subject_for_time(&self, now_unix: u64, activation_nonce: u64) -> String {
         let mut info = [0u8; 16];
         info[..8].copy_from_slice(&self.epoch(now_unix).to_be_bytes());
         info[8..16].copy_from_slice(&activation_nonce.to_be_bytes());
-        let mut okm = [0u8; 8];
+        let mut okm = [0u8; 16];
         let _ = hkdf_sha256(b"PERIMETER-2-SUBJECT", &self.device_seed, &info, &mut okm);
         format!("ephemeral-{}", hex_encode(&okm))
+    }
+
+    /// Début de la fenêtre de rotation courante.
+    pub fn window_start(&self, now_unix: u64) -> u64 {
+        self.epoch(now_unix).saturating_mul(self.rotation_secs)
+    }
+
+    /// Fin de la fenêtre courante (= prochaine rotation). Un signal émis
+    /// dans la fenêtre expire à cette borne : `expires_at` arrondi à la fin
+    /// de fenêtre ne corrèle pas deux fenêtres entre elles.
+    pub fn window_end(&self, now_unix: u64) -> u64 {
+        self.next_rotation_at(now_unix)
+    }
+
+    /// Dérive la **clé de fenêtre** Ed25519 présentée aux capteurs pendant
+    /// l'époque courante (même époque, même `activation_nonce` que
+    /// `subject` et `ephemeral_id` : tout tourne ensemble, au même instant).
+    /// La graine maîtresse ne quitte jamais l'appareil ; la clé de fenêtre
+    /// est détruite à la rotation. Une signature de fenêtre ne prouve que
+    /// la continuité du pseudonyme dans la fenêtre — rien d'autre.
+    pub fn window_key_for_time(
+        &self,
+        now_unix: u64,
+        activation_nonce: u64,
+    ) -> Ed25519SecretKey {
+        let mut info = [0u8; 16];
+        info[..8].copy_from_slice(&self.epoch(now_unix).to_be_bytes());
+        info[8..16].copy_from_slice(&activation_nonce.to_be_bytes());
+        let mut okm = [0u8; 32];
+        let _ = hkdf_sha256(
+            b"PERIMETER-3-WINDOW-KEY",
+            &self.device_seed,
+            &info,
+            &mut okm,
+        );
+        let key = Ed25519SecretKey::from_bytes(okm);
+        zeroize_bytes(&mut okm);
+        key
     }
 }
 
@@ -381,7 +416,7 @@ mod tests {
         // Subject généré valide pour un Signal
         let subj = rot.subject_for_time(NOW, 0);
         assert!(subj.starts_with("ephemeral-"));
-        assert_eq!(subj.len(), "ephemeral-".len() + 16);
+        assert_eq!(subj.len(), "ephemeral-".len() + 32);
     }
 
     #[test]

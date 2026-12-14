@@ -4,12 +4,13 @@
 //! Spécifications : `../../docs/specs/SPEC-V2.md` §5 et `../../docs/guides/VERIFY.md`.
 
 use crate::crypto::{
-    ct_eq, hex_decode, hex_encode, sha256, sign_ed25519_bytes, verify_ed25519_bytes,
+    ct_eq, hex_decode, hex_encode, sign_ed25519_bytes, verify_ed25519_bytes,
     Ed25519PublicKey, Ed25519SecretKey, Ed25519Signature, Sha256,
 };
 use crate::error::{Error, Result};
 use crate::json::{escape_json_str, parse_json, JsonValue};
-use crate::signal::Signal;
+use crate::policy::PairingMode;
+use crate::signal::{check_canonical_token, Signal};
 use std::fmt;
 
 /// Reçu local v1, affiché à la personne captée :
@@ -46,20 +47,22 @@ impl fmt::Display for Receipt {
     }
 }
 
-/// Hash SHA-256 (hex) de la chaîne canonique d'un signal : il prouve
-/// *quel* signal a été respecté, sans révéler le signal. Utilisé par
-/// le reçu v2 (`signal_hash`). Ne contient ni visage, ni nom.
+/// Hash SHA-256 (hex) de la canonique v3 du signal, à séparation de
+/// domaine : il lie le reçu au signal **effectivement présenté**
+/// (`issued_at`, algorithme, clé présentée et entrées `allow` incluses),
+/// pas à la canonique héritée v1. Le `subject` aléatoire ≥ 128 bits rend
+/// l'oracle de confirmation par force brute impraticable ; le hash reste
+/// néanmoins un enregistrement de présence à ne pas journaliser au-delà de
+/// la session (limite assumée, SPEC-V2.md §5).
 pub fn signal_hash(signal: &Signal) -> String {
-    hex_encode(&sha256(signal.canonical_string().as_bytes()))
+    let mut h = Sha256::new();
+    h.update(b"PERIMETER-3-SIGNAL-HASH\0");
+    h.update(&signal.canonical_v3());
+    hex_encode(&h.finalize())
 }
 
 fn validate_place_id(place_id: &str) -> Result<()> {
-    if place_id.chars().any(|c| c == '|' || c.is_control()) {
-        return Err(Error::InvalidCanonicalField(
-            "place_id contient '|' ou un caractère de contrôle".to_string(),
-        ));
-    }
-    Ok(())
+    check_canonical_token(place_id, "place_id")
 }
 
 /// Reçu v2 (`../../docs/specs/SPEC-V2.md` §5) : compteurs, horodatage, `place_id`
@@ -67,6 +70,9 @@ fn validate_place_id(place_id: &str) -> Result<()> {
 /// de position, d'adresse MAC ni d'`ephemeral_id`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReceiptV2 {
+    /// Mode de protection appliqué : toujours `"scene"` en v1 (SPEC.md §7.1).
+    /// Un reçu revendiquant un mode par personne est rejeté au parse.
+    pub pairing: PairingMode,
     pub cameras_seen: u32,
     pub honoured: u32,
     pub stored: u32,
@@ -85,6 +91,7 @@ impl ReceiptV2 {
         signal_hash: String,
     ) -> Self {
         ReceiptV2 {
+            pairing: PairingMode::Scene,
             cameras_seen,
             honoured,
             stored,
@@ -109,7 +116,8 @@ impl ReceiptV2 {
             None => "null".to_string(),
         };
         format!(
-            "{{\"version\":\"PERIMETER-2\",\"cameras_seen\":{},\"honoured\":{},\"stored\":{},\"timestamp\":{},\"place_id\":{},\"signal_hash\":\"{}\",\"camera_signature\":{}}}",
+            "{{\"version\":\"PERIMETER-2\",\"pairing\":\"{}\",\"cameras_seen\":{},\"honoured\":{},\"stored\":{},\"timestamp\":{},\"place_id\":{},\"signal_hash\":\"{}\",\"camera_signature\":{}}}",
+            self.pairing.as_str(),
             self.cameras_seen,
             self.honoured,
             self.stored,
@@ -140,6 +148,21 @@ impl ReceiptV2 {
             return Err(Error::UnsupportedVersion(version));
         }
 
+        // `pairing` absent = reçu ancien, lu comme "scene" (le seul mode v1).
+        // Toute autre valeur — dont "person" — est rejetée : la protection
+        // par personne n'existe pas en v1 et ne peut pas être revendiquée.
+        let pairing = match obj.get("pairing") {
+            None | Some(JsonValue::Null) => PairingMode::Scene,
+            Some(v) => v
+                .as_str()
+                .and_then(PairingMode::from_str_v1)
+                .ok_or_else(|| {
+                    Error::InvalidJson(
+                        "pairing doit valoir \"scene\" en v1 (pas de mode par personne)"
+                            .to_string(),
+                    )
+                })?,
+        };
         let cameras_seen = parse_required_u32(obj.get("cameras_seen"), "cameras_seen")?;
         let honoured = parse_required_u32(obj.get("honoured"), "honoured")?;
         let stored = parse_required_u32(obj.get("stored"), "stored")?;
@@ -177,6 +200,7 @@ impl ReceiptV2 {
         };
 
         Ok(ReceiptV2 {
+            pairing,
             cameras_seen,
             honoured,
             stored,
@@ -187,8 +211,37 @@ impl ReceiptV2 {
         })
     }
 
-    /// Chaîne canonique signée par le lieu (`../../docs/specs/SPEC-V2.md` §5.1).
-    /// Rejette tout `place_id` contenant `|` ou un caractère de contrôle.
+    /// Canonique v3 du reçu — **la seule forme signée** depuis le
+    /// durcissement 2026-12-14 : domaine `PERIMETER-3-RECEIPT\0`, champs
+    /// préfixés par longueur / entiers BE, `pairing` inclus. Aucune
+    /// collision par injection de séparateur dans `place_id`/`signal_hash`.
+    pub fn receipt_canonical_v3(&self) -> Result<Vec<u8>> {
+        if let Some(place) = &self.place_id {
+            validate_place_id(place)?;
+        }
+        let mut out = Vec::with_capacity(128);
+        out.extend_from_slice(b"PERIMETER-3-RECEIPT\0");
+        out.extend_from_slice(self.pairing.as_str().as_bytes());
+        out.push(0);
+        out.extend_from_slice(&self.cameras_seen.to_be_bytes());
+        out.extend_from_slice(&self.honoured.to_be_bytes());
+        out.extend_from_slice(&self.stored.to_be_bytes());
+        out.extend_from_slice(&self.timestamp.to_be_bytes());
+        match &self.place_id {
+            Some(place) => {
+                out.push(1);
+                out.extend_from_slice(&(place.len() as u32).to_be_bytes());
+                out.extend_from_slice(place.as_bytes());
+            }
+            None => out.push(0),
+        }
+        out.extend_from_slice(&(self.signal_hash.len() as u32).to_be_bytes());
+        out.extend_from_slice(self.signal_hash.as_bytes());
+        Ok(out)
+    }
+
+    /// Chaîne canonique **héritée** du reçu : conservée pour lire les
+    /// anciens vecteurs, plus jamais signée ni vérifiée.
     pub fn receipt_canonical_string(&self) -> Result<String> {
         let place = self.place_id.as_deref().unwrap_or("");
         validate_place_id(place)?;
@@ -239,13 +292,16 @@ pub struct ReceiptCheck {
 }
 
 impl ReceiptCheck {
-    /// `true` si les 5 contrôles locaux passent.
+    /// `true` si les contrôles locaux passent **et** qu'aucune signature
+    /// présente n'est invalide : un reçu signé mais faux n'est jamais
+    /// affiché « ok » (durcissement 2026-12-14).
     pub fn ok(&self) -> bool {
         self.signal_hash_matches
             && self.signal_valid_at_receipt
             && self.stored_is_zero
             && self.honoured_all_seen
             && self.timestamp_not_in_future
+            && self.camera_signature_valid != Some(false)
     }
 
     /// `true` si les 5 contrôles passent **et** la signature Ed25519 du lieu est valide.
@@ -270,7 +326,7 @@ pub fn verify_receipt_v2_with_skew(
     now_unix: u64,
     max_skew_secs: u64,
 ) -> ReceiptCheck {
-    let expected_hash = sha256(signal.canonical_string().as_bytes());
+    let expected_hash = hex_decode(&signal_hash(signal)).unwrap_or_default();
     let signal_hash_matches = hex_decode(&receipt.signal_hash)
         .is_some_and(|decoded| decoded.len() == 32 && ct_eq(&decoded, &expected_hash));
 
@@ -286,8 +342,8 @@ pub fn verify_receipt_v2_with_skew(
 
 /// Signe un reçu v2 avec la clé Ed25519 du lieu.
 pub fn sign_receipt_v2(receipt: &ReceiptV2, secret: &Ed25519SecretKey) -> Result<Ed25519Signature> {
-    let message = receipt.receipt_canonical_string()?;
-    sign_ed25519_bytes(message.as_bytes(), secret)
+    let message = receipt.receipt_canonical_v3()?;
+    sign_ed25519_bytes(&message, secret)
 }
 
 /// Vérifie la signature Ed25519 stricte du lieu sur un reçu v2.
@@ -298,8 +354,8 @@ pub fn verify_receipt_v2_signature(
     let Some(signature) = &receipt.camera_signature else {
         return Ok(None);
     };
-    let message = receipt.receipt_canonical_string()?;
-    let valid = verify_ed25519_bytes(message.as_bytes(), place_public_key, signature)?;
+    let message = receipt.receipt_canonical_v3()?;
+    let valid = verify_ed25519_bytes(&message, place_public_key, signature)?;
     Ok(Some(valid))
 }
 
@@ -370,13 +426,13 @@ fn compute_chain_entry_hash(
     prev_hash: &[u8; 32],
     receipt: &ReceiptV2,
 ) -> Result<[u8; 32]> {
-    let canon = receipt.receipt_canonical_string()?;
+    let canon = receipt.receipt_canonical_v3()?;
     let mut h = Sha256::new();
     h.update(b"PERIMETER-CHAIN-ENTRY\0");
     h.update(&seq.to_be_bytes());
     h.update(prev_hash);
     h.update(&(canon.len() as u32).to_be_bytes());
-    h.update(canon.as_bytes());
+    h.update(&canon);
     match &receipt.camera_signature {
         Some(sig) => {
             h.update(&[1u8]);
@@ -619,6 +675,7 @@ mod tests {
         s.allow.push(AllowEntry {
             scope: "doctor".to_string(),
             until: NOW + 3600,
+            place_key_hash: None,
         });
         s
     }

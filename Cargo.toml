@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/perimeter-core", "crates/perimeter-wasm"]
+members = ["crates/perimeter-core", "crates/perimeter-wasm", "crates/perimeter-uniffi"]
 exclude = ["apps-native/windows/src-tauri"]
 
 [workspace.lints.rust]

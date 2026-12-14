@@ -1,9 +1,12 @@
 # Vérifier un reçu PERIMETER (v0.4)
 
-Un reçu PERIMETER dit : « j'ai vu ton signal, je l'ai respecté,
-je n'ai rien stocké ». N'importe qui peut le vérifier, en local,
-sans envoyer de données nulle part — avec la CLI Rust, ou dans la
-démo Web. Aucun compte, aucun serveur, aucune photo.
+> **État au 2026-12-14 (arbre unifié, voir [`MERGE.md`](../../MERGE.md)) :** base v0.7.0 + pont UniFFI intégré localement (liaisons Swift/Kotlin générées, non compilées côté natif, non intégrées aux apps), aucun push. Aucun lieu pilote, aucun test BLE/GATT réel entre téléphones, aucune publication en boutique, vidéo 60 s non tournée. Toute mention d'état plus ancienne ci-dessous vaut pour sa date de rédaction.
+
+Un reçu PERIMETER **déclare** : « j'ai vu ton signal, je
+déclare l'avoir respecté, je déclare n'avoir rien stocké ». La
+correspondance et, si signé, l'origine de cette déclaration se
+vérifient en local (CLI Rust ou démo Web). Le reçu ne prouve
+pas l'honnêteté. **Sémantique v1 (décision du coordinateur, 2026-12-14) : protection par présence / mode scène.** Un signal présent déclenche la protection de toute la scène — cadre entier masqué, tous les visages masqués, ou capture suspendue — sans identifier qui a émis. La protection ciblée par personne (ne flouter que l'émetteur parmi d'autres) est une feuille de route v2+, jamais une promesse v1. Aucun fabricant ni lieu n'a encore adopté PERIMETER.
 
 En v0.4, un lieu peut **signer** ses reçus avec sa clé Ed25519
 (voir SPEC-V2.md §5.1) : la vérification contrôle alors un
@@ -16,8 +19,8 @@ signé reste vérifiable sur les 5 premiers contrôles.
 |---|---|---|
 | 1 | **Hash du signal** | Le `signal_hash` du reçu égale le SHA-256 de la chaîne canonique du signal fourni. Le reçu parle bien de *ce* signal, pas d'un autre. |
 | 2 | **Signal valide au moment du reçu** | Le signal n'était pas expiré et ses champs étaient corrects à l'horodatage du reçu. |
-| 3 | **Rien stocké** | `stored == 0`. |
-| 4 | **Toutes les caméras vues ont respecté** | `honoured == cameras_seen`. |
+| 3 | **Stockage déclaré nul** | `stored == 0` (déclaré, pas prouvé). |
+| 4 | **Respect déclaré pour toutes les caméras vues** | `honoured == cameras_seen` (déclaré). |
 | 5 | **Reçu non daté dans le futur** | `timestamp <= maintenant`. |
 
 Verdict **« REÇU VÉRIFIÉ »** seulement si les 5 contrôles passent.
@@ -48,8 +51,8 @@ si les 5 contrôles passent **et** le contrôle 6 vaut
   que les caméras *vues* (celles qui se sont signalées). Une
   caméra cachée ou non conforme n'apparaît dans aucun reçu.
 - **qui tu es.** Le reçu ne contient ni nom, ni visage, ni
-  position, ni adresse MAC, ni `ephemeral_id` : il ne prouve
-  rien sur ton identité — c'est voulu.
+  coordonnées GPS, ni adresse MAC, ni `ephemeral_id` ; mais
+  `place_id` + horodatage peuvent révéler une présence.
 - **que le signal était signé par toi.** La vérification du
   hash ne vérifie pas la signature Ed25519 du signal : pour ça,
   voir `Signal::verify_ed25519_signal` (v0.3, feature `ed25519`).
@@ -106,9 +109,8 @@ no-identify|no-retain|expires_at|allow triés`) — calculé par
 
 `apps/demo/` contient une section « Vérifier un reçu » :
 colle un reçu JSON et un signal JSON, la vérification se fait
-dans ton navigateur (SHA-256 via `crypto.subtle`, local
-uniquement, rien n'est envoyé). Les 5 contrôles s'affichent
-un par un, avec le verdict.
+dans ton navigateur. Les 5 contrôles s'affichent un par un,
+avec le verdict — correspondance/origine, pas honnêteté.
 
 ## Pour un lieu : comment émettre un bon reçu
 
@@ -118,6 +120,7 @@ un par un, avec le verdict.
    retenu — sinon, dire la vérité (`stored: 1` et le reçu
    ne sera pas « vérifié », c'est le but).
 3. `place_id` : ton identifiant opaque, fourni par toi
-   (ex. `"cafe-lexemple"`), jamais une position GPS.
+   (ex. `"cafe-lexemple"`), pas de coordonnées GPS ; avec
+   l'horodatage, il peut révéler une présence.
 4. Ne jamais mettre dans un reçu : visage, photo, voix, nom,
-   position, adresse MAC, `ephemeral_id`.
+   coordonnées GPS, adresse MAC, `ephemeral_id`.

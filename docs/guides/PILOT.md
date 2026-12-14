@@ -1,5 +1,7 @@
 # Kit pilote 1 jour — premier lieu qui respecte PERIMETER (v0.5)
 
+> **État au 2026-12-14 (arbre unifié, voir [`MERGE.md`](../../MERGE.md)) :** base v0.7.0 + pont UniFFI intégré localement (liaisons Swift/Kotlin générées, non compilées côté natif, non intégrées aux apps), aucun push. Aucun lieu pilote, aucun test BLE/GATT réel entre téléphones, aucune publication en boutique, vidéo 60 s non tournée. Toute mention d'état plus ancienne ci-dessous vaut pour sa date de rédaction.
+
 **Pour :** un café, une salle de sport, un coworking, une maison
 de quartier — le premier lieu qui accepte d'essayer PERIMETER
 pendant une journée. **But :** prouver en une journée qu'un lieu
@@ -76,11 +78,13 @@ stockée » — un chiffre réel, compté à la main, ou rien.
 - [ ] Générer le QR vers la démo / la page du lieu, le coller sur le panneau.
 - [ ] Afficher le panneau à l'entrée et près des caméras.
 - [ ] Briefer l'équipe (5 minutes) : ce que PERIMETER veut dire,
-      quoi répondre si un visiteur demande (« votre visage est
-      flouté en direct, rien n'est stocké, vous recevez un reçu »).
+      quoi répondre si un visiteur demande (panneau honnête
+      `legal/FORMULATIONS.md` §2.5 : caméras concernées nommées,
+      sécurité exclue, mode scène v1, reçu déclaratif, contact
+      droits).
 
 ### Le jour J
-- [ ] Vérifier que les caméras floutent bien en direct (test avec
+- [ ] Vérifier que les caméras concernées protègent bien toute la scène en v1 (test avec
       la démo `apps/demo/` sur un téléphone, avant l'ouverture).
 - [ ] Remplir la fiche de comptage à chaque heure (ou à chaque reçu).
 - [ ] Noter chaque problème rencontré (caméra qui ne floute pas,
@@ -120,7 +124,7 @@ traqueur, et le dire.
 ## 6. Ce qui fait un pilote réussi — et ce qui ne le fait pas
 
 **Réussi :** le panneau est compris sans explication, les
-caméras floutent en direct, les reçus sont émis et vérifiables
+caméras concernées protègent la scène (v1), les reçus déclaratifs sont émis et vérifiables (correspondance/origine, pas honnêteté)
 (voir `VERIFY.md`), au moins 3 visiteurs ont donné leur avis,
 le lieu sait ce qu'il doit corriger.
 

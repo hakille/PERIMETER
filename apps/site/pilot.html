@@ -467,29 +467,29 @@
         <path d="M26 38l12-12" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
       </svg>
       <div>
-        <h2 class="poster-title" data-i18n="p1Title">Nos caméras respectent PERIMETER.</h2>
+        <h2 class="poster-title" data-i18n="p1Title">Ici, certaines caméras respectent PERIMETER (mode scène).</h2>
         <p class="poster-venue"><span class="out-venue">Café L'Exemple</span> · <span data-i18n="p1SubTag">Pilote 1 jour</span></p>
       </div>
     </div>
 
-    <p class="poster-lead" data-i18n="p1Lead">Si votre téléphone ou badge diffuse le signal « ne me capte pas » (PERIMETER), nos caméras vous protègent en direct sur l'appareil et vous délivrent un reçu vérifiable en local.</p>
+    <p class="poster-lead" data-i18n="p1Lead">Si votre téléphone ou badge diffuse le signal « ne me capte pas » (PERIMETER), les caméras concernées [à nommer, hors caméras de sécurité] sont configurées pour protéger toute la scène (v1) et émettre un reçu déclaratif. Les caméras de sécurité restent régies par leur politique affichée ; PERIMETER ne les éteint pas.</p>
 
     <div class="cap-list">
       <div class="cap-row">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="1.8" style="flex:none" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-        <div><strong data-i18n="c1T">Visage flouté en direct (no-face)</strong><span data-i18n="c1D">Masquage local dans le pipeline optique avant tout enregistrement.</span></div>
+        <div><strong data-i18n="c1T">Scène protégée (no-face, mode scène v1)</strong><span data-i18n="c1D">Cadre entier ou tous visages masqués, ou capture suspendue, avant stockage. Floutage par personne = v2+.</span></div>
       </div>
       <div class="cap-row">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="1.8" style="flex:none" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
-        <div><strong data-i18n="c2T">Voix exclue (no-voice)</strong><span data-i18n="c2D">Votre voix n'est ni enregistrée ni transcrite.</span></div>
+        <div><strong data-i18n="c2T">Voix exclue (no-voice)</strong><span data-i18n="c2D">En v1, enregistrement/transcription audio de la scène suspendus dès qu'un signal est présent.</span></div>
       </div>
       <div class="cap-row">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="1.8" style="flex:none" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/><line x1="4" y1="4" x2="20" y2="20"/></svg>
-        <div><strong data-i18n="c3T">Zéro identification &amp; zéro rétention (no-identify · no-retain)</strong><span data-i18n="c3D">Aucune reconnaissance faciale, aucune image stockée sur disque.</span></div>
+        <div><strong data-i18n="c3T">Pas d'identification, pas de rétention déclarée (no-identify · no-retain)</strong><span data-i18n="c3D">Demande de ne pas identifier la scène ; aucune image/son de la scène protégée retenu, selon la déclaration du lieu.</span></div>
       </div>
       <div class="cap-row">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="1.8" style="flex:none" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-        <div><strong data-i18n="c4T">Reçu vérifiable en local (PERIMETER-2)</strong><span data-i18n="c4D">Vérification hors ligne par hash SHA-256 — zéro serveur, zéro compte.</span></div>
+        <div><strong data-i18n="c4T">Reçu déclaratif vérifiable en local (PERIMETER-2)</strong><span data-i18n="c4D">Vérification hors ligne de la correspondance et, si signé, de l'origine — pas de l'honnêteté.</span></div>
       </div>
     </div>
 
@@ -503,7 +503,7 @@
       </div>
     </div>
 
-    <p class="legal-box" data-i18n="legalNote">Notice honnête (SPEC.md §8) : PERIMETER est un signal technique ouvert (Apache-2.0) et non un droit légal opposable ; son statut juridique sous le RGPD n'est pas établi. Aucune donnée personnelle n'est collectée par ce protocole. Dépôt : github.com/hakille/PERIMETER</p>
+    <p class="legal-box" data-i18n="legalNote">Notice honnête (SPEC.md §8) : PERIMETER est un signal technique ouvert (Apache-2.0) et non un droit légal opposable ; son statut juridique sous le RGPD n'est pas établi. Le signal diffusé contient un identifiant éphémère tournant, les drapeaux et une expiration. Dépôt : github.com/hakille/PERIMETER</p>
   </article>
 
   <!-- PAGE 2: Hourly Manual Tally Sheet -->
@@ -538,7 +538,7 @@
       </tbody>
     </table>
 
-    <p class="print-note" data-i18n="p2Star">* « Images stockées » = images de personnes ayant activé PERIMETER. Doit valoir 0. Si supérieur à 0, notez-le honnêtement : repérer les failles est le but du pilote.</p>
+    <p class="print-note" data-i18n="p2Star">* « Images stockées » = images de la scène protégée, déclarées par le lieu. Objectif 0, à mesurer honnêtement. Si supérieur à 0, notez-le honnêtement : repérer les failles est le but du pilote.</p>
 
     <div class="totals-box">
       <strong data-i18n="totLbl">Total de la journée :</strong>
@@ -621,17 +621,17 @@
       btnPrintAll: 'Imprimer le kit complet (3 pages A4)',
       btnPrintPoster: 'Imprimer uniquement le panneau d\'entrée (Page 1)',
       p1Kick: 'PERIMETER · PANNEAU D\'ENTRÉE',
-      p1Title: 'Nos caméras respectent PERIMETER.',
+      p1Title: 'Ici, certaines caméras respectent PERIMETER (mode scène).',
       p1SubTag: 'Pilote 1 jour',
-      p1Lead: 'Si votre téléphone ou badge diffuse le signal « ne me capte pas » (PERIMETER), nos caméras vous protègent en direct sur l\'appareil et vous délivrent un reçu vérifiable en local.',
-      c1T: 'Visage flouté en direct (no-face)',
-      c1D: 'Masquage local dans le pipeline optique avant tout enregistrement.',
+      p1Lead: 'Si votre téléphone ou badge diffuse le signal « ne me capte pas » (PERIMETER), les caméras concernées [à nommer, hors caméras de sécurité] sont configurées pour protéger toute la scène (v1) et émettre un reçu déclaratif. Les caméras de sécurité restent régies par leur politique affichée ; PERIMETER ne les éteint pas.',
+      c1T: 'Scène protégée (no-face, mode scène v1)',
+      c1D: 'Cadre entier ou tous visages masqués, ou capture suspendue, avant stockage. Floutage par personne = v2+.',
       c2T: 'Voix exclue (no-voice)',
       c2D: 'Votre voix n\'est ni enregistrée ni transcrite.',
       c3T: 'Zéro identification & zéro rétention (no-identify · no-retain)',
-      c3D: 'Aucune reconnaissance faciale, aucune image stockée sur disque.',
-      c4T: 'Reçu vérifiable en local (PERIMETER-2)',
-      c4D: 'Vérification hors ligne par hash SHA-256 — zéro serveur, zéro compte.',
+      c3D: 'Demande de ne pas identifier la scène ; aucune image/son de la scène protégée retenu, selon la déclaration du lieu.',
+      c4T: 'Reçu déclaratif vérifiable en local (PERIMETER-2)',
+      c4D: 'Vérification hors ligne de la correspondance et, si signé, de l\'origine — pas de l\'honnêteté.',
       qrBoxTitle: 'Scannez pour consulter la politique ou tester la démo',
       contactLbl: 'Signaler un non-respect :',
       legalNote: 'Notice honnête (SPEC.md §8) : PERIMETER est un signal technique ouvert (Apache-2.0) et non un droit légal opposable ; son statut juridique sous le RGPD n\'est pas établi. Aucune donnée personnelle n\'est collectée par ce protocole. Dépôt : github.com/hakille/PERIMETER',
@@ -639,7 +639,7 @@
       p2Title: 'Relevé horaire — Zéro donnée personnelle (PII)',
       p2Note: 'Simple compteur papier, rien de plus : ne notez jamais de nom, ni d\'identifiant éphémère, ni de signal_hash, ni d\'horodatage individuel par personne. Une ligne agrégée par heure suffit.',
       thHour: 'Heure', thSeen: 'Caméras vues', thHon: 'Ont respecté', thSto: 'Images stockées*', thInc: 'Incident / Remarque',
-      p2Star: '* « Images stockées » = images de personnes ayant activé PERIMETER. Doit valoir 0. Si supérieur à 0, notez-le honnêtement : repérer les failles est le but du pilote.',
+      p2Star: '* « Images stockées » = images de la scène protégée, déclarées par le lieu. Objectif 0, à mesurer honnêtement. Si supérieur à 0, notez-le honnêtement : repérer les failles est le but du pilote.',
       totLbl: 'Total de la journée :', totRec: 'reçus émis', totSto: 'image(s) stockée(s)',
       incLogTitle: 'Journal d\'incidents techniques (sans PII) :',
       p3Kick: 'PERIMETER · QUESTIONNAIRE VISITEUR ANONYME',
@@ -664,25 +664,25 @@
       btnPrintAll: 'Print Full 3-Page Kit (A4)',
       btnPrintPoster: 'Print Entrance Poster Only (Page 1)',
       p1Kick: 'PERIMETER · ENTRANCE POSTER',
-      p1Title: 'Our cameras honour PERIMETER.',
+      p1Title: 'Here, some cameras honour PERIMETER (scene mode).',
       p1SubTag: '1-Day Pilot',
-      p1Lead: 'When your phone or badge broadcasts the "don\'t capture me" (PERIMETER) signal, our cameras protect you live on-device and issue a locally verifiable receipt.',
-      c1T: 'Face redacted live (no-face)',
-      c1D: 'On-device redaction in the optical pipeline before any recording.',
+      p1Lead: 'When your phone or badge broadcasts the "don\'t capture me" (PERIMETER) signal, the covered cameras [to be named, security excluded] are configured to protect the whole scene (v1) and issue a declarative receipt. Security cameras remain under their posted policy; PERIMETER does not switch them off.',
+      c1T: 'Scene protected (no-face, v1 scene mode)',
+      c1D: 'Full frame or all faces masked, or capture paused, before storage. Per-person blur = v2+.',
       c2T: 'Voice excluded (no-voice)',
-      c2D: 'Your voice is neither recorded nor transcribed.',
-      c3T: 'Zero identification & zero retention (no-identify · no-retain)',
-      c3D: 'Zero facial recognition, zero frames stored on disk.',
-      c4T: 'Locally verifiable receipt (PERIMETER-2)',
-      c4D: 'Offline SHA-256 verification — zero servers, zero accounts.',
+      c2D: 'In v1, scene audio recording/transcription is paused while a signal is present.',
+      c3T: 'No identification, no declared retention (no-identify · no-retain)',
+      c3D: 'Request not to identify the scene; no image/sound of the protected scene retained, as declared by the venue.',
+      c4T: 'Declarative receipt, locally verifiable (PERIMETER-2)',
+      c4D: 'Offline verification of correspondence and, if signed, origin — not honesty.',
       qrBoxTitle: 'Scan to read our venue policy or try the demo',
       contactLbl: 'Report a violation:',
-      legalNote: 'Honest notice (SPEC.md §8): PERIMETER is an open technical signal (Apache-2.0), not an enforceable legal right; its legal status under GDPR is not established. Zero personal data is collected by this protocol. Repository: github.com/hakille/PERIMETER',
+      legalNote: 'Honest notice (SPEC.md §8): PERIMETER is an open technical signal (Apache-2.0), not an enforceable legal right; its legal status under GDPR is not established. The broadcast signal carries an ephemeral rotating identifier, flags and an expiry. Repository: github.com/hakille/PERIMETER',
       p2Kick: 'PERIMETER · HOURLY MANUAL TALLY SHEET',
       p2Title: 'Hourly Tally — Zero Personal Data (PII)',
       p2Note: 'Simple paper counter only: never record names, ephemeral IDs, signal hashes, or individual visit timestamps. One aggregate row per hour is sufficient.',
       thHour: 'Hour', thSeen: 'Cameras Seen', thHon: 'Honoured', thSto: 'Frames Stored*', thInc: 'Incident / Notes',
-      p2Star: '* "Frames Stored" = images of people with PERIMETER enabled. Must be 0. If greater than 0, record it honestly — surfacing gaps is the purpose of a pilot.',
+      p2Star: '* "Frames Stored" = images of the protected scene, as declared by the venue. Target 0, measured honestly. If greater than 0, record it honestly — surfacing gaps is the purpose of a pilot.',
       totLbl: 'Daily Total:', totRec: 'receipts issued', totSto: 'frame(s) stored',
       incLogTitle: 'Technical Incident Log (Zero PII):',
       p3Kick: 'PERIMETER · ANONYMOUS VISITOR SURVEY',

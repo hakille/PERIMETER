@@ -52,4 +52,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // Tests JVM du codec BLE/GATT pur (PerimeterBleCodec.kt, aucun Android).
+    testImplementation("junit:junit:4.13.2")
 }

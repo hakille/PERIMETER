@@ -40,6 +40,7 @@ fn sample_signal() -> Signal {
     s.allow.push(AllowEntry {
         scope: "doctor".to_string(),
         until: NOW + 3600,
+        place_key_hash: None,
     });
     s
 }

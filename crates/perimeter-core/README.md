@@ -16,12 +16,12 @@ Elle implémente la partie vérifiable des spécifications
 | `src/crypto.rs` | `Sha256` streaming, `hmac_sha256` (RFC 4231), `hkdf_sha256` (RFC 5869), `ct_eq` (`black_box`), `Ed25519SecretKey` non-`Copy` zéroïsée sur `Drop` et `Debug` masqué, `verify_strict` (feature `ed25519`), `KeyRotation` & `KeyRing` (passation signée). |
 | `src/signal.rs` | `Signal`, `Flags`, `AllowEntry`, règle d'or sur drapeaux inconnus, anti-injection de délimiteurs, `canonical_v3` préfixé par longueur, `to_compact_json()`, `Signal::merge()`. |
 | `src/ble.rs` | `BleAdvertisement` (10 octets, encodage vérifié `try_encode`, `decode_at`), `EphemeralIdRotator` (HKDF 15 min), `ReplayCache` borné zéroïsé sur `Drop`. |
-| `src/gatt.rs` | Framing GATT 512 octets, découpage/réassemblage ATT MTU 23 (`chunk_att_payload` / `AttReassembler`), machine à états sans-I/O `GattSession` (timeouts 3 s / 2 s / 5 s, repli `FailSafeAction::BlurOnDoubt`). |
+| `src/gatt.rs` | Framing GATT 770 octets, découpage/réassemblage ATT MTU 23 (`chunk_att_payload` / `AttReassembler`), machine à états sans-I/O `GattSession` (timeouts 3 s / 2 s / 5 s, repli `FailSafeAction::BlurOnDoubt`). |
 | `src/receipt.rs` | `Receipt`, `ReceiptV2` (`u32::try_from` strict), vérification locale et signée (`verify_receipt_v2_signed`), et chaîne d'audit liée par hachage + arbre de Merkle SHA-256 (`ReceiptChain`, `MerkleProof`). |
 | `src/policy.rs` | `honour`, `honour_with_scope`, `PolicyEngine` multi-signaux, moteur spatial OpenXR (`evaluate_openxr_frame`) et redaction pixel sécurisée (`blur_region`, `pixelate_region`, `blur_region_rgba`). |
 | `src/commitment.rs` | Engagements de présence salés non reliables (`PresenceCommitment`, `CommitmentOpening` zéroïsé sur `Drop` et `Debug` masqué), nullifier par époque de 15 minutes et vérification temps constant (`verify_presence_commitment`). |
 | `src/mesh.rs` | Coordinateur de maillage spatial multi-capteurs (`SpatialMeshCoordinator`, `SensorKind`: `ArGlasses`, `FixedCamera`, `DeliveryRobot`, `MedicalDevice`) et journal de transparence de lieu (`VenueAuditBundle`, `verify_venue_bundle`). |
-| `src/vectors.rs` | Générateur déterministe de vecteurs dorés inter-langages (`generate_golden_vectors_json`, inclut `commitment`) et auto-audit des 9 invariants (`run_security_audit`). |
+| `src/vectors.rs` | Générateur déterministe de vecteurs dorés inter-langages (`generate_golden_vectors_json`, inclut `commitment`) et auto-audit des 12 invariants (`run_security_audit`). |
 
 ## Tester & auditer
 
@@ -48,7 +48,7 @@ echo "<place-secret-hex-64>" | cargo run --features ed25519 -- place-sign-receip
 # Simulations & diagnostics v0.7 :
 cargo run -- exchange
 cargo run --features ed25519 -- exchange
-cargo run -- audit [--json]          # 9/9 invariants de sécurité
+cargo run -- audit [--json]          # 9/12 invariants de sécurité
 cargo run -- vectors                 # vecteurs dorés v0.7 (inclut commitment)
 cargo run -- gatt-sim [--json]
 cargo run -- openxr-sim [--json]

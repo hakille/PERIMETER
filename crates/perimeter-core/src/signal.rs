@@ -4,9 +4,29 @@
 //! Spécifications : `../../docs/specs/SPEC.md` et `../../docs/specs/SPEC-V2.md`.
 
 use crate::crypto::{
-    ct_eq, hex_decode, hex_encode, hmac_sha256, sign_ed25519_bytes, verify_ed25519_bytes,
+    ct_eq, hex_decode, hex_encode, hmac_sha256, sha256, sign_ed25519_bytes, verify_ed25519_bytes,
     Ed25519PublicKey, Ed25519SecretKey, Ed25519Signature,
 };
+
+/// Durée de vie maximale d'un signal, en secondes (SPEC.md §3.1, durcissement
+/// 2026-12-14) : `expires_at - issued_at <= 3600`, `issued_at` obligatoire.
+/// C'est aussi le mécanisme de révocation : pas de liste centrale, on cesse
+/// d'émettre et le dernier signal meurt en au plus une heure.
+pub const MAX_SIGNAL_LIFETIME_SECS: u64 = 3600;
+/// Nombre maximal d'entrées `allow` dans un signal.
+pub const MAX_ALLOW_ENTRIES: usize = 8;
+/// Taille maximale du JSON d'un signal, quel que soit le transport (octets).
+/// 768 et non 512 : la forme complète durcie (subject 128 bits, une entrée
+/// `allow` authentifiée avec empreinte de clé, clé de fenêtre Ed25519 +
+/// signature) mesure ~582 octets en JSON compact — un plafond de 512 la
+/// rendait impossible. La borne reste stricte contre les abus ; 8 entrées
+/// `allow` authentifiées ne tiennent pas dans la forme signée, la limite
+/// effective est donc plus basse (assumé, SPEC.md §3.1).
+pub const MAX_SIGNAL_JSON_BYTES: usize = 768;
+/// Période maximale de rotation des identifiants émis et de la clé de fenêtre
+/// présentée (15 minutes, SPEC-V2.md §2.4) : `subject`, `ephemeral_id`, adresse
+/// MAC (via l'OS) et clé présentée tournent ensemble, au même instant.
+pub const IDENTIFIER_ROTATION_SECS: u64 = 15 * 60;
 use crate::error::{Error, Result};
 use crate::json::{escape_json_str, parse_json, JsonValue};
 
@@ -51,24 +71,68 @@ impl Flags {
 }
 
 /// Une exception explicite : un lieu / un usage autorisé, avec fin.
+///
+/// Durcissement 2026-12-14 (SPEC.md §5) : une entrée n'est honorée que si elle
+/// nomme aussi l'empreinte de la clé publique du lieu autorisé
+/// (`place_key_hash`) et que le capteur prouve la possession de cette clé
+/// (reçu signé vérifiable). Une entrée sans `place_key_hash` — signaux
+/// anciens ou fabriqués — est **ignorée**, jamais honorée sur la seule
+/// prononciation du mot `scope`. Elle ne lève que `no-face` et `no-voice`,
+/// jamais `no-identify` ni `no-retain`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AllowEntry {
-    /// Ex. `"doctor"`, `"school-camera"`, `"gym"`.
+    /// Ex. `"doctor"`, `"school-camera"`, `"gym"` (charset token, voir
+    /// [`check_canonical_token`]).
     pub scope: String,
     /// Horodatage Unix (secondes) après lequel l'autorisation expire.
+    /// Doit être `<= expires_at` du signal : un `allow` ne survit jamais au
+    /// signal qui le porte (donc au plus 1 heure, pas 24 h).
     pub until: u64,
+    /// SHA-256 hex (64 car.) de la clé publique Ed25519 du lieu autorisé.
+    /// `None` = entrée non authentifiée, ignorée par toute décision.
+    pub place_key_hash: Option<String>,
 }
 
-/// Vérifie qu'un champ inclus dans les chaînes canoniques ne contient aucun
-/// délimiteur (`|`, `:`, `,`) ni caractère de contrôle (prévention de l'injection
-/// de délimiteurs canoniques).
+impl AllowEntry {
+    /// Entrée non authentifiée : parsée et transportée, mais **jamais
+    /// honorée** (compatibilité de lecture des signaux anciens).
+    pub fn new(scope: impl Into<String>, until: u64) -> Self {
+        AllowEntry { scope: scope.into(), until, place_key_hash: None }
+    }
+
+    /// Entrée authentifiée, liée à la clé publique du lieu autorisé.
+    pub fn for_place(scope: impl Into<String>, until: u64, place_key: &Ed25519PublicKey) -> Self {
+        AllowEntry {
+            scope: scope.into(),
+            until,
+            place_key_hash: Some(place_key_hash(place_key)),
+        }
+    }
+}
+
+/// Empreinte d'une clé publique de lieu : SHA-256 hex des 32 octets de la clé.
+/// C'est cette empreinte — jamais un nom de lieu en clair supplémentaire —
+/// qu'une entrée `allow` nomme.
+pub fn place_key_hash(place_key: &Ed25519PublicKey) -> String {
+    hex_encode(&sha256(&place_key.0))
+}
+
+/// Vérifie qu'un jeton canonique (`subject`, `allow.scope`, `place_id`)
+/// matche `^[a-z0-9][a-z0-9-]{0,63}$` (SPEC.md §3.2). Défense en profondeur :
+/// la canonique signée v3 est déjà préfixée par les longueurs, mais un charset
+/// fermé supprime toute ambiguïté dans les formes textuelles héritées et les
+/// journaux, et borne la taille des champs.
 pub(crate) fn check_canonical_token(value: &str, field: &str) -> Result<()> {
-    if value
-        .chars()
-        .any(|c| matches!(c, '|' | ':' | ',') || c.is_control())
-    {
+    let bytes = value.as_bytes();
+    let ok = !bytes.is_empty()
+        && bytes.len() <= 64
+        && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-');
+    if !ok {
         return Err(Error::InvalidCanonicalField(format!(
-            "{field} contient un caractère interdit"
+            "{field} doit matcher ^[a-z0-9][a-z0-9-]{{0,63}}$"
         )));
     }
     Ok(())
@@ -76,9 +140,12 @@ pub(crate) fn check_canonical_token(value: &str, field: &str) -> Result<()> {
 
 /// Un signal PERIMETER-1 / PERIMETER-2.
 ///
-/// `subject` est un identifiant **éphémère et pseudonyme**
-/// (ex. `"ephemeral-abc123"`), jamais un nom, jamais une photo,
-/// jamais une empreinte faciale. Il change à chaque session.
+/// `subject` est un identifiant **éphémère et pseudonyme** aléatoire
+/// (≥ 128 bits, ex. `"ephemeral-<32 hex>"` dérivé par
+/// [`crate::ble::EphemeralIdRotator`]), jamais choisi par l'utilisateur,
+/// jamais un nom, jamais une photo, jamais une empreinte faciale. Il tourne
+/// avec `ephemeral_id`, l'adresse MAC et la clé présentée, au plus toutes
+/// les 15 minutes ([`IDENTIFIER_ROTATION_SECS`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signal {
     pub version: String,
@@ -100,14 +167,35 @@ pub struct Signal {
 }
 
 impl Signal {
+    /// Construit un signal expirant à `expires_at`, émis exactement
+    /// [`MAX_SIGNAL_LIFETIME_SECS`] plus tôt (fenêtre maximale). Préférer
+    /// [`Signal::new_at`] quand l'instant d'émission réel est connu : la
+    /// rotation normale réémet toutes les 15 minutes avec
+    /// `expires_at` = fin de la fenêtre courante.
     pub fn new(subject: impl Into<String>, flags: Flags, expires_at: u64) -> Self {
+        Signal::new_at(
+            subject,
+            flags,
+            expires_at.saturating_sub(MAX_SIGNAL_LIFETIME_SECS),
+            expires_at,
+        )
+    }
+
+    /// Construit un signal émis à `issued_at` (obligatoire) et expirant à
+    /// `expires_at`. La validation rejette toute durée > 1 heure.
+    pub fn new_at(
+        subject: impl Into<String>,
+        flags: Flags,
+        issued_at: u64,
+        expires_at: u64,
+    ) -> Self {
         Signal {
             version: "PERIMETER-1".to_string(),
             subject: subject.into(),
             flags,
             allow: Vec::new(),
             expires_at,
-            issued_at: None,
+            issued_at: Some(issued_at),
             signature: None,
             sig_alg: None,
             public_key: None,
@@ -122,55 +210,86 @@ impl Signal {
         if self.version != "PERIMETER-1" {
             return Err(Error::UnsupportedVersion(self.version.clone()));
         }
-        if self.subject.is_empty() || self.subject.len() > 128 {
-            return Err(Error::InvalidSubject);
-        }
-        if self.subject.chars().any(|c| c.is_whitespace()) {
-            return Err(Error::InvalidSubject);
-        }
         check_canonical_token(&self.subject, "subject")?;
 
-        if let Some(issued) = self.issued_at {
-            if issued > self.expires_at {
-                return Err(Error::InvalidCanonicalField(
-                    "issued_at supérieur à expires_at".to_string(),
-                ));
-            }
+        // Durée de vie bornée (révocation = expiration courte + arrêt
+        // d'émission ; aucune liste centrale). `issued_at` est obligatoire.
+        let issued = self.issued_at.ok_or(Error::MissingField("issued_at"))?;
+        if self.expires_at <= issued
+            || self.expires_at - issued > MAX_SIGNAL_LIFETIME_SECS
+        {
+            return Err(Error::InvalidCanonicalField(format!(
+                "durée de vie du signal hors bornes : expires_at - issued_at doit être dans 1..={MAX_SIGNAL_LIFETIME_SECS}"
+            )));
+        }
+        if self.expires_at > u64::from(u32::MAX) {
+            return Err(Error::TimestampOutOfRange(self.expires_at));
         }
 
+        if self.allow.len() > MAX_ALLOW_ENTRIES {
+            return Err(Error::InvalidFlag(format!(
+                "allow : {} entrées, maximum {MAX_ALLOW_ENTRIES}",
+                self.allow.len()
+            )));
+        }
+        let mut seen: Vec<(&str, u64, Option<&str>)> = Vec::with_capacity(self.allow.len());
         for a in &self.allow {
-            if a.scope.is_empty() {
-                return Err(Error::InvalidFlag("allow.scope vide".to_string()));
-            }
-            if a.scope.len() > 128 {
+            check_canonical_token(&a.scope, "allow.scope")?;
+            if a.until < issued || a.until > self.expires_at {
                 return Err(Error::InvalidFlag(
-                    "allow.scope > 128 caractères".to_string(),
+                    "allow.until doit être dans [issued_at, expires_at]".to_string(),
                 ));
             }
-            check_canonical_token(&a.scope, "allow.scope")?;
+            if let Some(hash) = &a.place_key_hash {
+                let decoded = hex_decode(hash).filter(|b| b.len() == 32);
+                if decoded.is_none() || *hash != hash.to_ascii_lowercase() {
+                    return Err(Error::InvalidFlag(
+                        "allow.place_key_hash doit être 64 caractères hex minuscules (SHA-256)"
+                            .to_string(),
+                    ));
+                }
+            }
+            let key = (a.scope.as_str(), a.until, a.place_key_hash.as_deref());
+            if seen.contains(&key) {
+                return Err(Error::InvalidFlag("allow : entrée dupliquée".to_string()));
+            }
+            seen.push(key);
         }
 
-        if let Some(alg) = &self.sig_alg {
-            if alg != "ed25519" && alg != "hmac-sha256" {
-                return Err(Error::InvalidFlag(format!("sig_alg inconnu : {alg}")));
+        if let Some(sig) = &self.signature {
+            if hex_decode(sig).is_none_or(|b| b.len() != 32) {
+                return Err(Error::InvalidFlag(
+                    "signature HMAC doit être 64 caractères hex".to_string(),
+                ));
             }
-            if alg == "ed25519" {
+        }
+        match self.sig_alg.as_deref() {
+            None | Some("hmac-sha256") => {
+                // Cohérence anti-downgrade/confusion : des champs Ed25519
+                // sans `sig_alg: "ed25519"` rendent le signal invalide,
+                // ils ne sont jamais silencieusement ignorés.
+                if self.public_key.is_some() || self.signature_v2.is_some() {
+                    return Err(Error::InvalidFlag(
+                        "public_key/signature_v2 présents sans sig_alg ed25519".to_string(),
+                    ));
+                }
+            }
+            Some("ed25519") => {
                 match &self.public_key {
                     Some(k) => {
                         Ed25519PublicKey::from_hex(k)?;
                     }
-                    None => {
-                        return Err(Error::MissingField("public_key"));
-                    }
+                    None => return Err(Error::MissingField("public_key")),
                 }
                 match &self.signature_v2 {
-                    Some(s) => {
-                        Ed25519Signature::from_hex(s)?;
+                    Some(sig) => {
+                        Ed25519Signature::from_hex(sig)?;
                     }
-                    None => {
-                        return Err(Error::MissingField("signature_v2"));
-                    }
+                    None => return Err(Error::MissingField("signature_v2")),
                 }
+            }
+            Some(alg) => {
+                return Err(Error::InvalidFlag(format!("sig_alg inconnu : {alg}")));
             }
         }
         Ok(())
@@ -200,18 +319,37 @@ impl Signal {
         now_unix > self.expires_at
     }
 
-    /// `true` si `scope` est explicitement autorisé et non expiré.
-    /// Une autorisation ne lève jamais `no-retain` pour un tiers :
-    /// elle ne vaut que pour le lieu / l'usage nommé.
-    pub fn allows(&self, scope: &str, now_unix: u64) -> bool {
-        if let Some(issued) = self.issued_at {
-            if now_unix < issued {
-                return false;
-            }
+    /// Compatibilité de lecture : sans preuve de possession de la clé du
+    /// lieu, un `scope` prononcé ne vaut **rien**. Retourne donc toujours
+    /// `false` depuis le durcissement 2026-12-14 — utiliser
+    /// [`Signal::allows_authenticated`]. Ne jamais réintroduire une
+    /// exemption sur le seul mot `scope`.
+    pub fn allows(&self, _scope: &str, _now_unix: u64) -> bool {
+        false
+    }
+
+    /// `true` si une entrée `allow` authentifiée autorise `scope` pour le
+    /// lieu détenant la clé `place_key`, à `now_unix` dans la fenêtre.
+    /// L'appelant (capteur) doit en outre prouver la possession du secret
+    /// correspondant par un reçu signé vérifiable par la personne ; cette
+    /// fonction vérifie le lien empreinte ↔ clé, pas la possession.
+    pub fn allows_authenticated(
+        &self,
+        scope: &str,
+        place_key: &Ed25519PublicKey,
+        now_unix: u64,
+    ) -> bool {
+        if self.validate(now_unix).is_err() {
+            return false;
         }
-        self.allow
-            .iter()
-            .any(|a| a.scope == scope && now_unix <= a.until && now_unix <= self.expires_at)
+        let expected = place_key_hash(place_key);
+        self.allow.iter().any(|a| {
+            a.scope == scope
+                && now_unix <= a.until
+                && a.place_key_hash
+                    .as_deref()
+                    .is_some_and(|h| ct_eq(h.as_bytes(), expected.as_bytes()))
+        })
     }
 
     /// Fusionne plusieurs signaux actifs à `now_unix` selon la règle
@@ -231,8 +369,11 @@ impl Signal {
         merged
     }
 
-    /// Chaîne canonique v1 signée en HMAC-SHA-256 : champs triés, séparés par `|`.
-    /// Conservée à l'identique pour compatibilité avec les vecteurs dorés v1.
+    /// Chaîne canonique v1 **héritée** (champs séparés par `|`) : conservée
+    /// uniquement pour lire/déboguer les anciens vecteurs. Elle n'est plus
+    /// signée ni vérifiée depuis le durcissement 2026-12-14 — la forme
+    /// signée est [`Signal::canonical_v3`], préfixée par les longueurs.
+    /// Ne jamais l'utiliser pour une nouvelle signature.
     pub fn canonical_string(&self) -> String {
         let mut allow: Vec<String> = self
             .allow
@@ -252,8 +393,9 @@ impl Signal {
         )
     }
 
-    /// Chaîne canonique v2 (`../../docs/specs/SPEC-V2.md` §4.2) signée en Ed25519.
-    /// Conservée à l'identique pour compatibilité avec les vecteurs dorés v2.
+    /// Chaîne canonique v2 **héritée** : conservée uniquement pour
+    /// lire/déboguer les anciens vecteurs. Elle n'est plus signée ni
+    /// vérifiée (voir [`Signal::canonical_string`]).
     pub fn ed25519_canonical_string(&self, public_key: &Ed25519PublicKey) -> String {
         let mut allow: Vec<String> = self
             .allow
@@ -274,44 +416,58 @@ impl Signal {
         )
     }
 
-    /// Représentation canonique v3 (v0.6) : framing binaire préfixé par longueur,
-    /// à séparation de domaine (`PERIMETER-3\0`), liant explicitement `issued_at`,
-    /// `sig_alg` et `public_key` en plus de tous les champs v1.
-    /// Totalement immunisée contre toute collision de délimiteurs.
+    /// Représentation canonique v3 — **la seule forme signée** depuis le
+    /// durcissement 2026-12-14 (HMAC comme Ed25519).
+    ///
+    /// Framing binaire sans ambiguïté : domaine `PERIMETER-3\0`, chaque
+    /// chaîne variable préfixée par sa longueur u32 BE, entiers u64 BE,
+    /// drapeaux en un octet, entrées `allow` triées par
+    /// `(scope, until, place_key_hash)` et comptées. Lie explicitement
+    /// `issued_at`, `expires_at`, l'algorithme effectif et la clé publique
+    /// présentée : deux signaux différents ne peuvent pas produire les
+    /// mêmes octets signés, et modifier `issued_at` invalide la signature.
+    /// Les signatures antérieures au durcissement (canoniques v1/v2 à
+    /// séparateurs) sont invalides — rupture assumée, avant tout pilote.
     pub fn canonical_v3(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(128);
+        if self.sig_alg.as_deref() == Some("ed25519") {
+            self.canonical_v3_for("ed25519", self.public_key.as_deref())
+        } else {
+            self.canonical_v3_for("hmac-sha256", None)
+        }
+    }
+
+    /// Canonique v3 pour un algorithme et une clé présentée explicites
+    /// (signature Ed25519 avant que les champs du signal soient remplis).
+    pub(crate) fn canonical_v3_for(&self, sig_alg: &str, public_key_hex: Option<&str>) -> Vec<u8> {
+        let mut out = Vec::with_capacity(192);
         out.extend_from_slice(b"PERIMETER-3\0");
         write_lp_str(&mut out, &self.version);
         write_lp_str(&mut out, &self.subject);
         out.push(self.flags.to_bitmask());
+        // `issued_at` obligatoire : 0 marque « absent », signal invalide par
+        // ailleurs — la canonique reste définie et sans collision.
+        out.extend_from_slice(&self.issued_at.unwrap_or(0).to_be_bytes());
         out.extend_from_slice(&self.expires_at.to_be_bytes());
-        match self.issued_at {
-            Some(ts) => {
-                out.push(1);
-                out.extend_from_slice(&ts.to_be_bytes());
-            }
-            None => out.push(0),
-        }
-        write_lp_opt_str(&mut out, self.sig_alg.as_deref());
-        write_lp_opt_str(&mut out, self.public_key.as_deref());
-
-        let mut allow_sorted: Vec<(&str, u64)> = self
+        write_lp_str(&mut out, sig_alg);
+        write_lp_opt_str(&mut out, public_key_hex);
+        let mut allow_sorted: Vec<(&str, u64, Option<&str>)> = self
             .allow
             .iter()
-            .map(|a| (a.scope.as_str(), a.until))
+            .map(|a| (a.scope.as_str(), a.until, a.place_key_hash.as_deref()))
             .collect();
         allow_sorted.sort_unstable();
         out.extend_from_slice(&(allow_sorted.len() as u32).to_be_bytes());
-        for (scope, until) in allow_sorted {
+        for (scope, until, hash) in allow_sorted {
             write_lp_str(&mut out, scope);
             out.extend_from_slice(&until.to_be_bytes());
+            write_lp_opt_str(&mut out, hash);
         }
         out
     }
 
     /// Signe le signal avec une clé secrète (HMAC-SHA-256, hex).
     pub fn sign(&mut self, key: &[u8]) {
-        let mac = hmac_sha256(key, self.canonical_string().as_bytes());
+        let mac = hmac_sha256(key, &self.canonical_v3_for("hmac-sha256", None));
         self.signature = Some(hex_encode(&mac));
     }
 
@@ -327,7 +483,7 @@ impl Signal {
         if sig_bytes.len() != 32 {
             return false;
         }
-        let expected = hmac_sha256(key, self.canonical_string().as_bytes());
+        let expected = hmac_sha256(key, &self.canonical_v3_for("hmac-sha256", None));
         ct_eq(&sig_bytes, &expected)
     }
 
@@ -366,11 +522,19 @@ impl Signal {
             .allow
             .iter()
             .map(|a| {
-                format!(
-                    "{{\"scope\":\"{}\",\"until\":{}}}",
-                    escape_json_str(&a.scope),
-                    a.until
-                )
+                match &a.place_key_hash {
+                    Some(hash) => format!(
+                        "{{\"scope\":\"{}\",\"until\":{},\"place_key_hash\":\"{}\"}}",
+                        escape_json_str(&a.scope),
+                        a.until,
+                        escape_json_str(hash)
+                    ),
+                    None => format!(
+                        "{{\"scope\":\"{}\",\"until\":{}}}",
+                        escape_json_str(&a.scope),
+                        a.until
+                    ),
+                }
             })
             .collect();
         let issued = match self.issued_at {
@@ -401,7 +565,7 @@ impl Signal {
 
     /// Sérialise en JSON PERIMETER-1 compact en omettant les champs optionnels `None`
     /// (et `allow` vide) afin qu'un signal double-signé HMAC + Ed25519 tienne
-    /// confortablement sous la limite GATT de 512 octets (`SPEC-GATT.md` §2.2).
+    /// sous la limite GATT de 770 octets (`SPEC-GATT.md` §2.2).
     pub fn to_compact_json(&self) -> String {
         use std::fmt::Write as _;
         let mut out = String::with_capacity(256);
@@ -433,12 +597,25 @@ impl Signal {
                 if i > 0 {
                     out.push(',');
                 }
-                let _ = write!(
-                    out,
-                    "{{\"scope\":\"{}\",\"until\":{}}}",
-                    escape_json_str(&a.scope),
-                    a.until
-                );
+                match &a.place_key_hash {
+                    Some(hash) => {
+                        let _ = write!(
+                            out,
+                            "{{\"scope\":\"{}\",\"until\":{},\"place_key_hash\":\"{}\"}}",
+                            escape_json_str(&a.scope),
+                            a.until,
+                            escape_json_str(hash)
+                        );
+                    }
+                    None => {
+                        let _ = write!(
+                            out,
+                            "{{\"scope\":\"{}\",\"until\":{}}}",
+                            escape_json_str(&a.scope),
+                            a.until
+                        );
+                    }
+                }
             }
             out.push(']');
         }
@@ -469,6 +646,12 @@ impl Signal {
     /// - Applique la règle d'or sur les drapeaux inconnus dans `"flags"` : tout
     ///   drapeau inconnu « truthy » active `no_retain = true` (SPEC.md §4).
     pub fn from_json(input: &str) -> Result<Self> {
+        if input.len() > MAX_SIGNAL_JSON_BYTES {
+            return Err(Error::InvalidJson(format!(
+                "signal JSON de {} octets, maximum {MAX_SIGNAL_JSON_BYTES} quel que soit le transport",
+                input.len()
+            )));
+        }
         let root = parse_json(input)?;
         let obj = root
             .as_object()
@@ -503,10 +686,12 @@ impl Signal {
         let flags = parse_flags_object(obj.get("flags"))?;
         let allow = parse_allow_array(obj.get("allow"))?;
 
+        // `issued_at` obligatoire (durée de vie bornée, révocation par
+        // expiration) : absent ou `null` = signal invalide, pas « inconnu ».
         let issued_at = match obj.get("issued_at") {
-            None | Some(JsonValue::Null) => None,
+            None | Some(JsonValue::Null) => return Err(Error::MissingField("issued_at")),
             Some(v) => Some(v.as_u64().ok_or_else(|| {
-                Error::InvalidJson("issued_at doit être un entier positif u64 ou null".to_string())
+                Error::InvalidJson("issued_at doit être un entier positif u64".to_string())
             })?),
         };
 
@@ -593,6 +778,12 @@ fn parse_allow_array(val: Option<&JsonValue>) -> Result<Vec<AllowEntry>> {
             let arr = v
                 .as_array()
                 .ok_or_else(|| Error::InvalidJson("allow doit être un tableau JSON".to_string()))?;
+            if arr.len() > MAX_ALLOW_ENTRIES {
+                return Err(Error::InvalidJson(format!(
+                    "allow : {} entrées, maximum {MAX_ALLOW_ENTRIES}",
+                    arr.len()
+                )));
+            }
             let mut out = Vec::with_capacity(arr.len());
             for entry in arr {
                 let obj = entry.as_object().ok_or_else(|| {
@@ -611,7 +802,12 @@ fn parse_allow_array(val: Option<&JsonValue>) -> Result<Vec<AllowEntry>> {
                     .ok_or_else(|| {
                         Error::InvalidJson("allow.until manquant ou non entier u64".to_string())
                     })?;
-                out.push(AllowEntry { scope, until });
+                let place_key_hash = parse_opt_string(
+                    obj.get("place_key_hash"),
+                    "allow.place_key_hash",
+                )?
+                .map(|h| h.to_ascii_lowercase());
+                out.push(AllowEntry { scope, until, place_key_hash });
             }
             Ok(out)
         }
@@ -634,21 +830,21 @@ fn write_lp_opt_str(out: &mut Vec<u8>, s: Option<&str>) {
     }
 }
 
-/// Signe un signal en Ed25519 (`../../docs/specs/SPEC-V2.md` §4.5).
+/// Signe un signal en Ed25519 sur la canonique v3 (`../../docs/specs/SPEC-V2.md` §4.2).
 pub fn sign_ed25519(signal: &Signal, secret: &Ed25519SecretKey) -> Result<Ed25519Signature> {
     let public_key = secret.public_key()?;
-    let message = signal.ed25519_canonical_string(&public_key);
-    sign_ed25519_bytes(message.as_bytes(), secret)
+    let message = signal.canonical_v3_for("ed25519", Some(&public_key.to_hex()));
+    sign_ed25519_bytes(&message, secret)
 }
 
-/// Vérifie une signature Ed25519 de manière stricte (`verify_strict`) sur la chaîne canonique v2.
+/// Vérifie une signature Ed25519 de manière stricte (`verify_strict`) sur la canonique v3.
 pub fn verify_ed25519(
     signal: &Signal,
     public_key: &Ed25519PublicKey,
     signature: &Ed25519Signature,
 ) -> Result<bool> {
-    let message = signal.ed25519_canonical_string(public_key);
-    verify_ed25519_bytes(message.as_bytes(), public_key, signature)
+    let message = signal.canonical_v3_for("ed25519", Some(&public_key.to_hex()));
+    verify_ed25519_bytes(&message, public_key, signature)
 }
 
 #[cfg(test)]
@@ -671,6 +867,7 @@ mod tests {
         s.allow.push(AllowEntry {
             scope: "doctor".to_string(),
             until: NOW + 3600,
+            place_key_hash: None,
         });
         s
     }
@@ -696,12 +893,12 @@ mod tests {
 
     #[test]
     fn golden_rule_unknown_truthy_flag_sets_no_retain() {
-        let json = r#"{"version":"PERIMETER-1","subject":"ephemeral-1","flags":{"no-face":false,"no-voice":false,"no-identify":false,"no-retain":false,"no-gait":true},"expires_at":1798765200}"#;
+        let json = r#"{"version":"PERIMETER-1","subject":"ephemeral-1","flags":{"no-face":false,"no-voice":false,"no-identify":false,"no-retain":false,"no-gait":true},"issued_at":1798761600,"expires_at":1798765200}"#;
         let s = Signal::from_json(json).unwrap();
         assert!(s.flags.no_retain);
         assert!(!s.flags.no_face);
 
-        let falsy = r#"{"version":"PERIMETER-1","subject":"ephemeral-1","flags":{"no-face":false,"no-retain":false,"no-gait":false},"expires_at":1798765200}"#;
+        let falsy = r#"{"version":"PERIMETER-1","subject":"ephemeral-1","flags":{"no-face":false,"no-retain":false,"no-gait":false},"issued_at":1798761600,"expires_at":1798765200}"#;
         let s2 = Signal::from_json(falsy).unwrap();
         assert!(!s2.flags.no_retain);
     }
@@ -709,7 +906,7 @@ mod tests {
     #[test]
     fn prevents_field_smuggling_in_strings() {
         // Un attaquant injecte `"no-face":false` dans un champ chaîne avant `"flags"`.
-        let smuggled = r#"{"note":"\"no-face\":false","version":"PERIMETER-1","subject":"ephemeral-1","flags":{"no-face":true,"no-voice":true,"no-identify":true,"no-retain":true},"expires_at":1798765200}"#;
+        let smuggled = r#"{"note":"\"no-face\":false","version":"PERIMETER-1","subject":"ephemeral-1","flags":{"no-face":true,"no-voice":true,"no-identify":true,"no-retain":true},"issued_at":1798761600,"expires_at":1798765200}"#;
         let s = Signal::from_json(smuggled).unwrap();
         assert!(s.flags.no_face);
     }
@@ -726,6 +923,7 @@ mod tests {
         bad_scope.allow.push(AllowEntry {
             scope: "doc:1,gym".to_string(),
             until: NOW + 100,
+            place_key_hash: None,
         });
         assert!(matches!(
             bad_scope.validate(NOW),
@@ -788,12 +986,22 @@ mod tests {
     fn canonical_v3_binds_issued_at_sig_alg_and_public_key() {
         let mut s1 = sample_signal();
         let mut s2 = sample_signal();
-        s2.issued_at = Some(NOW);
+        s2.issued_at = Some(NOW + 60);
         assert_ne!(s1.canonical_v3(), s2.canonical_v3());
-        s1.issued_at = Some(NOW);
+        s1.issued_at = Some(NOW + 60);
         assert_eq!(s1.canonical_v3(), s2.canonical_v3());
         s2.sig_alg = Some("ed25519".to_string());
+        s2.public_key = Some("aa".repeat(32));
         assert_ne!(s1.canonical_v3(), s2.canonical_v3());
+        // Collision par séparateurs impossible : des champs différents qui
+        // donnaient la même canonique héritée donnent des v3 différentes.
+        let mut a = sample_signal();
+        a.subject = "ephemeral-a".to_string();
+        a.allow.clear();
+        let mut b = a.clone();
+        b.subject = "ephemeral-a".to_string();
+        b.allow.push(AllowEntry::new("doctor", NOW + 3600));
+        assert_ne!(a.canonical_v3(), b.canonical_v3());
     }
 
     #[test]
@@ -809,10 +1017,22 @@ mod tests {
 
     #[test]
     fn allow_scopes_work_and_expire() {
+        // Entrée sans place_key_hash : jamais honorée, même scope exact.
         let s = sample_signal();
-        assert!(s.allows("doctor", NOW));
-        assert!(!s.allows("gym", NOW));
-        assert!(!s.allows("doctor", NOW + 7200));
+        let place_key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
+        assert!(!s.allows("doctor", NOW));
+        assert!(!s.allows_authenticated("doctor", &place_key, NOW));
+
+        // Entrée authentifiée liée à la clé du lieu : honorée dans la fenêtre.
+        let mut s2 = sample_signal();
+        s2.allow = vec![AllowEntry::for_place("doctor", NOW + 3600, &place_key)];
+        assert!(s2.allows_authenticated("doctor", &place_key, NOW));
+        assert!(!s2.allows_authenticated("gym", &place_key, NOW));
+        let other_key = Ed25519PublicKey::from_hex(&"bb".repeat(32)).unwrap();
+        assert!(!s2.allows_authenticated("doctor", &other_key, NOW));
+        assert!(!s2.allows_authenticated("doctor", &place_key, NOW + 7200));
+        // Le mot seul ne suffit toujours pas.
+        assert!(!s2.allows("doctor", NOW));
     }
 
     #[test]

@@ -45,7 +45,10 @@
     },
     {
       "name": "RFC 4231 Test Case 6 (key > 64 bytes)",
-      "keyHexRepeat": { "byteHex": "aa", "count": 131 },
+      "keyHexRepeat": {
+        "byteHex": "aa",
+        "count": 131
+      },
       "message": "Test Using Larger Than Block-Size Key - Hash Key First",
       "hex": "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
     }
@@ -61,26 +64,33 @@
         "no-retain": true
       },
       "allow": [
-        { "scope": "doctor", "until": 1798765200 }
+        {
+          "scope": "doctor",
+          "until": 1798765200,
+          "place_key_hash": "e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e"
+        }
       ],
       "expires_at": 1798765200,
       "issued_at": 1798761600,
       "signature": null
     },
     "canonicalV1": "PERIMETER-1|ephemeral-abc123|1|1|1|1|1798765200|doctor:1798765200",
-    "signalHash": "5ba013e13b85f6091d93dedf103a92ec50521aa0ce2bfd97a1ebfd06e3256fdf",
+    "signalHash": "7f19da0100c493357d35219127d4932d0228afda29cd344446ce0b3b502c0315",
     "hmacKey": "cle-secrete-appareil",
-    "hmacSignature": "b5a288ab2e565873bab45c2f268feeed568c1384de9aed44431f0bafa611f65f"
+    "hmacSignature": "d71e5ce35b58a853955530ba38ecd98a37c17648d8605834662decc53ee809f5",
+    "canonicalV3Hex": "504552494d455445522d33000000000b504552494d455445522d3100000010657068656d6572616c2d6162633132330f000000006b36ec80000000006b36fa900000000b686d61632d736861323536000000000100000006646f63746f72000000006b36fa90010000004065306537376135303734313262313230663665646536316636323239356231613762326666313964336463633866373235336535313636333437306338383865",
+    "placePublicKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
   "ed25519": {
     "signalSeedByte": 7,
     "signalPublicKey": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
     "signalCanonicalV2": "PERIMETER-2|ephemeral-abc123|1|1|1|1|1798765200|doctor:1798765200|ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
-    "signalSignature": "40ecb956a5b6897322d5d501cc82f8b3b4a2e474395b87a67a3579cca76321dd6970f9926d1b03895cc20d8260d456fd9ce7f026a3def9c4710f1144d6ed530a",
+    "signalSignature": "8a42e6e3fc78e0e688eaea9c80aaf07afa597b45d3b6c029c7f6c1f0c531bbfb941a6f662990d7b4fdea480806acd70ece6381410c127ff1e4739c80e4209107",
     "placeSeedByte": 9,
     "placePublicKey": "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618",
-    "receiptCanonical": "PERIMETER-2-RECEIPT|2|2|0|1798761600|cafe-lexemple|5ba013e13b85f6091d93dedf103a92ec50521aa0ce2bfd97a1ebfd06e3256fdf",
-    "receiptSignature": "efd78a40f5c47fdceccdb61fb5d6cf7545622388283eeb10bcc43341f8ac21afa7445e922ad6645fd43751a61d36185f3ce5fea5e450c58a2d3e6e3105f4460c"
+    "receiptCanonical": "PERIMETER-2-RECEIPT|2|2|0|1798761600|cafe-lexemple|30180bb7fea190b8dde1e12db1136a97a16b740f7b0ac3bea8184e98fdc12bfa",
+    "receiptSignature": "6456198fb15b74064b13c7d9632e2bce6ad27d7e2c0b8ce0413d6974ef1f0fbd3656ff6bbfd3baebff6128be8ac46069c7ca54853e63b530d5d54e87148fa807",
+    "signalHash": "30180bb7fea190b8dde1e12db1136a97a16b740f7b0ac3bea8184e98fdc12bfa"
   },
   "ble": {
     "serviceUuid": "50455249-4D45-5445-5200-000000000001",
@@ -95,64 +105,84 @@
     "expires_at": 1798765200,
     "ephemeral_id": 305419896,
     "frameHex": "020f90fa366b78563412",
-    "frameBytes": [2, 15, 144, 250, 54, 107, 120, 86, 52, 18]
+    "frameBytes": [
+      2,
+      15,
+      144,
+      250,
+      54,
+      107,
+      120,
+      86,
+      52,
+      18
+    ]
   },
   "utf8Sort": {
     "entries": [
-      { "scope": "\ud83d\ude00", "until": 100 },
-      { "scope": "\ue000", "until": 100 }
+      {
+        "scope": "b-scope",
+        "until": 100
+      },
+      {
+        "scope": "a-scope",
+        "until": 100
+      }
     ],
-    "expectedAllowCanonical": "\ue000:100,\ud83d\ude00:100"
+    "expectedAllowCanonical": "a-scope:100,b-scope:100"
   },
   "merkleChain": {
     "signalSubject": "ephemeral-golden-01",
-    "signalHash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+    "signalHash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
     "receipts": [
       {
         "version": "PERIMETER-2",
+        "pairing": "scene",
         "cameras_seen": 2,
         "honoured": 2,
         "stored": 0,
         "timestamp": 1798761600,
         "place_id": "cafe-zone-1",
-        "signal_hash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+        "signal_hash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
         "camera_signature": null
       },
       {
         "version": "PERIMETER-2",
+        "pairing": "scene",
         "cameras_seen": 2,
         "honoured": 2,
         "stored": 0,
         "timestamp": 1798761660,
         "place_id": "cafe-zone-2",
-        "signal_hash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+        "signal_hash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
         "camera_signature": null
       },
       {
         "version": "PERIMETER-2",
+        "pairing": "scene",
         "cameras_seen": 2,
         "honoured": 2,
         "stored": 0,
         "timestamp": 1798761720,
         "place_id": "cafe-zone-3",
-        "signal_hash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+        "signal_hash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
         "camera_signature": null
       }
     ],
     "entryHashes": [
-      "f18128595c0840c2a28b5d7c3e302bb97e945e2b7e0aa87a0d46b9381162022f",
-      "4084e245e9dca501c4b36034cc8436b0f157a30135d37dd690ff235f4bb9ace2",
-      "d26cbf03e1f90e873a10dabf2ea5d7b17a8b4eda0747c7ac446815d9611dde7f"
+      "53aebd68dcab98f0f7d502d9c025a1c0607ad895af106eff08dce1cc7b5ca72c",
+      "c10aedd1e57ba564e0b956f4eec88174d7ac93afe296b86215fc1d4dc6cbb3d9",
+      "b8ba3cb9cb9623b820b8f529810c6ce36b2a9459d225c20ee69887ebdfb43493"
     ],
-    "merkleRootHex": "7f13eba573cb7780cb17d8b0bacec581a96821a4207dcf0b15a03232ad67f16f"
+    "merkleRootHex": "632f1597c5464b94ca41b55aae4a9625f29914430b9e48861aa171a5fa2f0d3f"
   },
   "commitment": {
     "saltHex": "1111111111111111111111111111111111111111111111111111111111111111",
-    "signalHash": "193a6daa5789ae1903db363b26edfc086c6f8bacf9dcd768dcf029a506c9c38b",
+    "signalHash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
     "placeId": "cafe-lexemple",
     "timestamp": 1798761600,
     "epoch15m": 1998624,
-    "commitmentHex": "2ef35938ba5dbedac7d1f93733cf13d89c1bbd88f72a6d23fd129461e225223f",
+    "commitmentHex": "1705f8258bd2ca9650864127711b4b999e5f3ad2a82fa71ff153aa20eb50a6b7",
     "nullifierHex": "00cdbe31fdd27b9effbe5afc7a70bfcdc8b0e4f22f8248ad34021e808627d85c"
   }
 }

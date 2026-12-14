@@ -1,0 +1,192 @@
+// PERIMETER — interface UniFFI (v0.6, 23 fonctions, 17 erreurs)
+//
+// SOURCE DE VÉRITÉ UNIQUE (décision 2026-12-14, voir MERGE.md à la
+// racine) : ce fichier, `crates/perimeter-uniffi/src/perimeter.udl`.
+// C'est lui que `build.rs` consomme et depuis lequel les liaisons
+// Swift/Kotlin de `apps-native/bindings/` ont été générées. La copie
+// historique `crates/perimeter-core/src/perimeter.udl` (identique au
+// 2026-12-14) est un doublon à supprimer lors du futur push ; ne pas
+// la modifier, toute évolution du contrat se fait ici, puis les
+// liaisons sont régénérées.
+//
+// Statut honnête : pont intégré et testé côté Rust le 2026-12-14
+// (crate `perimeter-uniffi`, voir PORT-V07-REPORT.md) ; liaisons
+// Swift/Kotlin générées mais NON compilées côté natif, NON intégrées
+// aux apps, pas de XCFramework ni de `.so` Android. Contrat complet
+// et écarts connus avec `apps-native/BRIDGE.md` : voir `README.md`
+// dans cette crate.
+//
+// Métadonnées : exactement 5 fonctions infaillibles (UUIDs BLE/GATT,
+// `ed25519_available`, `core_version`). Les 4 métadonnées
+// supplémentaires listées dans BRIDGE.md (`protocol_version`,
+// `gatt_max_payload_bytes`, `gatt_session_timeout_secs`,
+// `ephemeral_id_rotation_secs`) ne font PAS partie du contrat v0.6 :
+// décision et raisons dans `README.md` de cette crate.
+//
+// `validate_signal` : `Ok(true)` est le seul succès. Tout échec de
+// validation lève `PerimeterError` (`Expired`, `NotYetValid`,
+// structure, `allow_json` mal formé) — jamais `Ok(false)`. L'appelant
+// natif traite toute erreur comme « signal non valide » (floutage par
+// prudence) et peut journaliser la variante, jamais le contenu.
+//
+// Surface minimale : la logique métier reste en Rust, l'UI reste
+// native. Les clés secrètes ne traversent le pont que pour signer, ne
+// sont jamais loguées, et vivent dans le trousseau de l'OS sur un
+// vrai appareil (Keychain / Keystore).
+//
+// Erreurs : chaque fonction qui peut échouer déclare explicitement
+// `[Throws=PerimeterError]` (jamais de panic à travers le pont).
+//
+// Syntaxe UDL visée : uniffi-rs 0.28.3+ (`string?` et `u64?` pour les
+// optionnels, `[Error]` pour l'énumération d'erreurs).
+// Spécifications : `../../docs/specs/SPEC.md`, `../../docs/specs/SPEC-V2.md`,
+// `../../docs/specs/SPEC-GATT.md`.
+
+namespace perimeter {
+    // --- Métadonnées protocolaires (infaillibles) ---
+    string ble_service_uuid();
+    string gatt_signal_char_uuid();
+    string gatt_receipt_char_uuid();
+    boolean ed25519_available();
+    string core_version();
+
+    // --- Signal ---
+    [Throws=PerimeterError]
+    PerimeterSignal parse_signal(string json);
+
+    [Throws=PerimeterError]
+    boolean validate_signal(PerimeterSignal signal, u64 now_unix);
+
+    [Throws=PerimeterError]
+    string signal_to_json(PerimeterSignal signal);
+
+    [Throws=PerimeterError]
+    string signal_to_compact_json(PerimeterSignal signal);
+
+    [Throws=PerimeterError]
+    string signal_canonical_string(PerimeterSignal signal);
+
+    // --- Signature Ed25519 (réelle seulement avec le feature
+    // flag `ed25519` — sans lui, ces fonctions refusent avec
+    // `Ed25519NotAvailable`, jamais de fausse signature) ---
+    [Throws=PerimeterError]
+    string sign_signal_ed25519(string signal_json, sequence<u8> seed);
+
+    [Throws=PerimeterError]
+    boolean verify_signal_ed25519(string signal_json);
+
+    [Throws=PerimeterError]
+    string place_public_key(sequence<u8> seed);
+
+    // --- BLE ---
+    [Throws=PerimeterError]
+    sequence<u8> ble_encode(string signal_json, u32 ephemeral_id);
+
+    [Throws=PerimeterError]
+    PerimeterAdvertisement ble_decode(sequence<u8> bytes);
+
+    // --- GATT (docs/specs/SPEC-GATT.md) ---
+    [Throws=PerimeterError]
+    sequence<u8> gatt_encode_signal(string signal_json);
+
+    [Throws=PerimeterError]
+    PerimeterSignal gatt_decode_signal(sequence<u8> bytes);
+
+    [Throws=PerimeterError]
+    sequence<u8> gatt_encode_receipt(string receipt_json);
+
+    [Throws=PerimeterError]
+    PerimeterReceipt gatt_decode_receipt(sequence<u8> bytes);
+
+    // --- Reçu (docs/specs/SPEC-V2.md §5, docs/guides/VERIFY.md) ---
+    [Throws=PerimeterError]
+    string receipt_hash(string signal_json);
+
+    [Throws=PerimeterError]
+    PerimeterReceiptCheck verify_receipt(string receipt_json, string signal_json, u64 now_unix);
+
+    [Throws=PerimeterError]
+    string sign_receipt_with_place_key(string receipt_json, sequence<u8> place_seed);
+
+    [Throws=PerimeterError]
+    PerimeterReceiptCheck verify_receipt_signed(string receipt_json, string signal_json, string place_public_key_hex, u64 now_unix);
+};
+
+// Un signal PERIMETER-1/2. Les drapeaux sont les 4 refus ;
+// `allow_json` est le tableau `allow` sérialisé en JSON
+// (pour garder l'interface petite) ; les champs optionnels
+// utilisent `string?` / `u64?` (null quand absents).
+dictionary PerimeterSignal {
+    string version;
+    string subject;
+    boolean no_face;
+    boolean no_voice;
+    boolean no_identify;
+    boolean no_retain;
+    string allow_json;
+    u64 expires_at;
+    u64? issued_at;
+    string? signature;
+    string? sig_alg;
+    string? public_key;
+    string? signature_v2;
+};
+
+// Une annonce BLE de 10 octets décodée (docs/specs/SPEC-V2.md §2.2).
+dictionary PerimeterAdvertisement {
+    boolean no_face;
+    boolean no_voice;
+    boolean no_identify;
+    boolean no_retain;
+    u64 expires_at;
+    u32 ephemeral_id;
+};
+
+// Un reçu v2 (docs/specs/SPEC-V2.md §5). `place_id` et
+// `camera_signature_hex` sont optionnels (`null` quand absents).
+dictionary PerimeterReceipt {
+    u32 cameras_seen;
+    u32 honoured;
+    u32 stored;
+    u64 timestamp;
+    string? place_id;
+    string signal_hash;
+    string? camera_signature_hex;
+};
+
+// Résultat d'une vérification de reçu (docs/guides/VERIFY.md).
+// `camera_signature_valid` : null = non vérifiée (reçu non
+// signé, ou Ed25519 non disponible dans cette build) ;
+// true / false = signature vérifiée (une clé publique
+// invalide produit explicitement false).
+dictionary PerimeterReceiptCheck {
+    boolean signal_hash_matches;
+    boolean signal_valid_at_receipt;
+    boolean stored_is_zero;
+    boolean honoured_all_seen;
+    boolean timestamp_not_in_future;
+    boolean? camera_signature_valid;
+    boolean ok;
+    boolean fully_verified_with_signature;
+};
+
+[Error]
+enum PerimeterError {
+    "InvalidJson",
+    "MissingField",
+    "UnsupportedVersion",
+    "Expired",
+    "NotYetValid",
+    "BadSignature",
+    "InvalidSubject",
+    "InvalidFlag",
+    "Ed25519NotAvailable",
+    "InvalidCanonicalField",
+    "InvalidBleFrame",
+    "InvalidGattPayload",
+    "PayloadTooLarge",
+    "TimestampOutOfRange",
+    "InvalidKey",
+    "ReplayDetected",
+    "ChainIntegrityError",
+};

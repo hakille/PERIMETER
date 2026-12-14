@@ -27,7 +27,7 @@ struct PerimeterMacApp: App {
             .keyboardShortcut("p", modifiers: [.command, .shift])
             Divider()
             Text(model.isActive
-                 ? "Protégé — les caméras te floutent en direct."
+                 ? "Signal émis — les caméras qui l'honorent protègent la scène."
                  : "Non protégé — les caméras enregistrent.")
             Button("Ouvrir PERIMETER…") {
                 openWindow(id: "main")

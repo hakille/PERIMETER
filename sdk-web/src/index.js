@@ -14,6 +14,12 @@ export {
   BLE_ADVERTISEMENT_VERSION,
   BLE_ADVERTISEMENT_LEN,
   EPHEMERAL_ID_ROTATION_SECS,
+  IDENTIFIER_ROTATION_SECS,
+  WINDOW_KEY_LIFETIME_SECS,
+  MAX_SIGNAL_LIFETIME_SECS,
+  MAX_ALLOW_ENTRIES,
+  MAX_SIGNAL_JSON_BYTES,
+  PAIRING_MODE_SCENE,
   ED25519_KEY_LIFETIME_SECS,
   ED25519_GRACE_SECS,
   GATT_MAX_PAYLOAD_BYTES,
@@ -22,6 +28,8 @@ export {
 } from './constants.js';
 
 export { ERROR_CODES, PerimeterError } from './errors.js';
+
+export { MAX_JSON_DEPTH, parseJsonStrict } from './json.js';
 
 export {
   utf8Bytes,
@@ -35,6 +43,7 @@ export {
   sha256Hex,
   hmacSha256Bytes,
   hmacSha256Hex,
+  hkdfSha256,
   isEd25519Supported,
   deriveEd25519PublicKey,
   signEd25519,
@@ -43,16 +52,22 @@ export {
 
 export {
   FORBIDDEN_CANONICAL_RE,
+  CANONICAL_TOKEN_RE,
+  isCanonicalToken,
   normalizeNow,
   compareUtf8,
   parseSignal,
   serializeSignal,
   isExpired,
   allows,
+  allowsAuthenticated,
+  placeKeyHash,
   flagsAny,
   flagsNone,
   canonicalString,
   ed25519CanonicalString,
+  canonicalV3,
+  canonicalV3Hex,
   signalHash,
   signSignalHmac,
   verifySignalHmac,
@@ -65,6 +80,10 @@ export {
 
 export {
   randomEphemeralId,
+  rotationWindow,
+  deriveEphemeralSubject,
+  deriveEphemeralId,
+  deriveWindowKeySeed,
   encodeBleAdvertisement,
   decodeBleAdvertisement,
   bleFromSignal,
@@ -100,6 +119,7 @@ export {
   serializeReceipt,
   buildReceipt,
   receiptCanonicalString,
+  receiptCanonicalV3,
   verifyReceipt,
   signReceiptEd25519,
   verifyReceiptSignature,

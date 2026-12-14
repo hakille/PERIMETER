@@ -27,16 +27,20 @@ Source à vérifier avant toute affirmation : règlement (UE)
 
 ## 2. Comment PERIMETER pourrait utiliser l'EUDI Wallet
 
-**Idée en une phrase :** la clé publique Ed25519 du signal
-PERIMETER devient une clé du portefeuille, au lieu d'une
-clé d'appareil — et rien d'autre ne change.
+**Idée en une phrase :** la **graine maîtresse** d'appareil
+(jamais présentée, SPEC-V2 §4.3) serait gardée par le
+portefeuille au lieu du trousseau de l'OS — et rien d'autre ne
+change. La clé présentée aux capteurs reste la clé de fenêtre
+de 15 minutes dérivée de cette graine ; un mode qui présenterait
+une identité EUDI serait un mode séparé et identifiant, hors
+sémantique v1.
 
 | Élément PERIMETER | Aujourd'hui (v0.4) | Avec EUDI (futur) |
 |---|---|---|
-| Clé Ed25519 du signal | Générée par l'app, vit dans le trousseau de l'OS | Générée / conservée par le portefeuille |
+| Graine maîtresse (jamais présentée) | Générée par l'app, vit dans le trousseau de l'OS | Conservée par le portefeuille |
 | Signature du signal | `ed25519-dalek`, feature flag | Même cryptographie, clé du portefeuille |
 | Identité dans le signal | Aucune (clé tournante, pseudonyme) | Toujours aucune : la clé reste un pseudonyme tournant, **aucun attribut d'identité n'entre dans le signal** |
-| Rotation des clés | 30 jours (SPEC-V2 §4.3) | Idem, gérée par le portefeuille |
+| Rotation | Maîtresse 30 jours, fenêtre présentée 15 min (SPEC-V2 §4.3) | Idem, graine gérée par le portefeuille |
 | Vérification par une caméra | Avec la seule clé publique | Idem — la caméra n'a pas besoin de savoir que la clé vient d'un portefeuille |
 
 **Ce qui ne change pas :** le signal reste un pseudonyme
@@ -54,10 +58,11 @@ et jamais dans l'annonce BLE.
   bibliothèque EUDI dans `perimeter-core`, pas de code
   de portefeuille dans les apps natives, pas de test
   d'intégration.
-- **Aucun attribut n'est défini.** PERIMETER n'a pas
-  besoin d'un attribut « ne me capte pas » dans le
-  portefeuille : le signal *est* l'attribut, diffusé par
-  BLE / `.well-known` / QR. Définir un attribut EUDI
+- **Aucun attribut n'est défini ni disponible.** Aucun
+  portefeuille ne diffuse un signal « ne me capte pas » ; le
+  signal PERIMETER de personne est diffusé par BLE/GATT
+  (`.well-known` et QR sont réservés aux lieux, SPEC.md §6),
+  hors EUDI. Définir un attribut EUDI
   officiel serait un travail de standardisation, pas de
   code — à discuter avec la Commission et les États
   membres, pas à décider seul.
@@ -78,13 +83,14 @@ et jamais dans l'annonce BLE.
 à poser quand le premier lieu et les premiers retours
 régulateurs existeront, pas avant.)
 
-1. Existe-t-il un mécanisme pour qu'un portefeuille signe
-   un petit message arbitraire (ici : la chaîne canonique
-   PERIMETER-2) avec une clé tournante, sans révéler
-   d'attribut d'identité ?
-2. Une clé de portefeuille peut-elle être tournée tous les
-   30 jours comme l'exige SPEC-V2 §4.3, et l'ancienne clé
-   peut-elle rester vérifiable 7 jours ?
+1. Existe-t-il un mécanisme pour qu'un portefeuille garde une
+   graine et en dérive/signe de petits messages arbitraires
+   (ici : la forme canonique v3, SPEC-V2 §4.2) avec une clé de
+   fenêtre tournante, sans révéler d'attribut d'identité ?
+2. Une graine de portefeuille peut-elle être tournée tous les
+   30 jours comme l'exige SPEC-V2 §4.3, l'ancienne restant
+   vérifiable 7 jours, pendant que les clés présentées tournent
+   toutes les 15 minutes ?
 3. Y a-t-il un cadre pour définir un attribut « signal de
    refus de captation » — ou faut-il au contraire *éviter*
    de définir un tel attribut, pour que le signal reste un

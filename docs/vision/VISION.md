@@ -1,5 +1,7 @@
 # VISION — PERIMETER, 10 ans
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Date :** 2026-12-07
 **Statut :** vision de long terme, pas une promesse. Ce document
 dit où PERIMETER veut aller et ce qu'il refuse de devenir.
@@ -23,25 +25,31 @@ Tu sors de chez toi à Paris. Tu as réglé PERIMETER une fois,
 il y a des années : *ne pas enregistrer mon visage, ne pas
 m'identifier, ne rien retenir de moi*. Tu n'y penses plus.
 
-- Dans le métro, les caméras de sécurité te voient comme une
-  silhouette floutée dans leurs enregistrements de routine —
+- Dans le métro, dès que ton signal est entendu, les caméras qui
+  honorent PERIMETER protègent toute la scène : tous les visages
+  détectés sont floutés dans leurs enregistrements de routine —
   elles gardent leur fonction de sécurité, elles ne gardent
-  pas ton visage.
-- Dans un café, la caméra du lieu te floute en direct. Le
+  aucun visage, et elles ne savent pas lequel était le tien.
+- Dans un café, la caméra du lieu floute tous les visages
+  détectés dès qu'un signal est présent. Le
   soir, ton téléphone te dit : « 14 capteurs vus aujourd'hui,
   14 ont respecté, 0 image stockée. » Tu n'as rien fait, tu
   n'as rien ouvert, tu n'as rien accepté.
-- Un ami porte des lunettes connectées. Quand il te regarde,
-  ton visage est flouté dans son champ de vision. Il le sait
-  — une petite icône le lui dit — et ça ne le gêne pas :
+- Un ami porte des lunettes connectées. Quand ton signal est
+  entendu, tous les visages détectés sont floutés dans son champ
+  de vision — le tien comme les autres, sans que les lunettes
+  sachent qui a signalé. Il le sait — une petite icône
+  « protection active » le lui dit — et ça ne le gêne pas :
   c'est devenu normal, comme de ne pas photographier
   quelqu'un qui te le demande.
-- Un robot de livraison te croise sur le trottoir. Il te
-  contourne sans enregistrer ton visage. Son reçu rejoint
-  les autres.
-- Chez ton médecin, tu autorises une exception de 1 heure
-  (`allow: doctor`). Après l'heure, le refus reprend le
-  dessus, tout seul. Tu n'as rien eu à couper.
+- Un robot de livraison te croise sur le trottoir. Ton signal
+  entendu, il protège la scène et contourne sans enregistrer
+  aucun visage. Son reçu rejoint les autres.
+- Chez ton médecin, une exception de 1 heure (`allow: doctor`)
+  ne dé-floute jamais sélectivement une personne en sémantique
+  v1 (mode scène) : ce raffinement relève de la feuille de
+  route v2+, si un mécanisme d'association sans identification
+  existe un jour. En v1, le refus protège la scène, point.
 
 Rien de tout cela n'a demandé d'effort. C'est le point :
 **PERIMETER ne se remarque que quand il manque.** Comme
@@ -54,7 +62,7 @@ invisible, dont on ne parle plus parce qu'elle marche.
 |---|---|
 | Une personne peut refuser la captation dans une forme qu'une machine comprend | Les caméras de sécurité légitimes existent toujours — PERIMETER ne les éteint pas |
 | Un lieu affiche « Nos caméras respectent PERIMETER » comme il affiche « CB acceptée » | La loi (RGPD, vidéosurveillance) fait toujours son travail — PERIMETER ne la remplace pas |
-| Un reçu vérifiable existe pour chaque rencontre capteur–personne | Personne n'a de compte PERIMETER, il n'y a pas de serveur central, pas de base de données |
+| Un reçu vérifiable existe pour chaque scène protégée | Personne n'a de compte PERIMETER, il n'y a pas de serveur central, pas de base de données |
 | Les lunettes et les robots floutent par défaut quand on le leur demande | Personne n'a eu à ouvrir une app, à accepter un pop-up, à créer un profil |
 
 ### 1.3 Le test des 10 secondes, à l'échelle du monde
@@ -81,8 +89,10 @@ filmé, PERIMETER aura échoué — même s'il est partout.
   (voir `SPEC.md` §8) — PERIMETER ne prétend pas le contraire,
   et un avis juridique reste nécessaire avant toute
   affirmation en ce sens.
-- **Local d'abord.** L'appariement est local et éphémère ;
-  le signal ne contient ni nom, ni photo, ni empreinte ;
+- **Local d'abord, mode scène.** Aucun appariement entre un
+  signal et un visage : la présence du signal protège toute la
+  scène (sémantique v1, décision du 2026-12-14) ; le signal ne
+  contient ni nom, ni photo, ni empreinte ;
   l'identifiant est éphémère et tourne toutes les 15 minutes
   (SPEC-V2 §2.4) ; les clés Ed25519 tournent tous les 30 jours
   (SPEC-V2 §4.3).
@@ -154,7 +164,8 @@ viole, elle n'entre pas dans PERIMETER.
    sinon les lieux ne l'adopteront pas.
 4. **En cas de doute, le plus protecteur gagne.** (Règle
    d'or, SPEC.md §4.) Une annonce non vérifiée suffit à
-   flouter. Un drapeau incompris vaut `no-retain: true`.
+   flouter toute la scène. Un drapeau incompris vaut
+   `no-retain: true`.
    Le pire cas est un flou inutile — jamais une fuite.
 5. **Vérifiable, pas cru sur parole.** Le reçu, la clé
    publique du lieu, le code ouvert et auditable : tout
@@ -261,7 +272,11 @@ proprement que ce n'était pas la bonne façon de le faire.**
 
 ## 6. English summary
 
-PERIMETER's 10-year vision: saying "do not sense me" becomes
+PERIMETER's 10-year vision (semantics v1, decided 2026-12-14:
+scene mode — a valid signal heard nearby protects the whole
+scene, all detected faces blurred, no identity retained;
+per-person protection is v2+ research, never a v1 promise):
+saying "do not sense me" becomes
 as normal, silent and respected as closing a door — everywhere,
 for everyone, without repeating it. A tiny open protocol, local
 first, no central database, no tracking, no ads, no data sales,

@@ -528,7 +528,7 @@
         <div class="stats-inputs" id="statsInputs" hidden>
           <div>
             <label for="inStatRec" style="font-size:11.5px" data-i18n="stRec">Reçus / mois</label>
-            <input id="inStatRec" type="number" min="0" value="47">
+            <input id="inStatRec" type="number" min="0" value="" placeholder="à mesurer">
           </div>
           <div>
             <label for="inStatSto" style="font-size:11.5px" data-i18n="stSto">Images stockées</label>
@@ -536,7 +536,7 @@
           </div>
           <div>
             <label for="inStatPct" style="font-size:11.5px" data-i18n="stPct">% respectées</label>
-            <input id="inStatPct" type="number" min="0" max="100" value="100">
+            <input id="inStatPct" type="number" min="0" max="100" value="" placeholder="à mesurer">
           </div>
         </div>
       </div>
@@ -553,9 +553,9 @@
       <section class="preview-card" aria-label="Aperçu public du lieu">
         <div class="preview-top">
           <div>
-            <span class="preview-badge" data-i18n="prevBadge">NOS CAMÉRAS RESPECTENT PERIMETER</span>
+            <span class="preview-badge" data-i18n="prevBadge">ICI, CERTAINES CAMÉRAS RESPECTENT PERIMETER (MODE SCÈNE) — SÉCURITÉ EXCLUE</span>
             <h3 id="prevName">Café L'Exemple</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--muted);max-width:46ch" data-i18n="prevSub">Si vous avez activé « ne me capte pas » (PERIMETER), nos caméras vous protègent en direct sur l'appareil et émettent un reçu vérifiable en local.</p>
+            <p style="margin:0;font-size:13.5px;color:var(--muted);max-width:46ch" data-i18n="prevSub">Si vous avez activé « ne me capte pas » (PERIMETER), les caméras concernées [à nommer, hors sécurité] sont configurées pour protéger toute la scène (mode scène v1) et émettre un reçu déclaratif. Caméras de sécurité exclues ; contact droits ci-dessous.</p>
           </div>
           <div class="preview-qr" id="prevQrMount" aria-label="Aperçu du QR code"></div>
         </div>
@@ -564,9 +564,9 @@
 
         <div id="prevStatsWrap" hidden>
           <div class="preview-stats">
-            <div class="pstat"><strong id="pStatRec">47</strong><span data-i18n="pRecLbl">reçus émis ce mois-ci</span></div>
-            <div class="pstat"><strong id="pStatSto">0</strong><span data-i18n="pStoLbl">image stockée (opt-out)</span></div>
-            <div class="pstat"><strong id="pStatPct">100 %</strong><span data-i18n="pPctLbl">caméras conformes</span></div>
+            <div class="pstat"><strong id="pStatRec">—</strong><span data-i18n="pRecLbl">reçus émis ce mois-ci (déclarés par le lieu, mesurés)</span></div>
+            <div class="pstat"><strong id="pStatSto">—</strong><span data-i18n="pStoLbl">image déclarée stockée (mesurée par le lieu)</span></div>
+            <div class="pstat"><strong id="pStatPct">—</strong><span data-i18n="pPctLbl">caméras concernées déclarées conformes (mesuré)</span></div>
           </div>
           <p style="margin:4px 0 0;font-size:11.5px;color:var(--amber-hi)" data-i18n="pStatNote">Simple compteur sans PII : aucune liste de reçus, aucune corrélation entre visites.</p>
         </div>
@@ -636,9 +636,9 @@
       stRec: 'Reçus / mois', stSto: 'Images stockées', stPct: '% respectées',
       btnDlHtml: 'Télécharger perimeter.html autonome',
       btnGoPilot: 'Ouvrir le Kit Pilote A4',
-      prevBadge: 'NOS CAMÉRAS RESPECTENT PERIMETER',
-      prevSub: 'Si vous avez activé « ne me capte pas » (PERIMETER), nos caméras vous protègent en direct sur l\'appareil et émettent un reçu vérifiable en local.',
-      pRecLbl: 'reçus émis ce mois-ci', pStoLbl: 'image stockée (opt-out)', pPctLbl: 'caméras conformes',
+      prevBadge: 'ICI, CERTAINES CAMÉRAS RESPECTENT PERIMETER (MODE SCÈNE) — SÉCURITÉ EXCLUE',
+      prevSub: 'Si vous avez activé « ne me capte pas » (PERIMETER), les caméras concernées [à nommer, hors sécurité] sont configurées pour protéger toute la scène (mode scène v1) et émettre un reçu déclaratif. Caméras de sécurité exclues ; contact droits ci-dessous.',
+      pRecLbl: 'reçus émis ce mois-ci (déclarés par le lieu, mesurés)', pStoLbl: 'image déclarée stockée (mesurée par le lieu)', pPctLbl: 'caméras concernées déclarées conformes (mesuré)',
       pStatNote: 'Simple compteur sans PII : aucune liste de reçus, aucune corrélation entre visites.',
       btnDlJson: 'Télécharger perimeter',
       qrHead: 'QR Code SVG hors ligne (ISO/IEC 18004)',
@@ -652,10 +652,10 @@
       errKey: 'Format invalide : exactement 64 caractères hexadécimaux attendus pour Ed25519.',
       okKey: 'Clé publique Ed25519 valide (32 octets / 64 car. hex).',
       flagDesc: {
-        'no-face': 'Visage flouté en direct avant tout enregistrement',
-        'no-voice': 'Voix non captée ni transcrite',
-        'no-identify': 'Aucune reconnaissance faciale ni suivi d\'identité',
-        'no-retain': 'Zéro image conservée pour les personnes protégées'
+        'no-face': 'Scène entière masquée ou capture suspendue avant stockage (v1) ; floutage par personne = v2+',
+        'no-voice': 'Audio de la scène suspendu tant qu\'un signal est présent (v1)',
+        'no-identify': 'Demande de ne pas identifier la scène ; un capteur compatible s\'y engage',
+        'no-retain': 'Aucune image/son de la scène protégée retenu (déclaré par le lieu)'
       }
     },
     en: {
@@ -677,9 +677,9 @@
       stRec: 'Receipts / mo', stSto: 'Stored frames', stPct: '% honoured',
       btnDlHtml: 'Download Standalone perimeter.html',
       btnGoPilot: 'Open A4 Pilot Kit',
-      prevBadge: 'OUR CAMERAS HONOUR PERIMETER',
-      prevSub: 'When your "don\'t capture me" (PERIMETER) signal is active, our cameras redact on-device in real time and issue a locally verifiable receipt.',
-      pRecLbl: 'receipts issued this month', pStoLbl: 'frames stored (opt-out)', pPctLbl: 'cameras compliant',
+      prevBadge: 'HERE, SOME CAMERAS HONOUR PERIMETER (SCENE MODE) — SECURITY EXCLUDED',
+      prevSub: 'When your "don\'t capture me" (PERIMETER) signal is active, the covered cameras [to be named, security excluded] are configured to protect the whole scene (v1 scene mode) and issue a declarative receipt. Security cameras excluded; rights contact below.',
+      pRecLbl: 'receipts issued this month (venue-declared, measured)', pStoLbl: 'frames declared stored (venue-measured)', pPctLbl: 'covered cameras declared compliant (measured)',
       pStatNote: 'Simple zero-PII counter: no receipt list, no cross-visit correlation.',
       btnDlJson: 'Download perimeter',
       qrHead: 'Offline SVG QR Code (ISO/IEC 18004)',
@@ -693,10 +693,10 @@
       errKey: 'Invalid format: exactly 64 hexadecimal characters required for Ed25519.',
       okKey: 'Valid Ed25519 public key (32 bytes / 64 hex chars).',
       flagDesc: {
-        'no-face': 'Face redacted live before any recording',
-        'no-voice': 'Voice excluded and not transcribed',
-        'no-identify': 'Zero facial recognition or identity tracking',
-        'no-retain': 'Zero frames retained for opted-out visitors'
+        'no-face': 'Whole scene masked or capture paused before storage (v1); per-person blur = v2+',
+        'no-voice': 'Scene audio recording/transcription paused while a signal is present (v1)',
+        'no-identify': 'Request not to identify the scene; a compatible sensor commits not to',
+        'no-retain': 'No image/sound of the protected scene retained (venue-declared)'
       }
     }
   };
@@ -817,9 +817,9 @@
     document.getElementById('statsInputs').hidden = !showStats;
     document.getElementById('prevStatsWrap').hidden = !showStats;
     if (showStats) {
-      document.getElementById('pStatRec').textContent = document.getElementById('inStatRec').value || '0';
-      document.getElementById('pStatSto').textContent = document.getElementById('inStatSto').value || '0';
-      document.getElementById('pStatPct').textContent = (document.getElementById('inStatPct').value || '100') + ' %';
+      document.getElementById('pStatRec').textContent = document.getElementById('inStatRec').value || '—';
+      document.getElementById('pStatSto').textContent = document.getElementById('inStatSto').value || '—';
+      document.getElementById('pStatPct').textContent = document.getElementById('inStatPct').value ? document.getElementById('inStatPct').value + ' %' : '—';
     }
   }
 

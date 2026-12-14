@@ -20,7 +20,7 @@ struct ContentView: View {
                             Text(model.statusText)
                                 .font(.headline)
                             Text(model.isActive
-                                 ? "Les caméras qui te croisent te floutent en direct."
+                                 ? "Les caméras qui honorent le signal protègent toute la scène."
                                  : "Aucune protection active : les caméras enregistrent.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)

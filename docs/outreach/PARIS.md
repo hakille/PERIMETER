@@ -1,5 +1,7 @@
 # PARIS — Les 5 premiers lieux PERIMETER
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](../vision/DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Date :** 2026-12-07 — **Ville d'Amadou : Paris.**
 **Statut : personne n'a été contacté.** Aucun e-mail, formulaire,
 message ni appel envoyé ; aucun lieu n'a accepté quoi que ce soit.
@@ -54,12 +56,14 @@ visite plutôt que par un appel.)
   au siège. Si le club Opéra renvoie vers le siège, passer
   au n° 2 et revenir ensuite.
 
-### Message (109 mots)
+### Message (109 mots avant ajout mode scène — recompter avant envoi)
 
 > Bonjour, je m'appelle Amadou, je construis PERIMETER, un petit
 > standard ouvert qui permet à chacun de dire « ne me filmez
 > pas » aux caméras et aux lunettes — comme un robots.txt pour
-> les gens. Dans une salle de sport, entre vestiaires et miroirs,
+> les gens. Quand un signal est entendu, vos caméras floutent
+> tous les visages détectés de la scène, sans identifier
+> personne (mode scène). Dans une salle de sport, entre vestiaires et miroirs,
 > la vie privée compte plus qu'ailleurs. Je cherche un premier
 > lieu à Paris qui afficherait « Nos caméras respectent
 > PERIMETER » pendant une journée : un panneau à l'entrée et
@@ -87,12 +91,14 @@ visite plutôt que par un appel.)
   pour attirer des membres ; culture tech, décision rapide.
 - **Site :** https://www.espacecadet.com/
 
-### Message (118 mots)
+### Message (118 mots avant ajout mode scène — recompter avant envoi)
 
 > Bonjour, je m'appelle Amadou, je construis PERIMETER, un petit
 > standard ouvert qui permet à chacun de dire « ne me filmez
 > pas » aux caméras et aux lunettes — comme un robots.txt pour
-> les gens. Dans un coworking, vos membres passent des appels
+> les gens. Quand un signal est entendu, vos caméras floutent
+> tous les visages détectés de la scène, sans identifier
+> personne (mode scène). Dans un coworking, vos membres passent des appels
 > et travaillent sur des écrans sensibles : la confidentialité
 > est un vrai argument pour les attirer. Je cherche un premier
 > lieu à Paris qui afficherait « Nos caméras respectent
@@ -120,12 +126,14 @@ visite plutôt que par un appel.)
   « maison de quartier » d'`OUTREACH.md`.
 - **Site :** http://www.maisondubasbelleville.fr/ (en maintenance)
 
-### Message (116 mots)
+### Message (116 mots avant ajout mode scène — recompter avant envoi)
 
 > Bonjour, je m'appelle Amadou, je construis PERIMETER, un petit
 > standard ouvert qui permet à chacun de dire « ne me filmez
 > pas » aux caméras et aux lunettes — comme un robots.txt pour
-> les gens. Dans un centre social, la confiance est au cœur de
+> les gens. Quand un signal est entendu, vos caméras floutent
+> tous les visages détectés de la scène, sans identifier
+> personne (mode scène). Dans un centre social, la confiance est au cœur de
 > tout : un panneau « Nos caméras respectent PERIMETER » dit
 > à vos visiteurs qu'ici, on les respecte. Je cherche un premier
 > lieu à Paris pour un pilote d'une journée : un panneau à
@@ -148,18 +156,20 @@ visite plutôt que par un appel.)
 - **Pourquoi ce lieu :** café de spécialité indépendant, lieu
   calme où les clients travaillent et lisent ; le patron
   décide seul ; les clients y sont parfois filmés par
-  d'autres clients sans le savoir — le panneau les protège
+  d'autres clients sans le savoir — le panneau annoncerait l'engagement du lieu (caméras concernées, sécurité exclue)
   et distingue le café.
 - **Site :** https://cafedauteur.com/
 
-### Message (115 mots)
+### Message (115 mots avant ajout mode scène — recompter avant envoi)
 
 > Bonjour, je m'appelle Amadou, je construis PERIMETER, un petit
 > standard ouvert qui permet à chacun de dire « ne me filmez
 > pas » aux caméras et aux lunettes — comme un robots.txt pour
-> les gens. Dans un café, vos clients sont parfois filmés par
+> les gens. Quand un signal est entendu, vos caméras floutent
+> tous les visages détectés de la scène, sans identifier
+> personne (mode scène). Dans un café, vos clients sont parfois filmés par
 > d'autres clients, sans le savoir. Un panneau « Nos caméras
-> respectent PERIMETER » les protège et vous distingue. Je
+> respectent PERIMETER » annoncerait un engagement vérifiable et vous distinguerait. Je
 > cherche un premier lieu à Paris pour un pilote d'une journée :
 > un panneau à l'entrée et une page web, zéro euro, aucun
 > contrat. Je peux vous montrer la démo en 10 secondes, sur
@@ -186,12 +196,14 @@ visite plutôt que par un appel.)
   y est un argument.
 - **Site :** https://vertical-world.fr/
 
-### Message (110 mots)
+### Message (110 mots avant ajout mode scène — recompter avant envoi)
 
 > Bonjour, je m'appelle Amadou, je construis PERIMETER, un petit
 > standard ouvert qui permet à chacun de dire « ne me filmez
 > pas » aux caméras et aux lunettes — comme un robots.txt pour
-> les gens. Dans une salle d'escalade, entre vestiaires, enfants
+> les gens. Quand un signal est entendu, vos caméras floutent
+> tous les visages détectés de la scène, sans identifier
+> personne (mode scène). Dans une salle d'escalade, entre vestiaires, enfants
 > et zones communes filmées, la vie privée compte beaucoup. Je
 > cherche un premier lieu à Paris qui afficherait « Nos caméras
 > respectent PERIMETER » pendant une journée : un panneau à

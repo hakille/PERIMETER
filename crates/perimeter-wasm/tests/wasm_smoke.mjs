@@ -24,11 +24,11 @@ assert.equal(info.abi, 1);
 assert.equal(info.ed25519_enabled, true);
 console.log(`  ok — info: v${info.version}, abi=${info.abi}, ed25519=${info.ed25519_enabled} (${(wasmBytes.length / 1024).toFixed(1)} KB)`);
 
-// 2. Full 9-invariant Rust security audit inside WebAssembly
+// 2. Full 12-invariant Rust security audit inside WebAssembly
 const audit = wasm.audit();
 assert.equal(audit.all_passed, true, `WASM audit failed: ${JSON.stringify(audit)}`);
-assert.equal(audit.total, 9);
-assert.equal(audit.passed, 9);
+assert.equal(audit.total, 12);
+assert.equal(audit.passed, 12);
 console.log(`  ok — audit: ${audit.passed}/${audit.total} Rust invariants passed inside WASM`);
 
 // 3. Golden vectors inside WASM match sdk-web bit-for-bit
@@ -74,30 +74,45 @@ const vrBad = wasm.verifyReceipt(tampered, sigJson, placePubKey, 1798761600);
 assert.equal(vrBad.ok, false);
 console.log('  ok — verifyReceipt: tampered receipt rejected inside WASM');
 
-// 6. OpenXR spatial evaluation in WASM (allow: doctor vs regular camera)
+// 6. OpenXR scene-mode evaluation in WASM (authenticated allow only)
 const xrRegular = wasm.openxrEval({
   now_unix: 1798761600,
   scope: null,
-  bystanders: [{ id: 1, distance_m: 2.0, signal_json: sigJson }],
+  bystanders: [{ id: 1, distance_m: 2.0, face_region_2d: { x: 0, y: 0, w: 32, h: 32 }, signal_json: sigJson }],
 });
 assert.equal(xrRegular.ok, true);
+assert.equal(xrRegular.pairing, 'scene');
+assert.equal(xrRegular.scene_protected, true);
 assert.equal(xrRegular.protected_bystander_count, 1);
 assert.equal(xrRegular.passthrough_masks.length, 1);
 assert.equal(xrRegular.mute_microphone, true);
 
+// Scope word alone lifts nothing.
+const xrWordOnly = wasm.openxrEval({
+  now_unix: 1798761600,
+  scope: 'doctor',
+  bystanders: [{ id: 1, distance_m: 2.0, face_region_2d: { x: 0, y: 0, w: 32, h: 32 }, signal_json: sigJson }],
+});
+assert.equal(xrWordOnly.ok, true);
+assert.equal(xrWordOnly.mute_microphone, true);
+assert.equal(xrWordOnly.disable_face_recognition, true);
+
+// Authenticated allow (golden signal is bound to place key aa*32):
+// face/voice lifted, identify/retain never.
 const xrDoctor = wasm.openxrEval({
   now_unix: 1798761600,
   scope: 'doctor',
-  bystanders: [{ id: 1, distance_m: 2.0, signal_json: sigJson }],
+  place_public_key: 'aa'.repeat(32),
+  bystanders: [{ id: 1, distance_m: 2.0, face_region_2d: { x: 0, y: 0, w: 32, h: 32 }, signal_json: sigJson }],
 });
 assert.equal(xrDoctor.ok, true);
 assert.equal(xrDoctor.mute_microphone, false);
-assert.equal(xrDoctor.disable_face_recognition, false);
+assert.equal(xrDoctor.disable_face_recognition, true);
 assert.equal(xrDoctor.block_spatial_mesh_persistence, true);
-assert.equal(xrDoctor.passthrough_masks[0].block_identification, false);
+assert.equal(xrDoctor.passthrough_masks[0].block_identification, true);
 assert.equal(xrDoctor.passthrough_masks[0].mute_audio_sector, false);
 assert.equal(xrDoctor.passthrough_masks[0].forbid_mesh_retention, true);
-console.log('  ok — openxrEval: regular visor redacts all flags, doctor scope clears face/audio/id while keeping no-retain');
+console.log('  ok — openxrEval: scene mode; scope word alone lifts nothing; authenticated allow lifts face/voice only');
 
 // 7. Unlinkable Presence Commitment bit-for-bit parity (Rust WASM == sdk-web JS!)
 const saltHex = '11'.repeat(32);

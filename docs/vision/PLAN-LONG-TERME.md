@@ -1,5 +1,7 @@
 # PLAN LONG TERME — PERIMETER, 12 mois puis années 2 à 5
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Date :** 2026-12-07
 **Statut :** plan de travail, pas une promesse. Les jalons
 sont datés à partir de décembre 2026. Les coûts connus sont
@@ -27,7 +29,7 @@ suivants n'ont pas de sens.
 | Jalon | Propriétaire | Fait quand… |
 |---|---|---|
 | Démo testée sur le téléphone d'Amadou + 3 personnes extérieures | Amadou | 3 personnes comprennent en 10 s sans explication (`TEST-PHONE.md`) |
-| BLE réel entre 2 téléphones (2–3 m, rotation 15 min, floutage déclenché) | Amadou | Annonce de 10 octets reçue et floutage observé, noté dans `PROJECT.md` |
+| BLE réel entre 2 téléphones (2–3 m, rotation 15 min, floutage de toute la scène déclenché — mode scène v1 ; **non fait à ce jour**) | Amadou | Annonce de 10 octets reçue et floutage observé, noté dans `PROJECT.md` |
 | GATT réel entre 2 téléphones (signal signé lu en ≤ 5 s, vérifié, déconnexion) | Amadou | Lecture + vérification Ed25519 observées, notées |
 | v0.5 poussée sur GitHub + icônes PNG et vidéo ajoutées par `git push` classique | Amadou / Muse | Dépôt à jour, 80 fichiers + binaires |
 | Vidéo 60 secondes tournée (2 téléphones, un café) | Amadou | Vidéo réelle, pas le teaser IA (`VIDEO-60S.md`) |
@@ -78,7 +80,7 @@ en main.
 | Comptes développeurs créés (Apple, Google Play) | Amadou | Comptes créés, frais payés (voir coûts ci-dessous) |
 | Apps iOS et Android en TestFlight / bêta fermée | Amadou | Bêta fermée avec au moins 5 testeurs extérieurs |
 | Vague 2 envoyée (Google, Meta, Apple) avec le retour de la vague 1 | Amadou / Muse | Messages envoyés, tableau de suivi rempli |
-| SDK Web utilisé par une vraie caméra (même en test) | Développeur tiers / Amadou | Une caméra (même un prototype) appelle `honour.js` et floute |
+| SDK Web utilisé par une vraie caméra (même en test) | Développeur tiers / Amadou | Une caméra (même un prototype) appelle `honour.js` et floute tous les visages détectés de la scène quand un signal est présent |
 | v1.0 déclarée si les 6 éléments sont cochés | Amadou | `ROADMAP.md` mis à jour, annonce dans `CHANGELOG.md` |
 
 **Coûts du trimestre :** connus — Apple 99 $/an, Google Play
@@ -101,7 +103,7 @@ de l'année 2 — continuer, corriger, ou pivoter.
 |---|---|---|
 | Bilan public de l'année 1 (lieux, reçus, réponses, échecs) | Amadou | Un document public (dans `PROJECT.md` + `CHANGELOG.md`) : ce qui a marché, ce qui n'a pas marché, ce qu'on change |
 | 5 lieux à Paris (projection, voir `VISION.md` §4) | Amadou + lieux | 5 lieux affichent le panneau et émettent des reçus |
-| 100 personnes protégées (projection) | — | 100 personnes ont reçu au moins un reçu vérifié dans le mois (comptage agrégé et anonyme, voir `VISION.md` §4) |
+| 100 personnes ayant reçu un reçu vérifié (métrique définie ainsi, pas une protection garantie) (projection) | — | 100 personnes ont reçu au moins un reçu vérifié dans le mois (comptage agrégé et anonyme, voir `VISION.md` §4) |
 | Décision année 2 : v1.5 ou pivot | Amadou | Décision écrite dans `PROJECT.md`, avec les raisons |
 
 **Coûts du trimestre :** 0 € (que du temps).
@@ -130,7 +132,7 @@ ville (v1.5, voir `VERSIONS.md`).
 - 3 contributeurs extérieurs ont fait une contribution acceptée.
 - Site en 3 langues (FR / EN + une troisième selon les
   retours de la vague 1).
-- 1 000 personnes protégées (projection).
+- 1 000 personnes ayant reçu un reçu vérifié (métrique définie ainsi, pas une protection garantie) (projection).
 
 **Propriétaires :** Amadou (lieux, outreach), communauté
 (code, traductions, tests), un auditeur tiers (audit).
@@ -157,7 +159,7 @@ sans faire confiance à PERIMETER (v2.0).
   5 étapes sans accord d'aucun fabricant.
 - SDK multi-langages : Python en plus de Rust et du SDK Web,
   mêmes vecteurs de test.
-- 100 lieux, 10 000 personnes protégées (projection).
+- 100 lieux, 10 000 personnes ayant reçu un reçu vérifié (métrique définie ainsi, pas une protection garantie) (projection).
 
 **Propriétaires :** Amadou (EUDI, standard), communauté
 (SDK, robots), Commission européenne / États membres
@@ -203,7 +205,7 @@ remarque et que tout le monde respecte (v3.0).
 - Standard publié (recommandation ou RFC).
 - Respect au niveau du système par au moins un OS ou
   runtime XR.
-- 1 000 lieux, 100 000 personnes protégées (projection).
+- 1 000 lieux, 100 000 personnes ayant reçu un reçu vérifié (métrique définie ainsi, pas une protection garantie) (projection).
 - Gouvernance ouverte en place, avec des lieux, des
   développeurs et, si possible, un régulateur observateur.
 - Deuxième spec de la famille (KNOCK ou ME-FILE) seulement

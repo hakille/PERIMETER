@@ -6,7 +6,8 @@
  * `docs/specs/SPEC-V2.md` §5, and `docs/guides/VERIFY.md`.
  */
 
-import { VERSION_V2 } from './constants.js';
+import { PAIRING_MODE_SCENE, VERSION_V2 } from './constants.js';
+import { parseJsonStrict } from './json.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import {
   constantTimeEqual,
@@ -20,7 +21,7 @@ import {
   computeChainedEntryHash,
 } from './merkle.js';
 import {
-  FORBIDDEN_CANONICAL_RE,
+  isCanonicalToken,
   isHexString,
   isPlainObject,
   isUint32,
@@ -30,6 +31,7 @@ import {
   parseSignal,
   signalHash,
 } from './signal.js';
+import { utf8Bytes } from './crypto.js';
 
 /**
  * Strictly parse and validate a PERIMETER-2 receipt (JSON string or plain object).
@@ -40,11 +42,7 @@ import {
 export function parseReceipt(input) {
   let obj;
   if (typeof input === 'string') {
-    try {
-      obj = JSON.parse(input);
-    } catch (e) {
-      throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid receipt JSON: ${e.message}`);
-    }
+    obj = parseJsonStrict(input);
   } else {
     obj = input;
   }
@@ -59,6 +57,20 @@ export function parseReceipt(input) {
     throw new PerimeterError(
       ERROR_CODES.UNSUPPORTED_VERSION,
       `Unsupported receipt version: ${String(obj.version)}`
+    );
+  }
+
+  // pairing: absent (legacy receipt) reads as "scene", the only v1 mode.
+  // Any other value — including "person" — is rejected: per-person
+  // protection does not exist in v1 and must never be claimed.
+  if (
+    obj.pairing !== undefined &&
+    obj.pairing !== null &&
+    obj.pairing !== PAIRING_MODE_SCENE
+  ) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      'Invalid pairing: must be "scene" in v1 (no per-person mode)'
     );
   }
 
@@ -99,10 +111,10 @@ export function parseReceipt(input) {
     if (typeof obj.place_id !== 'string') {
       throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid place_id: expected string or null');
     }
-    if (FORBIDDEN_CANONICAL_RE.test(obj.place_id)) {
+    if (!isCanonicalToken(obj.place_id)) {
       throw new PerimeterError(
         ERROR_CODES.INVALID_CANONICAL_FIELD,
-        'Invalid place_id: contains forbidden canonical delimiter (|, :, ,) or ASCII control character'
+        'Invalid place_id: must match ^[a-z0-9][a-z0-9-]{0,63}$'
       );
     }
     placeId = obj.place_id;
@@ -121,6 +133,7 @@ export function parseReceipt(input) {
 
   return {
     version: VERSION_V2,
+    pairing: PAIRING_MODE_SCENE,
     cameras_seen: obj.cameras_seen,
     honoured: obj.honoured,
     stored: obj.stored,
@@ -143,6 +156,7 @@ export function serializeReceipt(receipt, opts = {}) {
   const compact = Boolean(opts && opts.compact);
   const out = {
     version: r.version,
+    pairing: r.pairing,
     cameras_seen: r.cameras_seen,
     honoured: r.honoured,
     stored: r.stored,
@@ -178,6 +192,7 @@ export function buildReceipt(signal, opts = {}) {
   const rawTimestamp = o.timestamp !== undefined ? o.timestamp : normalizeNow(undefined);
   const candidate = {
     version: VERSION_V2,
+    pairing: PAIRING_MODE_SCENE,
     cameras_seen: o.camerasSeen !== undefined ? o.camerasSeen : (o.cameras_seen !== undefined ? o.cameras_seen : 0),
     honoured: o.honoured !== undefined ? o.honoured : 0,
     stored: o.stored !== undefined ? o.stored : 0,
@@ -194,8 +209,8 @@ export function buildReceipt(signal, opts = {}) {
 }
 
 /**
- * Canonical string signed by a place's Ed25519 key (docs/specs/SPEC-V2.md §5.1).
- * Byte-for-byte identical to Rust `ReceiptV2::receipt_canonical_string()`.
+ * Legacy canonical string — kept only to read old vectors, no longer
+ * signed or verified. The signed form is `receiptCanonicalV3`.
  * @param {string | Record<string, unknown>} receipt
  * @returns {string}
  */
@@ -205,6 +220,54 @@ export function receiptCanonicalString(receipt) {
     `PERIMETER-2-RECEIPT|${r.cameras_seen}|${r.honoured}|${r.stored}|` +
     `${r.timestamp}|${r.place_id !== null ? r.place_id : ''}|${r.signal_hash}`
   );
+}
+
+/**
+ * Canonical v3 bytes of a receipt — the ONLY signed form since the
+ * 2026-12-14 hardening, byte-for-byte identical to Rust
+ * `ReceiptV2::receipt_canonical_v3()`: domain `PERIMETER-3-RECEIPT\0`,
+ * pairing, big-endian counters/timestamp, length-prefixed place_id and
+ * signal_hash. No separator collision is possible.
+ * @param {string | Record<string, unknown>} receipt
+ * @returns {Uint8Array}
+ */
+export function receiptCanonicalV3(receipt) {
+  const r = parseReceipt(receipt);
+  const parts = [utf8Bytes('PERIMETER-3-RECEIPT\0'), utf8Bytes(r.pairing), new Uint8Array([0])];
+  const pushU32 = (value) => {
+    const out = new Uint8Array(4);
+    new DataView(out.buffer).setUint32(0, value, false);
+    parts.push(out);
+  };
+  const pushU64 = (value) => {
+    const out = new Uint8Array(8);
+    new DataView(out.buffer).setBigUint64(0, BigInt(value), false);
+    parts.push(out);
+  };
+  const pushLp = (value) => {
+    const bytes = utf8Bytes(value);
+    pushU32(bytes.length);
+    parts.push(bytes);
+  };
+  pushU32(r.cameras_seen);
+  pushU32(r.honoured);
+  pushU32(r.stored);
+  pushU64(r.timestamp);
+  if (r.place_id === null) {
+    parts.push(new Uint8Array([0]));
+  } else {
+    parts.push(new Uint8Array([1]));
+    pushLp(r.place_id);
+  }
+  pushLp(r.signal_hash);
+  const total = parts.reduce((acc, part) => acc + part.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
 }
 
 /**
@@ -222,9 +285,9 @@ export function verifyReceipt(receipt, signal, now) {
 
   const checks = {
     signal_hash_matches: constantTimeEqual(r.signal_hash, signalHash(s)),
-    signal_valid_at_receipt: r.timestamp <= s.expires_at,
+    signal_valid_at_receipt: r.timestamp >= s.issued_at && r.timestamp <= s.expires_at,
     stored_is_zero: r.stored === 0,
-    honoured_all_seen: r.honoured === r.cameras_seen,
+    honoured_all_seen: r.cameras_seen > 0 && r.honoured === r.cameras_seen,
     timestamp_not_in_future: r.timestamp <= t,
     camera_signature_valid: null,
   };
@@ -252,7 +315,7 @@ export function verifyReceipt(receipt, signal, now) {
  */
 export async function signReceiptEd25519(receipt, secretKey, opts = {}) {
   const r = parseReceipt(receipt);
-  const sigHex = await signEd25519(receiptCanonicalString(r), secretKey, opts);
+  const sigHex = await signEd25519(receiptCanonicalV3(r), secretKey, opts);
   return {
     ...r,
     camera_signature: sigHex,
@@ -273,7 +336,7 @@ export async function verifyReceiptSignature(receipt, placePublicKey, opts = {})
   if (r.camera_signature === null) {
     return null;
   }
-  return verifyEd25519(receiptCanonicalString(r), placePublicKey, r.camera_signature, opts);
+  return verifyEd25519(receiptCanonicalV3(r), placePublicKey, r.camera_signature, opts);
 }
 
 /**
@@ -305,7 +368,8 @@ export async function verifyReceiptSigned(receipt, signal, placePublicKey, now, 
   };
   return {
     checks,
-    ok: base.ok,
+    // A present-but-invalid signature is never displayed "ok".
+    ok: base.ok && sigValid !== false,
     fullyVerifiedWithSignature: base.ok && sigValid === true,
   };
 }
@@ -396,7 +460,7 @@ export async function verifyReceiptChain(receipts, signal, opts = {}) {
 
   for (let i = 0; i < parsedReceipts.length; i++) {
     const r = parsedReceipts[i];
-    const canon = receiptCanonicalString(r);
+    const canon = Array.from(receiptCanonicalV3(r)).join(',');
 
     if (seenCanon.has(canon)) {
       replays.push({ index: i, duplicateOf: seenCanon.get(canon) });
@@ -456,7 +520,7 @@ export async function verifyReceiptChain(receipts, signal, opts = {}) {
     results.push({
       index: i,
       checks,
-      ok: base.ok,
+      ok: base.ok && sigValid !== false,
       fullyVerifiedWithSignature,
       matchedKey,
     });

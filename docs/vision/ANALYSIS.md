@@ -1,5 +1,7 @@
 # ANALYSE — PERIMETER, analyse honnête et profonde
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Date :** 2026-12-07
 **Statut :** analyse de travail, pas une étude de marché
 professionnelle. Les faits cités sont ceux du projet
@@ -58,11 +60,12 @@ avant la capture, pas après.
   enregistrent.
 - **CEPD, 13 octobre 2026** : l'enregistrement doit être
   clairement apparent (cité dans `SPEC.md` §8 et `GLASSES.md`).
-- **Règlement (UE) 2024/1183 (EUDI Wallet)** : chaque État
-  membre offre au moins un portefeuille d'identité numérique
+- **Règlement (UE) 2024/1183 (EUDI Wallet, non intégré à
+  PERIMETER)** : chaque État membre offre au moins un
+  portefeuille d'identité numérique
   européen gratuit au plus tard le 24 décembre 2026 ; banques,
   énergie, transports, santé, télécoms et grandes plateformes
-  doivent l'accepter au plus tard le 24 décembre 2027.
+  relèvent d'obligations d'acceptation limitées à certaines catégories, à la demande volontaire de l'utilisateur (pas une acceptation générale de PERIMETER).
 
 ### 2.2 Les projections (étiquetées comme telles — pas des faits)
 
@@ -150,7 +153,7 @@ il faut le regarder en face :
 | **Le reçu** : la personne voit qui a respecté | DNT n'avait aucune preuve ; PERIMETER en a une, vérifiable localement | Que les lieux émettent vraiment des reçus, et que les gens les lisent |
 | **Le lieu y gagne** : panneau visible, argument de confiance, clientèle | DNT ne rapportait rien à celui qui respectait | Qu'un lieu gagne réellement des clients avec le panneau (pilote `PILOT.md`) |
 | **Le signal est local et court** (quelques mètres, 15 min) | DNT suivait l'utilisateur partout sur le web ; PERIMETER ne suit personne | Que la portée courte suffit (test BLE réel, 2–3 m) |
-| **Le régulateur a déjà posé la question** (CNIL, CEPD) | DNT n'avait pas de régulateur qui demandait un indicateur visible | Qu'un régulateur cite PERIMETER ou un format équivalent dans ses lignes directrices |
+| **Vigilance des régulateurs** (CNIL, CEPD — ni approbation ni demande de PERIMETER) | DNT n'avait pas ce contexte de vigilance/transparence | Qu'un régulateur cite PERIMETER ou un format équivalent dans ses lignes directrices |
 
 **Jugement honnête :** ces différences sont réelles, mais
 aucune n'a encore été prouvée sur le terrain. DNT est la
@@ -282,10 +285,13 @@ le reconnaître (voir `VISION.md` §5, futur C).
   à chaque coin de rue, ignoré comme les cookies.
   Mitigation : réglé une fois, silencieux par défaut,
   vérifiable par le reçu (SPEC.md §8).
-- **Détournement de l'appariement.** L'appariement local
-  sert à identifier justement ceux qui ont refusé.
-  Mitigation : appariement local, éphémère, code ouvert,
-  visage jamais envoyé (SPEC.md §8, `SECURITY.md`).
+- **Détournement de l'appariement.** Un appariement
+  signal↔visage servirait à identifier justement ceux qui ont
+  refusé. Mitigation décidée le 2026-12-14 : **aucun
+  appariement en sémantique v1** — mode scène, toute la scène
+  protégée, aucune identité retenue, code ouvert, visage jamais
+  envoyé. Le risque résiduel est le sur-floutage et l'abus, pas
+  l'association. Par personne = v2+ seulement.
 - **Un incident de sécurité.** Une faille qui permet de
   suivre des personnes via leur signal, ou de falsifier
   des reçus à grande échelle. Mitigation : rotation des

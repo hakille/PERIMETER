@@ -398,6 +398,37 @@ export function hmacSha256Hex(key, message) {
   return bytesToHex(hmacSha256Bytes(key, message));
 }
 
+/**
+ * HKDF-SHA-256 (RFC 5869) extract+expand. Parity with Rust `hkdf_sha256`.
+ * @param {Uint8Array | string} salt
+ * @param {Uint8Array | string} ikm
+ * @param {Uint8Array | string} info
+ * @param {number} length output bytes (1..=8160)
+ * @returns {Uint8Array}
+ */
+export function hkdfSha256(salt, ikm, info, length) {
+  if (!Number.isSafeInteger(length) || length < 1 || length > 8160) {
+    throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'HKDF length must be in 1..=8160');
+  }
+  const saltBytes = salt === null || salt === undefined ? new Uint8Array(32) : toUint8Array(salt);
+  const prk = hmacSha256Bytes(saltBytes.length === 0 ? new Uint8Array(32) : saltBytes, toUint8Array(ikm));
+  const infoBytes = toUint8Array(info);
+  const out = new Uint8Array(length);
+  let previous = new Uint8Array(0);
+  let offset = 0;
+  for (let counter = 1; offset < length; counter++) {
+    const input = new Uint8Array(previous.length + infoBytes.length + 1);
+    input.set(previous, 0);
+    input.set(infoBytes, previous.length);
+    input[input.length - 1] = counter;
+    previous = hmacSha256Bytes(prk, input);
+    const take = Math.min(32, length - offset);
+    out.set(previous.subarray(0, take), offset);
+    offset += take;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Async WebCrypto Ed25519 (with custom provider injection + honest refusal)
 // ---------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 # OUTREACH — Trouver le premier lieu qui respecte PERIMETER
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](../vision/DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 > **✅ Ville choisie : Paris (2026-12-07).**
 > Les 5 premiers lieux parisiens sont prêts dans `PARIS.md`
 > (salle de sport, coworking, maison de quartier, café,
@@ -19,8 +21,11 @@ sont des **types de lieux à chercher à [Ville / quartier d'Amadou
 pas un droit. Un lieu ne peut pas promettre d'éteindre ses
 caméras de sécurité obligatoires, et ne peut pas forcer les
 lunettes de ses visiteurs. Ce qu'il promet : **ses propres
-caméras** respectent le signal, il l'affiche, et il le prouve
-par sa politique publiée. Voir `SPEC.md` §8 et §10.
+caméras concernées** sont configurées pour protéger toute la
+scène (v1, mode scène) quand un signal est présent, il
+l'affiche avec ses exceptions (sécurité exclue), et sa
+politique publiée rend l'engagement attribuable — sans prouver
+l'honnêteté. Voir `SPEC.md` §8 et §10.
 
 ---
 
@@ -74,12 +79,14 @@ plus élevé qu'avec un smartphone. Vos visiteurs le ressentent
 déjà, même s'ils ne le disent pas.
 
 **Ce que c'est (30 secondes)**
-PERIMETER est un petit standard ouvert, comme le `robots.txt`
-du web : une personne règle une fois « ne pas enregistrer mon
-visage, ne pas m'identifier, ne rien retenir de moi », et les
-caméras qui respectent le standard la floutent en direct et
-lui donnent un reçu. Aucun compte, aucun cloud, aucun visage
-envoyé nulle part.
+PERIMETER est un petit protocole ouvert en discussion, comme
+le `robots.txt` du web : une personne règle une fois « ne pas
+enregistrer mon visage, ne pas m'identifier, ne rien retenir
+de moi ». En v1, la présence du signal déclencherait la
+protection de toute la scène (mode scène) sur les caméras
+concernées d'un lieu adoptant, avec un reçu déclaratif. Aucun
+lieu ni fabricant ne l'a encore adopté ; la protection ciblée
+par personne est v2+.
 
 **Ce que votre lieu fait (3 gestes, un après-midi)**
 1. Vous affichez à l'entrée : « Nos caméras respectent
@@ -90,10 +97,11 @@ envoyé nulle part.
    panneau veut dire, et quoi répondre si un visiteur demande.
 
 **Ce que vous y gagnez**
-La confiance de vos visiteurs, un argument visible face à vos
-concurrents, et une longueur d'avance sur une question que les
-régulateurs (CNIL, CEPD) ont déjà posée. Coût : zéro euro,
-un panneau et une page web.
+La confiance de vos visiteurs et un argument visible. La CNIL
+a appelé à la vigilance et le CEPD a encouragé transparence et
+minimisation ; ils n'ont ni approuvé ni demandé PERIMETER.
+Licence du protocole gratuite ; mise en œuvre (configuration,
+tests, panneau, droits) à la charge du lieu.
 
 **Ce que ce n'est pas**
 Ce n'est pas un droit opposable à vos caméras de sécurité

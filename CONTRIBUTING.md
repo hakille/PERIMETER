@@ -39,7 +39,7 @@ fait gagner une couche »).
 
 ## Tester avant de proposer
 
-### 1. Workspace Rust (`crates/perimeter-core` + `crates/perimeter-wasm`)
+### 1. Workspace Rust (`crates/perimeter-core` + `crates/perimeter-wasm` + `crates/perimeter-uniffi`)
 
 Depuis la racine du dépôt :
 
@@ -49,6 +49,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy --workspace --features ed25519 --all-targets -- -D warnings
 cargo test --workspace
 cargo test --workspace --features ed25519
+cargo test -p perimeter-uniffi --features ed25519  # pont UniFFI seul
 cargo run -p perimeter-core -- example
 cargo run -p perimeter-core -- exchange
 cargo run -p perimeter-core -- audit
@@ -137,6 +138,10 @@ exécute automatiquement les **5 jobs parallèles** (`rust`, `wasm`,
   (`cafe-lexemple`), graines de test fixes, jamais de vraie
   clé secrète, jamais de chemin local personnel.
 - Tout fichier texte doit être encodé en UTF-8.
+- Contrat UniFFI : la source de vérité unique est
+  `crates/perimeter-uniffi/src/perimeter.udl` (voir le `README.md`
+  de cette crate et `MERGE.md`) ; toute modification exige de
+  régénérer les liaisons Swift/Kotlin et de le dire dans la PR.
 
 ## Code de conduite
 

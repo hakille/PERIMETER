@@ -2,6 +2,13 @@ package com.hakille.perimeter
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattServer
+import android.bluetooth.BluetoothGattServerCallback
+import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
@@ -12,267 +19,365 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
 
 /**
- * PERIMETER-2 — diffusion BLE et cadrage GATT sur Android (SPEC-V2.md §2, SPEC-GATT.md).
+ * Radio BLE Android PERIMETER-2 : émission, scan « mode scène » et serveur
+ * GATT signal. Le codec pur vit dans `PerimeterBleCodec.kt`.
  *
- * État : **câblage protocole v0.6.0, NON TESTÉ sur un vrai téléphone Android.**
- * Ce fichier vise Android Studio (minSdk 26, targetSdk 35) mais n'a jamais
- * tourné sur matériel physique : la radio, les permissions d'exécution Android 12+
- * (`BLUETOOTH_ADVERTISE` / `BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT`), la portée et
- * la lecture GATT restent à valider sur deux téléphones réels
- * (voir `docs/guides/TEST-PHONE.md`).
+ * État honnête : **jamais testé sur un téléphone physique.** Le câblage
+ * (cycle de vie, permissions runtime Android 12+, paquet ≤ 31 octets,
+ * rotation, arrêt) est codé et compile-vérifié hors appareil ; la radio
+ * réelle, la portée et la lecture GATT restent à mesurer sur le Pixel 9
+ * (voir `pilot-paris/BLE-TEST-PROTOCOL.md`, partie C).
  *
- * BUDGET 31 OCTETS (BLE legacy) :
- * - Paquet primaire `AdvertiseData` : 3 octets de drapeaux BLE (ajoutés par Android)
- *   + 28 octets de `ServiceData` (1 o longueur + 1 o type 0x21 + 16 o UUID 128-bit
- *   + 10 o charge utile PERIMETER-2) = **31 octets exacts**.
- * - `scanResponse` : porte l'UUID de service `...0001` (18 octets), ce qui évite
- *   `ADVERTISE_FAILED_DATA_TOO_LARGE` tout en restant filtrable par les scanners.
- * - `.setConnectable(true)` : requis pour permettre la lecture GATT sans appairage
- *   de la caractéristique signal `...0002` (SPEC-GATT.md §2–3).
+ * Format émis (voir `PerimeterBleCodec.kt` pour le détail octet par octet) :
+ * paquet primaire de 31 octets exacts (drapeaux Android 3 o + service data
+ * 128 bits 28 o dont charge utile 10 o), réponse de scan de 18 octets
+ * portant l'UUID de service. Ni nom, ni puissance TX.
  *
- * UUIDs PROVISOIRES (SPEC-V2.md §2.1, SPEC-GATT.md §2.1) : non attribués par le
- * Bluetooth SIG, à valider avant standardisation.
- */
-object PerimeterBle {
-    /** UUID de service PERIMETER-2 (provisoire). */
-    val SERVICE_UUID: UUID = UUID.fromString("50455249-4D45-5445-5200-000000000001")
-    /** Caractéristique GATT « signal complet » en lecture seule (SPEC-GATT.md §2.1). */
-    val GATT_SIGNAL_CHAR_UUID: UUID = UUID.fromString("50455249-4D45-5445-5200-000000000002")
-    /** Caractéristique GATT « reçu v2 » en lecture seule (SPEC-GATT.md §2.1). */
-    val GATT_RECEIPT_CHAR_UUID: UUID = UUID.fromString("50455249-4D45-5445-5200-000000000003")
-
-    /** Version de l'annonce BLE (octet 0). Toute autre valeur = ignorée. */
-    const val ADVERTISEMENT_VERSION: Byte = 0x02
-    /** Taille exacte de la charge utile BLE (SPEC-V2.md §2.2). */
-    const val PAYLOAD_LENGTH = 10
-    /** Taille maximale d'une charge GATT (2 octets u16 LE + JSON UTF-8). */
-    const val GATT_MAX_PAYLOAD_BYTES = 512
-    /** Durée maximale d'une session GATT en secondes (SPEC-GATT.md §3). */
-    const val GATT_SESSION_TIMEOUT_SECS = 5L
-    /** Durée de rotation de l'`ephemeral_id` en secondes (15 minutes). */
-    const val EPHEMERAL_ID_ROTATION_SECS = 900L
-
-    /**
-     * Construit la charge utile BLE de 10 octets, ordre fixe :
-     * `[version, flags, expires_at LE u32, ephemeral_id LE u32]`.
-     * Identique à `BleAdvertisement::encode` dans `perimeter-core`.
-     */
-    fun payload(
-        noFace: Boolean, noVoice: Boolean, noIdentify: Boolean, noRetain: Boolean,
-        expiresAt: UInt, ephemeralId: UInt
-    ): ByteArray {
-        val flags = (if (noFace) 0x01 else 0) or (if (noVoice) 0x02 else 0) or
-            (if (noIdentify) 0x04 else 0) or (if (noRetain) 0x08 else 0)
-        return ByteBuffer.allocate(PAYLOAD_LENGTH)
-            .order(ByteOrder.LITTLE_ENDIAN)
-            .put(ADVERTISEMENT_VERSION)
-            .put(flags.toByte())
-            .putInt(expiresAt.toInt())
-            .putInt(ephemeralId.toInt())
-            .array()
-    }
-
-    /** Données décodées d'une annonce BLE, ou `null` si invalide. */
-    data class Decoded(val flags: Int, val expiresAt: UInt, val ephemeralId: UInt)
-
-    /** Décode une charge utile BLE de 10 octets. `null` si : taille ≠ 10,
-     *  version ≠ 0x02, ou bit réservé (4–7) à 1. */
-    fun decode(bytes: ByteArray): Decoded? {
-        if (bytes.size != PAYLOAD_LENGTH) return null
-        if (bytes[0] != ADVERTISEMENT_VERSION) return null
-        if (bytes[1].toInt() and 0xF0 != 0) return null
-        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        buf.get() // version
-        val flags = buf.get().toInt() and 0xFF
-        val expires = buf.int.toUInt()
-        val ephemeral = buf.int.toUInt()
-        return Decoded(flags, expires, ephemeral)
-    }
-
-    /** `true` si l'annonce est expirée à l'instant `nowUnix` (secondes Unix). */
-    fun isExpired(expiresAt: UInt, nowUnix: Long = System.currentTimeMillis() / 1000L): Boolean {
-        return nowUnix > expiresAt.toLong()
-    }
-
-    /**
-     * Encode un JSON (signal ou reçu) au format GATT (SPEC-GATT.md §2.2) :
-     * `[0..2]` longueur u16 petit-boutiste + `[2..]` JSON UTF-8, max 512 octets.
-     * Retourne `null` si vide ou > `GATT_MAX_PAYLOAD_BYTES`.
-     */
-    fun encodeGattPayload(json: String): ByteArray? {
-        val utf8 = json.toByteArray(Charsets.UTF_8)
-        if (utf8.isEmpty() || utf8.size + 2 > GATT_MAX_PAYLOAD_BYTES) return null
-        return ByteBuffer.allocate(utf8.size + 2)
-            .order(ByteOrder.LITTLE_ENDIAN)
-            .putShort(utf8.size.toShort())
-            .put(utf8)
-            .array()
-    }
-
-    /**
-     * Décode une charge GATT `[u16 LE len][UTF-8 JSON]`.
-     * Rejette les charges < 2 octets, > 512 octets ou tronquées.
-     */
-    fun decodeGattPayload(bytes: ByteArray): String? {
-        if (bytes.size < 2) return null
-        val declared = (bytes[0].toInt() and 0xFF) or ((bytes[1].toInt() and 0xFF) shl 8)
-        if (declared <= 0 || declared + 2 > GATT_MAX_PAYLOAD_BYTES) return null
-        if (bytes.size != declared + 2) return null
-        return try {
-            String(bytes, 2, declared, Charsets.UTF_8)
-        } catch (_: Exception) {
-            null
-        }
-    }
-}
-
-/**
- * Émetteur / scanner BLE Android — **NON TESTÉ sur téléphone physique.**
- *
- * TODO (téléphone Android réel requis) :
- * 1. Demander les permissions d'exécution Android 12+ (`BLUETOOTH_ADVERTISE`,
- *    `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`) avant d'appeler `startAdvertising`,
- *    avec explication claire en français.
- * 2. Mesurer la portée à 2–3 m (`ADVERTISE_TX_POWER_LOW`, `ADVERTISE_MODE_BALANCED`)
- *    et vérifier qu'aucun `ADVERTISE_FAILED_DATA_TOO_LARGE` ne survient.
- * 3. Brancher `BluetoothGattServer` pour servir la caractéristique Read `...0002`
- *    (SPEC-GATT.md §2–4) sans appairage.
- * 4. Oublier chaque identifiant éphémère en fin de session (jamais journalisé).
+ * Rôles, tous optionnels selon les permissions accordées :
+ * - `BLUETOOTH_ADVERTISE` : émission de l'annonce (le rôle principal).
+ * - `BLUETOOTH_SCAN` : scan filtré PERIMETER → réaction mode scène
+ *   (protection par présence, `ScenePresence`).
+ * - `BLUETOOTH_CONNECT` : serveur GATT lecture seule `...0002` servant le
+ *   signal JSON courant (SPEC-GATT.md §2–4), sans appairage. La
+ *   caractéristique reçu `...0003` n'est **pas** servie en v1.
+ * Refuser SCAN ou CONNECT n'empêche pas d'émettre.
  */
 class PerimeterBleManager(context: Context) {
 
-    private val appContext = context.applicationContext
-    private val bluetoothManager =
-        appContext.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-
-    /** Accesseurs dynamiques : fonctionnent même si le Bluetooth est activé après le lancement. */
-    private val advertiser: BluetoothLeAdvertiser?
-        get() = bluetoothManager.adapter?.bluetoothLeAdvertiser
-
-    private val scanner: BluetoothLeScanner?
-        get() = bluetoothManager.adapter?.bluetoothLeScanner
-
-    /** Drapeaux du dernier signal valide (non expiré) vu, ou `null`. */
-    var lastSeenFlags: Int? = null
-        private set
-
-    var isAdvertising: Boolean = false
-        private set
-
-    var lastAdvertiseError: Int? = null
-        private set
-
-    private fun hasAdvertisePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.checkSelfPermission(
-                appContext,
-                Manifest.permission.BLUETOOTH_ADVERTISE
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
+    /** État radio remonté à l'UI. `Advertising` n'est vrai qu'après `onStartSuccess`. */
+    sealed interface State {
+        data object Off : State
+        data object Starting : State
+        data object Advertising : State
+        data object PermissionMissing : State
+        data object BluetoothOff : State
+        data object Unsupported : State
+        data class AdvertiseError(val errorCode: Int) : State
     }
 
-    private fun hasScanPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.checkSelfPermission(
-                appContext,
-                Manifest.permission.BLUETOOTH_SCAN
-            ) == PackageManager.PERMISSION_GRANTED
+    private val appContext = context.applicationContext
+    private val bluetoothManager =
+        appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+
+    /** Accesseurs dynamiques : fonctionnent même si le Bluetooth est activé après le lancement. */
+    private val adapter: BluetoothAdapter?
+        get() = bluetoothManager?.adapter
+    private val advertiser: BluetoothLeAdvertiser?
+        get() = adapter?.bluetoothLeAdvertiser
+    private val scanner: BluetoothLeScanner?
+        get() = adapter?.bluetoothLeScanner
+
+    /** Appelé sur le fil de la pile Bluetooth : l'appelant repasse sur le fil principal. */
+    var onStateChanged: ((State) -> Unit)? = null
+    /** Drapeaux agrégés de la scène + instant de vue (mode scène). Jamais d'`ephemeral_id`. */
+    var onSceneSeen: ((flags: Int, seenAtUnix: Long) -> Unit)? = null
+
+    var state: State = State.Off
+        private set
+
+    var isGattServing: Boolean = false
+        private set
+    var isScanning: Boolean = false
+        private set
+
+    private var wantedPayload: ByteArray? = null
+    private var signalJsonSupplier: (() -> String?)? = null
+    private var gattServer: BluetoothGattServer? = null
+    private var receiverRegistered = false
+    private var sceneFlags: Int? = null
+    private var sceneSeenAtUnix: Long = 0L
+
+    private fun setState(newState: State) {
+        state = newState
+        onStateChanged?.invoke(newState)
+    }
+
+    fun hasAdvertisePermission(): Boolean = hasPermission(Manifest.permission.BLUETOOTH_ADVERTISE)
+    fun hasScanPermission(): Boolean = hasPermission(Manifest.permission.BLUETOOTH_SCAN)
+    fun hasConnectPermission(): Boolean = hasPermission(Manifest.permission.BLUETOOTH_CONNECT)
+
+    private fun hasPermission(permission: String): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(appContext, permission) ==
+                PackageManager.PERMISSION_GRANTED
         } else {
-            true
+            true // API ≤ 30 : permissions Bluetooth accordées à l'installation.
+        }
+
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                BluetoothAdapter.STATE_ON -> if (wantedPayload != null) startRadio()
+                BluetoothAdapter.STATE_OFF -> {
+                    isScanning = false
+                    isGattServing = false
+                    if (wantedPayload != null) setState(State.BluetoothOff)
+                }
+            }
         }
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
-            isAdvertising = true
-            lastAdvertiseError = null
+            setState(State.Advertising)
         }
 
         override fun onStartFailure(errorCode: Int) {
-            isAdvertising = false
-            lastAdvertiseError = errorCode
+            // Jamais d'échec silencieux : le code remonte à l'écran.
+            setState(State.AdvertiseError(errorCode))
         }
     }
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val record = result.scanRecord ?: return
-            val payload = record.getServiceData(ParcelUuid(PerimeterBle.SERVICE_UUID))
-                ?: return
+            val payload = result.scanRecord
+                ?.getServiceData(ParcelUuid(PerimeterBle.SERVICE_UUID)) ?: return
             val decoded = PerimeterBle.decode(payload) ?: return
-            if (PerimeterBle.isExpired(decoded.expiresAt)) return
-            // Règle d'or (SPEC.md §4) : en cas de doute, on respecte le drapeau
-            // le plus protecteur. L'ephemeralId n'est jamais stocké ni journalisé.
-            lastSeenFlags = decoded.flags
+            val now = System.currentTimeMillis() / 1000L
+            if (PerimeterBle.isExpired(decoded.expiresAt, now)) return
+            // Mode scène : on ne garde que les drapeaux agrégés, jamais
+            // l'ephemeral_id ni l'adresse de l'appareil vu.
+            sceneFlags = ScenePresence.mergeFlags(sceneFlags, sceneSeenAtUnix, decoded.flags, now)
+            sceneSeenAtUnix = now
+            onSceneSeen?.invoke(sceneFlags ?: decoded.flags, now)
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            isScanning = false
+        }
+    }
+
+    private val gattCallback = object : BluetoothGattServerCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onCharacteristicReadRequest(
+            device: BluetoothDevice, requestId: Int, offset: Int,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            val server = gattServer ?: return
+            if (characteristic.uuid != PerimeterBle.GATT_SIGNAL_CHAR_UUID) {
+                server.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, 0, null)
+                return
+            }
+            val bytes = signalJsonSupplier?.invoke()
+                ?.let { PerimeterBle.encodeGattPayload(it) }
+            if (bytes == null) {
+                server.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, 0, null)
+                return
+            }
+            if (offset > bytes.size) {
+                server.sendResponse(
+                    device, requestId, BluetoothGatt.GATT_INVALID_OFFSET, offset, null
+                )
+                return
+            }
+            // Lecture longue : la pile BLE fragmente selon le MTU négocié,
+            // on sert la tranche demandée (SPEC-GATT.md §6).
+            server.sendResponse(
+                device, requestId, BluetoothGatt.GATT_SUCCESS, offset,
+                bytes.copyOfRange(offset, bytes.size)
+            )
         }
     }
 
     /**
-     * Démarre l'annonce BLE PERIMETER-2 (31 o primaires + scanResponse avec
-     * UUID de service) et le scan en parallèle si les permissions Android 12+
-     * sont accordées et que le Bluetooth est actif.
+     * Démarre (ou redémarre avec une nouvelle charge) l'émission, le scan
+     * mode scène et le serveur GATT, selon les permissions accordées.
+     * [signalJsonSupplier] fournit le JSON courant lu en GATT : il doit
+     * correspondre à l'annonce en cours (même `ephemeral_id`).
      */
+    fun start(payload: ByteArray, signalJsonSupplier: () -> String?) {
+        require(payload.size == PerimeterBle.PAYLOAD_LENGTH) { "charge utile de 10 octets requise" }
+        wantedPayload = payload.copyOf()
+        this.signalJsonSupplier = signalJsonSupplier
+        registerBluetoothReceiver()
+        startRadio()
+    }
+
+    /** Nouvelle charge (rotation d'`ephemeral_id`, changement de drapeaux) : ré-émet. */
+    fun updatePayload(payload: ByteArray) {
+        val supplier = signalJsonSupplier ?: return
+        start(payload, supplier)
+    }
+
+    /** Arrêt complet : radio coupée, serveur GATT fermé, scène oubliée. */
     @SuppressLint("MissingPermission")
-    fun startAdvertising(payload: ByteArray) {
-        if (payload.size != PerimeterBle.PAYLOAD_LENGTH) return
-
-        val currentAdvertiser = advertiser
-        if (currentAdvertiser != null && hasAdvertisePermission()) {
-            val settings = AdvertiseSettings.Builder()
-                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
-                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_LOW)
-                .setConnectable(true)
-                .build()
-
-            // Paquet primaire : 3 B flags + 28 B ServiceData (UUID 128-bit + 10 B) = 31 B exact.
-            val primaryData = AdvertiseData.Builder()
-                .addServiceData(ParcelUuid(PerimeterBle.SERVICE_UUID), payload)
-                .setIncludeDeviceName(false)
-                .setIncludeTxPowerLevel(false)
-                .build()
-
-            // Réponse de scan : porte l'UUID de service (18 B) sans dépasser les 31 B primaires.
-            val scanResponse = AdvertiseData.Builder()
-                .addServiceUuid(ParcelUuid(PerimeterBle.SERVICE_UUID))
-                .setIncludeDeviceName(false)
-                .setIncludeTxPowerLevel(false)
-                .build()
-
-            currentAdvertiser.startAdvertising(settings, primaryData, scanResponse, advertiseCallback)
-        }
-
-        val currentScanner = scanner
-        if (currentScanner != null && hasScanPermission()) {
-            val filter = ScanFilter.Builder()
-                .setServiceUuid(ParcelUuid(PerimeterBle.SERVICE_UUID))
-                .build()
-            val scanSettings = ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
-                .build()
-            currentScanner.startScan(listOf(filter), scanSettings, scanCallback)
-        }
+    fun stop() {
+        wantedPayload = null
+        signalJsonSupplier = null
+        sceneFlags = null
+        if (hasAdvertisePermission()) advertiser?.stopAdvertising(advertiseCallback)
+        if (hasScanPermission()) scanner?.stopScan(scanCallback)
+        isScanning = false
+        closeGattServer()
+        unregisterBluetoothReceiver()
+        setState(State.Off)
     }
 
     @SuppressLint("MissingPermission")
-    fun stop() {
-        if (hasAdvertisePermission()) {
-            advertiser?.stopAdvertising(advertiseCallback)
+    private fun startRadio() {
+        val payload = wantedPayload ?: return
+        val currentAdapter = adapter
+        if (currentAdapter == null) {
+            setState(State.Unsupported)
+            return
         }
-        if (hasScanPermission()) {
-            scanner?.stopScan(scanCallback)
+        if (!hasAdvertisePermission()) {
+            setState(State.PermissionMissing)
+            return
         }
-        isAdvertising = false
+        if (!currentAdapter.isEnabled) {
+            setState(State.BluetoothOff)
+            return
+        }
+        val currentAdvertiser = advertiser
+        if (currentAdvertiser == null || !currentAdapter.isMultipleAdvertisementSupported) {
+            setState(State.Unsupported)
+            return
+        }
+
+        setState(State.Starting)
+        // Même callback réutilisé : arrêter avant de relancer, sinon
+        // ADVERTISE_FAILED_ALREADY_STARTED (code 3) à chaque rotation.
+        currentAdvertiser.stopAdvertising(advertiseCallback)
+
+        val settings = AdvertiseSettings.Builder()
+            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED) // ~250 ms (spec : 200–500 ms)
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_LOW) // portée : quelques mètres
+            .setConnectable(true) // lecture GATT sans appairage (SPEC-GATT.md §3)
+            .setTimeout(0)
+            .build()
+
+        // Primaire : 3 o drapeaux (Android) + 28 o service data = 31 o exacts.
+        val primaryData = AdvertiseData.Builder()
+            .addServiceData(ParcelUuid(PerimeterBle.SERVICE_UUID), payload)
+            .setIncludeDeviceName(false)
+            .setIncludeTxPowerLevel(false)
+            .build()
+
+        // Réponse de scan : UUID de service seul (18 o), filtrable par les scanners.
+        val scanResponse = AdvertiseData.Builder()
+            .addServiceUuid(ParcelUuid(PerimeterBle.SERVICE_UUID))
+            .setIncludeDeviceName(false)
+            .setIncludeTxPowerLevel(false)
+            .build()
+
+        currentAdvertiser.startAdvertising(settings, primaryData, scanResponse, advertiseCallback)
+
+        startScanIfPermitted()
+        startGattServerIfPermitted()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startScanIfPermitted() {
+        if (isScanning || !hasScanPermission()) return
+        val currentScanner = scanner ?: return
+        // Deux filtres en OU : UUID de service (réponse de scan) et début de
+        // service data version 0x02 (paquet primaire) — l'un suffit.
+        val uuidFilter = ScanFilter.Builder()
+            .setServiceUuid(ParcelUuid(PerimeterBle.SERVICE_UUID))
+            .build()
+        val dataFilter = ScanFilter.Builder()
+            .setServiceData(
+                ParcelUuid(PerimeterBle.SERVICE_UUID),
+                byteArrayOf(PerimeterBle.ADVERTISEMENT_VERSION),
+                byteArrayOf(0xFF.toByte())
+            )
+            .build()
+        val scanSettings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_BALANCED) // latence scène vs batterie : à mesurer
+            .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+            .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
+            .setReportDelay(0)
+            .build()
+        currentScanner.startScan(listOf(uuidFilter, dataFilter), scanSettings, scanCallback)
+        isScanning = true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startGattServerIfPermitted() {
+        if (gattServer != null || !hasConnectPermission()) return
+        val manager = bluetoothManager ?: return
+        val server = manager.openGattServer(appContext, gattCallback) ?: return
+        val service = BluetoothGattService(
+            PerimeterBle.SERVICE_UUID, BluetoothGattService.SERVICE_TYPE_PRIMARY
+        )
+        val signalCharacteristic = BluetoothGattCharacteristic(
+            PerimeterBle.GATT_SIGNAL_CHAR_UUID,
+            BluetoothGattCharacteristic.PROPERTY_READ,
+            BluetoothGattCharacteristic.PERMISSION_READ
+        )
+        service.addCharacteristic(signalCharacteristic)
+        // Caractéristique reçu ...0003 : non servie en v1 (voir en-tête).
+        isGattServing = server.addService(service)
+        gattServer = server
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun closeGattServer() {
+        gattServer?.close()
+        gattServer = null
+        isGattServing = false
+    }
+
+    private fun registerBluetoothReceiver() {
+        if (receiverRegistered) return
+        appContext.registerReceiver(
+            bluetoothStateReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        )
+        receiverRegistered = true
+    }
+
+    private fun unregisterBluetoothReceiver() {
+        if (!receiverRegistered) return
+        try {
+            appContext.unregisterReceiver(bluetoothStateReceiver)
+        } catch (_: IllegalArgumentException) {
+            // Déjà désenregistré : rien à faire.
+        }
+        receiverRegistered = false
+    }
+
+    companion object {
+        /**
+         * Permissions runtime à demander sur Android 12+ (API 31+).
+         * Vide avant : accordées à l'installation (manifeste, maxSdk 30).
+         */
+        fun runtimePermissions(): Array<String> =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                arrayOf(
+                    Manifest.permission.BLUETOOTH_ADVERTISE,
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_CONNECT
+                )
+            } else {
+                emptyArray()
+            }
+
+        /** Libellé français d'un code `AdvertiseCallback.ADVERTISE_FAILED_*`. */
+        fun advertiseErrorLabel(errorCode: Int): String = when (errorCode) {
+            AdvertiseCallback.ADVERTISE_FAILED_DATA_TOO_LARGE ->
+                "annonce trop grande (code 1) — ne devrait pas arriver avec 31 octets"
+            AdvertiseCallback.ADVERTISE_FAILED_TOO_MANY_ADVERTISERS ->
+                "trop d'émetteurs BLE actifs sur le téléphone (code 2)"
+            AdvertiseCallback.ADVERTISE_FAILED_ALREADY_STARTED ->
+                "émission déjà démarrée (code 3)"
+            AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR ->
+                "erreur interne Bluetooth (code 4)"
+            AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED ->
+                "émission BLE non supportée par ce téléphone (code 5)"
+            else -> "erreur d'émission inconnue (code $errorCode)"
+        }
     }
 }

@@ -1,9 +1,46 @@
-//! Moteur de politique PERIMETER : décision de respect (`honour`, `honour_with_scope`,
-//! [`PolicyEngine`]), politique spatiale OpenXR (`../../docs/specs/SPEC-OPENXR.md`)
-//! et primitives de masquage pixel sécurisées contre tout débordement arithmétique.
+//! Moteur de politique PERIMETER : décision de respect en **mode scène**
+//! (`honour`, `honour_with_scope`, [`PolicyEngine`]), politique spatiale
+//! OpenXR (`../../docs/specs/SPEC-OPENXR.md`) et primitives de masquage
+//! pixel sécurisées contre tout débordement arithmétique.
+//!
+//! Sémantique v1 (décision 2026-12-14, SPEC.md §7.1) : **protection par
+//! présence**. Un signal valide protège toute la scène — tous les visages
+//! sont floutés, aucune identité n'est retenue dans la scène — tant que le
+//! signal est présent. PERIMETER ne sait pas quel visage appartient à
+//! l'émetteur et ne prétend pas le savoir : la protection par personne
+//! (appariement signal ↔ visage) n'existe pas dans la spec v1, c'est une
+//! feuille de route v2+ explicite, jamais une promesse v1.
 
 use crate::ble::BleAdvertisement;
+use crate::crypto::Ed25519PublicKey;
 use crate::signal::{Flags, Signal};
+
+/// Mode d'appariement déclaré par une décision ou un reçu.
+///
+/// En v1 il n'existe qu'un mode : [`PairingMode::Scene`]. Un reçu ou une
+/// décision revendiquant un mode par personne est non conforme en v1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PairingMode {
+    /// Protection de toute la scène tant qu'un signal valide est présent.
+    #[default]
+    Scene,
+}
+
+impl PairingMode {
+    /// Valeur JSON (`"scene"`).
+    pub const fn as_str(&self) -> &'static str {
+        "scene"
+    }
+
+    /// Parse la valeur JSON ; tout autre mode (dont `"person"`) est rejeté
+    /// en v1 plutôt qu'honoré silencieusement.
+    pub fn from_str_v1(value: &str) -> Option<Self> {
+        match value {
+            "scene" => Some(PairingMode::Scene),
+            _ => None,
+        }
+    }
+}
 
 /// Rectangle en pixels : `(x, y)` = coin haut-gauche, `w`/`h` = taille.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,17 +62,14 @@ pub enum RedactionStyle {
     Silhouette,
 }
 
-/// Régions à flouter pour un signal donné (compatibilité v0.1-v0.5).
-/// - signal expiré, pas encore valide, ou sans `no-face` : aucune région.
-/// - sinon : toutes les régions de visages détectées localement.
+/// Régions à flouter pour un signal donné, en **mode scène** : si le signal
+/// est valide et demande `no-face`, **toutes** les régions de visages
+/// détectées localement sont retournées — pas seulement celle de
+/// l'émetteur, que PERIMETER ne sait pas identifier (SPEC.md §7.1).
+/// Signal invalide/expiré ou sans `no-face` : aucune région.
 pub fn honour(signal: &Signal, now_unix: u64, face_regions: &[Rect]) -> Vec<Rect> {
-    if signal.is_expired(now_unix) {
+    if signal.validate(now_unix).is_err() {
         return Vec::new();
-    }
-    if let Some(issued) = signal.issued_at {
-        if now_unix < issued {
-            return Vec::new();
-        }
     }
     if !signal.flags.no_face {
         return Vec::new();
@@ -43,27 +77,38 @@ pub fn honour(signal: &Signal, now_unix: u64, face_regions: &[Rect]) -> Vec<Rect
     face_regions.to_vec()
 }
 
-/// Régions à flouter en tenant compte des exceptions explicites `allow` du signal
-/// (`../../docs/specs/SPEC.md` §5).
-///
-/// - Si le signal est invalide ou expiré à `now_unix` : aucune région.
-/// - Si `scope` est fourni et explicitement autorisé (`signal.allows(scope, now_unix)`) :
-///   aucune région pour ce lieu / usage précis.
-/// - Sinon, si `no-face` est actif : toutes les `face_regions`.
+/// Régions à flouter avec un `scope` **non authentifié** : depuis le
+/// durcissement 2026-12-14, prononcer un mot (`"doctor"`) ne lève rien.
+/// Cette fonction ne dispense donc jamais du floutage ; elle est conservée
+/// pour compatibilité d'appel. Utiliser
+/// [`honour_with_authenticated_scope`] avec la clé du lieu.
 pub fn honour_with_scope(
     signal: &Signal,
-    scope: Option<&str>,
+    _scope: Option<&str>,
     now_unix: u64,
     face_regions: &[Rect],
 ) -> Vec<Rect> {
-    if signal.validate(now_unix).is_err() {
-        return Vec::new();
-    }
-    if !signal.flags.no_face {
+    honour(signal, now_unix, face_regions)
+}
+
+/// Régions à flouter en tenant compte d'une exception `allow` authentifiée
+/// (SPEC.md §5) : le floutage de scène n'est levé que si le signal contient
+/// une entrée `allow` nommant `scope` **et** l'empreinte de `place_key`,
+/// dans sa fenêtre. L'appelant doit prouver la possession du secret du lieu
+/// par un reçu signé. Ne lève que `no-face` (ici) / `no-voice` ; jamais
+/// `no-identify` ni `no-retain` (voir [`PolicyEngine`]).
+pub fn honour_with_authenticated_scope(
+    signal: &Signal,
+    scope: Option<&str>,
+    place_key: &Ed25519PublicKey,
+    now_unix: u64,
+    face_regions: &[Rect],
+) -> Vec<Rect> {
+    if signal.validate(now_unix).is_err() || !signal.flags.no_face {
         return Vec::new();
     }
     if let Some(sc) = scope {
-        if signal.allows(sc, now_unix) {
+        if signal.allows_authenticated(sc, place_key, now_unix) {
             return Vec::new();
         }
     }
@@ -73,6 +118,8 @@ pub fn honour_with_scope(
 /// Décision consolidée d'un [`PolicyEngine`] sur un ensemble de signaux actifs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PolicyDecision {
+    /// Toujours [`PairingMode::Scene`] en v1.
+    pub pairing: PairingMode,
     pub effective_flags: Flags,
     pub blur_faces: bool,
     pub mute_voice: bool,
@@ -90,6 +137,9 @@ pub struct PolicyDecision {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PolicyEngine {
     pub place_scope: Option<String>,
+    /// Clé publique du lieu : sans elle, aucune exemption `allow` n'est
+    /// honorée (un `scope` prononcé ne prouve rien).
+    pub place_public_key: Option<Ed25519PublicKey>,
     pub max_skew_secs: u64,
     pub default_style: RedactionStyle,
 }
@@ -104,9 +154,18 @@ impl PolicyEngine {
     pub fn new(place_scope: Option<String>) -> Self {
         Self {
             place_scope,
+            place_public_key: None,
             max_skew_secs: 0,
             default_style: RedactionStyle::Blur,
         }
+    }
+
+    /// Déclare la clé publique du lieu pour honorer les entrées `allow`
+    /// authentifiées nommant son empreinte. La possession du secret doit
+    /// être prouvée à la personne par un reçu signé avec cette clé.
+    pub fn with_place_key(mut self, place_public_key: Ed25519PublicKey) -> Self {
+        self.place_public_key = Some(place_public_key);
+        self
     }
 
     pub fn with_skew(mut self, max_skew_secs: u64) -> Self {
@@ -131,15 +190,17 @@ impl PolicyEngine {
                 continue;
             }
             active_signal_count += 1;
-            let exempted = self
-                .place_scope
-                .as_deref()
-                .is_some_and(|sc| sig.allows(sc, now_unix));
+            let exempted = match (self.place_scope.as_deref(), &self.place_public_key) {
+                (Some(sc), Some(key)) => sig.allows_authenticated(sc, key, now_unix),
+                _ => false,
+            };
             if exempted {
                 any_exempted = true;
-                // SPEC.md §5 : une autorisation ne lève pas `no-retain` pour un tiers ;
-                // pour le lieu autorisé, on conserve uniquement `no-retain` s'il est actif
-                // sur la rétention long terme, tout en levant le blocage de capture directe.
+                // SPEC.md §5 : un `allow` authentifié ne lève que `no-face`
+                // et `no-voice`, pendant sa fenêtre. `no-identify` et
+                // `no-retain` restent en vigueur pour tout le monde,
+                // y compris le lieu nommé.
+                effective.no_identify |= sig.flags.no_identify;
                 effective.no_retain |= sig.flags.no_retain;
             } else {
                 all_exempted = false;
@@ -149,6 +210,7 @@ impl PolicyEngine {
 
         let scope_exempted = active_signal_count > 0 && any_exempted && all_exempted;
         PolicyDecision {
+            pairing: PairingMode::Scene,
             effective_flags: effective,
             blur_faces: effective.no_face,
             mute_voice: effective.no_voice,
@@ -252,6 +314,11 @@ pub struct PassthroughMask {
 /// (`../../docs/specs/SPEC-OPENXR.md` §2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenXrFrameDirective {
+    /// Toujours [`PairingMode::Scene`] en v1 : aucun masque ne prétend
+    /// correspondre à la personne émettrice.
+    pub pairing: PairingMode,
+    /// `true` si au moins un signal/annonce valide protège la scène.
+    pub scene_protected: bool,
     pub passthrough_masks: Vec<PassthroughMask>,
     pub block_scene_recording: bool,
     pub block_spatial_mesh_persistence: bool,
@@ -262,74 +329,88 @@ pub struct OpenXrFrameDirective {
     pub wearer_indicator: String,
 }
 
-/// Évalue toutes les observations de tiers présentes dans une trame OpenXR.
+/// Évalue une trame OpenXR en **mode scène** (SPEC.md §7.1,
+/// `SPEC-OPENXR.md`) : les drapeaux de tous les signaux valides et annonces
+/// non expirées présents sont fusionnés (le plus protecteur gagne), puis
+/// appliqués à **toute la scène** — chaque région de visage/volume observée
+/// est masquée, y compris celle d'une personne sans signal. Aucun
+/// appariement signal ↔ visage n'est effectué ni revendiqué.
 ///
-/// - Combine le signal GATT complet (si valide) et l'annonce BLE (repli sûr en cas de doute).
-/// - Respecte `place_scope` si explicitement autorisé dans `signal.allow`.
-/// - Applique les 4 drapeaux dans le runtime : passthrough (`no-face`),
-///   identification (`no-identify`), micro (`no-voice`), enregistrement & maillage
-///   spatial (`no-retain`).
+/// `place_scope` seul ne lève rien : utiliser
+/// [`evaluate_openxr_frame_authenticated`] avec la clé du lieu.
 pub fn evaluate_openxr_frame(
     observations: &[BystanderObservation],
     place_scope: Option<&str>,
     now_unix: u64,
     style: RedactionStyle,
 ) -> OpenXrFrameDirective {
-    let mut passthrough_masks = Vec::new();
-    let mut block_scene_recording = false;
-    let mut block_spatial_mesh_persistence = false;
-    let mut mute_microphone = false;
-    let mut disable_face_recognition = false;
-    let mut protected_bystander_count = 0usize;
+    evaluate_openxr_frame_authenticated(observations, place_scope, None, now_unix, style)
+}
+
+/// Variante avec exception `allow` authentifiée : `no-face`/`no-voice` ne
+/// sont levés que si **chaque** source active est un signal valide portant
+/// une entrée `allow` nommant `place_scope` et l'empreinte de `place_key`.
+/// Une annonce BLE seule (non signée, sans `allow`) bloque l'exemption de
+/// scène. `no-identify` et `no-retain` ne sont jamais levés.
+pub fn evaluate_openxr_frame_authenticated(
+    observations: &[BystanderObservation],
+    place_scope: Option<&str>,
+    place_key: Option<&Ed25519PublicKey>,
+    now_unix: u64,
+    style: RedactionStyle,
+) -> OpenXrFrameDirective {
+    let mut effective = Flags::default();
+    let mut scene_protected = false;
 
     for obs in observations {
-        let mut effective = Flags::default();
-        let mut has_active_source = false;
+        let valid_signal = obs
+            .signal
+            .as_ref()
+            .filter(|sig| sig.validate(now_unix).is_ok());
+        let live_adv = obs
+            .advertisement
+            .filter(|adv| !adv.is_expired(now_unix));
 
-        if let Some(ref sig) = obs.signal {
-            if sig.validate(now_unix).is_ok() {
-                has_active_source = true;
-                let exempted = place_scope.is_some_and(|sc| sig.allows(sc, now_unix));
-                if exempted {
-                    effective.no_retain |= sig.flags.no_retain;
-                } else {
-                    effective = effective.union(sig.flags);
-                }
+        let exempted = match (valid_signal, place_scope, place_key) {
+            (Some(sig), Some(sc), Some(key)) => sig.allows_authenticated(sc, key, now_unix),
+            _ => false,
+        };
+
+        let mut contribution = Flags::default();
+        let mut has_source = false;
+        if let Some(sig) = valid_signal {
+            has_source = true;
+            if exempted {
+                contribution.no_identify |= sig.flags.no_identify;
+                contribution.no_retain |= sig.flags.no_retain;
+            } else {
+                contribution = contribution.union(sig.flags);
             }
         }
-
-        if let Some(adv) = obs.advertisement {
-            if !adv.is_expired(now_unix) {
-                // Si le signal complet a explicitement accordé le scope courant,
-                // ne pas ré-écraser avec les bits bruts de l'annonce BLE.
-                let signal_exempted = obs.signal.as_ref().is_some_and(|sig| {
-                    sig.validate(now_unix).is_ok()
-                        && place_scope.is_some_and(|sc| sig.allows(sc, now_unix))
-                });
-                if !signal_exempted {
-                    has_active_source = true;
-                    effective = effective.union(adv.flags);
-                }
+        if let Some(adv) = live_adv {
+            has_source = true;
+            if exempted {
+                // L'annonce de la même fenêtre ne réimpose pas face/voix
+                // levés par l'allow authentifié, mais identify/retain tiennent.
+                contribution.no_identify |= adv.flags.no_identify;
+                contribution.no_retain |= adv.flags.no_retain;
+            } else {
+                contribution = contribution.union(adv.flags);
             }
         }
+        if has_source && contribution.any() {
+            scene_protected = true;
+        }
+        effective = effective.union(contribution);
+    }
 
-        if !has_active_source || effective.none() {
-            continue;
-        }
-
-        protected_bystander_count += 1;
-        if effective.no_retain {
-            block_scene_recording = true;
-            block_spatial_mesh_persistence = true;
-        }
-        if effective.no_voice {
-            mute_microphone = true;
-        }
-        if effective.no_identify {
-            disable_face_recognition = true;
-        }
-
-        if effective.no_face || effective.no_identify || effective.no_retain {
+    let mask_scene = effective.no_face || effective.no_identify || effective.no_retain;
+    let mut passthrough_masks = Vec::new();
+    if mask_scene {
+        for obs in observations {
+            if obs.face_region_2d.is_none() && obs.volume_3d.is_none() {
+                continue;
+            }
             passthrough_masks.push(PassthroughMask {
                 ephemeral_id: obs.ephemeral_id,
                 region_2d: obs.face_region_2d,
@@ -341,19 +422,24 @@ pub fn evaluate_openxr_frame(
             });
         }
     }
+    let protected_bystander_count = passthrough_masks.len();
 
-    let wearer_indicator = match protected_bystander_count {
-        0 => "0 people protected".to_string(),
-        1 => "1 person protected — blurred, nothing stored".to_string(),
-        n => format!("{n} people protected — blurred, nothing stored"),
+    let wearer_indicator = if !scene_protected {
+        "no PERIMETER signal in scene".to_string()
+    } else if effective.no_retain {
+        "scene protected — all faces blurred, nothing stored".to_string()
+    } else {
+        "scene protected — all faces blurred".to_string()
     };
 
     OpenXrFrameDirective {
+        pairing: PairingMode::Scene,
+        scene_protected,
         passthrough_masks,
-        block_scene_recording,
-        block_spatial_mesh_persistence,
-        mute_microphone,
-        disable_face_recognition,
+        block_scene_recording: effective.no_retain,
+        block_spatial_mesh_persistence: effective.no_retain,
+        mute_microphone: effective.no_voice,
+        disable_face_recognition: effective.no_identify,
         protected_bystander_count,
         wearer_indicator,
     }
@@ -545,6 +631,10 @@ mod tests {
     use super::*;
     use crate::signal::AllowEntry;
 
+    fn place_key() -> Ed25519PublicKey {
+        Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap()
+    }
+
     const NOW: u64 = 1_798_761_600;
 
     fn sample_signal() -> Signal {
@@ -558,10 +648,8 @@ mod tests {
             },
             NOW + 3600,
         );
-        s.allow.push(AllowEntry {
-            scope: "doctor".to_string(),
-            until: NOW + 3600,
-        });
+        s.allow
+            .push(AllowEntry::for_place("doctor", NOW + 3600, &place_key()));
         s
     }
 
@@ -577,14 +665,26 @@ mod tests {
         assert_eq!(honour(&s, NOW, &faces), faces.to_vec());
         assert!(honour(&s, NOW + 7200, &faces).is_empty());
 
-        // Scope "doctor" autorisé -> pas de floutage
-        assert!(honour_with_scope(&s, Some("doctor"), NOW, &faces).is_empty());
-        // Scope "gym" non autorisé -> floutage
+        // Scope prononcé sans clé : aucune exemption (mode scène).
         assert_eq!(
-            honour_with_scope(&s, Some("gym"), NOW, &faces),
+            honour_with_scope(&s, Some("doctor"), NOW, &faces),
             faces.to_vec()
         );
-        // Scope expiré -> floutage ignoré car signal aussi expiré
+        // Allow authentifié + bonne clé du lieu -> pas de floutage.
+        assert!(honour_with_authenticated_scope(
+            &s,
+            Some("doctor"),
+            &place_key(),
+            NOW,
+            &faces
+        )
+        .is_empty());
+        // Mauvaise clé -> floutage de scène.
+        let other = Ed25519PublicKey::from_hex(&"bb".repeat(32)).unwrap();
+        assert_eq!(
+            honour_with_authenticated_scope(&s, Some("doctor"), &other, NOW, &faces),
+            faces.to_vec()
+        );
         assert!(honour_with_scope(&s, Some("doctor"), NOW + 7200, &faces).is_empty());
     }
 
@@ -602,11 +702,15 @@ mod tests {
             NOW + 3600,
         );
 
-        let engine = PolicyEngine::new(Some("doctor".to_string()));
+        let engine = PolicyEngine::new(Some("doctor".to_string())).with_place_key(place_key());
         // Seul s_allows_doc -> exempté de blur_faces
         let d1 = engine.evaluate(std::slice::from_ref(&s_allows_doc), NOW);
         assert!(d1.scope_exempted);
         assert!(!d1.blur_faces);
+        assert_eq!(d1.pairing, PairingMode::Scene);
+        // allow ne lève jamais no-identify / no-retain.
+        assert!(d1.block_identification);
+        assert!(d1.forbid_retention);
 
         // Deux personnes dont une n'autorise pas "doctor" -> le plus protecteur gagne !
         let d2 = engine.evaluate(&[s_allows_doc, s_refuses_all], NOW);
@@ -669,7 +773,9 @@ mod tests {
         assert!(dir.block_spatial_mesh_persistence);
         assert!(dir.mute_microphone);
         assert!(dir.disable_face_recognition);
-        assert!(dir.wearer_indicator.starts_with("2 people protected"));
+        assert!(dir.wearer_indicator.starts_with("scene protected"));
+        assert_eq!(dir.pairing, PairingMode::Scene);
+        assert!(dir.scene_protected);
     }
 
     #[test]

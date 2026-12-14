@@ -1,5 +1,7 @@
 # PLAN — Feuille de route solo, 8 semaines
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Projet :** PERIMETER — couche « ne me capte pas » lisible par
 les machines. **Développeur :** Amadou, solo (Rust + TypeScript).
 **Début :** semaine du 7 décembre 2026. **Objectif v0.1 :**
@@ -286,7 +288,7 @@ centralisée.
 | **Les géants ignorent PERIMETER** | Meta / Google / Apple ne respectent pas le signal ; le protocole meurt. | Commencer là où la loi mord déjà : écoles, hôpitaux, lieux de travail, espace public européen — et là où *respecter* est un argument de vente, pas un coût. Ne pas attendre les plateformes. |
 | **Usurpation / abus** | Quelqu'un diffuse « ne me capte pas » pour échapper à une caméra de sécurité légitime. | Les drapeaux sont des *demandes*, pas des droits sur la sécurité / CCTV — la spec le dit explicitement. `no-identify` ≠ invisible pour la sécurité. |
 | **Fatigue des bannières** | PERIMETER devient un pop-up à chaque coin de rue, ignoré comme les cookies. | Réglé une fois, silencieux par défaut, vérifiable par le reçu — jamais un pop-up. |
-| **Détournement de l'appariement** | L'appariement facial local sert à identifier justement ceux qui ont refusé. | Appariement local, éphémère, code ouvert et auditable — le visage n'est jamais envoyé. |
+| **Détournement de l'appariement** | Un appariement signal↔visage servirait à identifier justement ceux qui ont refusé. | **Aucun appariement en sémantique v1** (mode scène, décision du 2026-12-14) : présence ⇒ toute la scène protégée, aucune identité retenue, code ouvert et auditable. Par personne = v2+ seulement. |
 | **Un régulateur impose un standard incompatible** | La CNIL / le CEPD exige un autre format. | Garder la spec minuscule et mappable sur ce que le CEPD / la CNIL exigeront éventuellement. |
 | **La démo est prise pour du vrai** | Quelqu'un croit que la démo PWA reconnaît vraiment des visages. | Étiqueter partout « démo simulée » : aucun visage réel reconnu, aucun modèle, aucune photo envoyée (fait dans `apps/demo/`). |
 

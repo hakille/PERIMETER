@@ -1,9 +1,17 @@
 # PERIMETER — Politique de confidentialité
 
-**Version :** v0.2 (2026-12-07) · **Résumé en une phrase : aucune
-donnée collectée.** PERIMETER est local d'abord : tout se passe
-sur ton appareil, rien n'est envoyé, rien n'est vendu, rien n'est
-suivi.
+**Version :** v0.2 (2026-12-07), formulations corrigées le
+2026-12-14 (voir `legal/FORMULATIONS.md` §2.4). **Résumé honnête :
+l'implémentation de référence ne requiert aucun compte et garde
+réglages et clé privée sur l'appareil ; quand tu actives le signal,
+ton appareil diffuse à portée radio un identifiant éphémère
+tournant, tes 4 drapeaux et une expiration. Ce que fait une caméra
+tierce qui reçoit le signal n'est pas contrôlé par le projet.**
+PERIMETER est un signal technique volontaire, pas un droit
+nouveau ; aucun fabricant ni lieu ne l'a encore adopté.
+Sémantique v1 : protection par présence / mode scène (toute la
+scène protégée) ; la protection ciblée par personne est une
+feuille de route v2+, pas une promesse v1.
 
 ---
 
@@ -11,15 +19,19 @@ suivi.
 
 ### Ce que PERIMETER ne collecte pas
 
-- **Aucun visage, aucune photo, aucune vidéo, aucune voix.**
-  La démo ne reconnaît aucun visage réel ; la caméra qui respecte
-  PERIMETER floute sur l'appareil, sans rien envoyer.
+- **Aucun visage, aucune photo, aucune vidéo, aucune voix dans
+  le signal.** La démo ne reconnaît aucun visage réel. Une caméra
+  configurée pour respecter PERIMETER devrait, en v1, protéger
+  toute la scène sur l'appareil ; le projet ne peut pas garantir
+  le comportement d'une caméra tierce (envoi, stockage).
 - **Aucun nom, aucune adresse e-mail, aucun numéro de téléphone.**
   Il n'y a pas de compte PERIMETER, pas d'inscription, pas de
   connexion.
-- **Aucune position.** Ni GPS, ni adresse, ni SSID Wi-Fi dans le
-  signal. Le reçu v2 peut contenir un `place_id` opaque fourni
-  par le lieu lui-même (ex. `cafe-lexemple`) — jamais une position.
+- **Pas de coordonnées GPS.** Ni GPS, ni adresse, ni SSID Wi-Fi
+  dans le signal. Le reçu v2 peut contenir un `place_id` opaque
+  fourni par le lieu (ex. `cafe-lexemple`) : avec l'horodatage, il
+  peut révéler une présence dans un lieu à une heure. Il reste
+  local et ne doit pas être publié en série.
 - **Aucun identifiant stable.** Le signal ne contient qu'un
   identifiant éphémère (`subject`, ex. `ephemeral-abc123`) qui
   change à chaque session, et un `ephemeral_id` BLE qui tourne
@@ -39,9 +51,11 @@ suivi.
 - Ta clé privée Ed25519 (v0.2, optionnelle) : dans le trousseau
   de l'OS (Keychain / Keystore / DPAPI). Elle ne quitte jamais
   l'appareil.
-- Ton reçu (« 2 caméras vues, 2 ont respecté, 0 stockée ») :
-  local. Il n'est envoyé à personne sans ton consentement
-  explicite.
+- Ton reçu (exemple déclaré par l'émetteur : « 2 caméras vues,
+  2 ont déclaré avoir respecté, 0 image déclarée stockée ») :
+  local. Un reçu vérifié prouve la correspondance avec un signal
+  et, s'il est signé, l'origine de la déclaration — pas qu'une
+  caméra cachée ou malhonnête n'a rien enregistré.
 
 ### Ce qui est diffusé (et seulement quand tu l'actives)
 
@@ -54,26 +68,32 @@ est désactivé, la radio s'arrête : rien n'est émis.
 ### Mode caméra réelle (démo Web v0.2)
 
 La démo peut utiliser ta vraie caméra (`getUserMedia`) si tu
-le demandes explicitement. Les images restent dans ton
-navigateur : rien n'est envoyé, rien n'est enregistré, aucun
-visage n'est reconnu — le cadre entier est flouté quand
-PERIMETER est actif. Tu peux arrêter la caméra à tout moment ;
+le demandes explicitement. Dans cette démo locale, les images
+restent dans ton navigateur et le cadre entier est masqué quand
+PERIMETER est actif (mode scène v1). Un éventuel masquage ciblé
+par visage détecté dans la démo est une expérimentation
+illustrant la feuille de route v2+, pas la sémantique v1. Tu peux arrêter la caméra à tout moment ;
 le flux est coupé dès que tu quittes le mode.
 
 ### Tes droits
 
 Tu peux désactiver PERIMETER à tout moment : la diffusion
-s'arrête immédiatement. Tu peux effacer tes réglages en
-désinstallant l'app. Il n'y a pas de serveur PERIMETER à qui
-demander la suppression de tes données — parce qu'il n'y a
-pas de serveur PERIMETER.
+s'arrête. Tu peux effacer tes réglages en désinstallant l'app.
+Il n'y a pas de serveur PERIMETER central. Face à un lieu ou un
+fabricant qui t'a filmé/enregistré, tu disposes des droits
+prévus par le RGPD (information, accès, opposition, effacement
+selon les cas) et tu peux saisir la CNIL ; le contact est celui
+de l'adoptant concerné, publié sur son panneau et sa page
+PERIMETER.
 
 ### Contact
 
 Projet solo d'Amadou (hakille). Dépôt public :
-https://github.com/hakille/PERIMETER — les questions se posent
-en public, sur le dépôt (issues), pour que les réponses
-profitent à tout le monde.
+https://github.com/hakille/PERIMETER — les questions non
+personnelles peuvent se poser sur le dépôt (issues). N'y publie
+jamais une demande personnelle ni de données te concernant :
+aucun canal de contact privé n'existe encore ; il doit être créé
+avant toute publication en boutique.
 
 ---
 
@@ -81,14 +101,23 @@ profitent à tout le monde.
 
 ### What PERIMETER does not collect
 
-- **No face, photo, video, or voice.** The demo recognises no
-  real face; a camera that honours PERIMETER blurs on-device,
-  sending nothing.
+- **No face, photo, video, or voice in the signal.** The demo
+  recognises no real face. A camera configured to honour
+  PERIMETER should, in v1, protect the whole scene on-device;
+  the project cannot guarantee a third-party camera's behaviour
+  (sending, storage). When you enable the signal, your device
+  broadcasts an ephemeral rotating identifier, your 4 flags and
+  an expiry over radio range. v1 semantics: presence-based scene
+  mode; per-person targeted protection is a v2+ roadmap item,
+  not a v1 promise. No manufacturer or venue has adopted
+  PERIMETER yet.
 - **No name, e-mail, or phone number.** There is no PERIMETER
   account, no sign-up, no sign-in.
-- **No location.** No GPS, no address, no Wi-Fi SSID in the
+- **No GPS coordinates.** No GPS, address or Wi-Fi SSID in the
   signal. A v2 receipt may carry an opaque `place_id` supplied
-  by the place itself (e.g. `cafe-lexemple`) — never a position.
+  by the place (e.g. `cafe-lexemple`): with the timestamp it can
+  reveal presence at a place at a time. It stays local and must
+  not be published in series.
 - **No stable identifier.** The signal carries only an
   ephemeral identifier (`subject`, e.g. `ephemeral-abc123`)
   that changes every session, and a BLE `ephemeral_id` that
@@ -106,7 +135,8 @@ profitent à tout le monde.
 - Your Ed25519 private key (v0.2, optional): in the OS
   keychain (Keychain / Keystore / DPAPI). It never leaves
   the device.
-- Your receipt ("2 cameras seen, 2 honoured, 0 stored"):
+- Your receipt (example declared by the issuer: "2 cameras
+  seen, 2 declared honoured, 0 images declared stored"):
   local. It is sent to nobody without your explicit consent.
 
 ### What is broadcast (only when you turn it on)
@@ -120,20 +150,27 @@ radio stops: nothing is broadcast.
 ### Real-camera mode (web demo v0.2)
 
 The demo can use your real camera (`getUserMedia`) only if you
-explicitly ask. Frames stay in your browser: nothing is sent,
-nothing is recorded, no face is recognised — the whole frame is
-blurred when PERIMETER is on. You can stop the camera at any
+explicitly ask. In this local demo, frames stay in your browser
+and the whole frame is masked when PERIMETER is on (v1 scene
+mode). Any per-face targeted masking in the demo is an
+experiment illustrating the v2+ roadmap, not v1 semantics. You can stop the camera at any
 time; the stream is cut as soon as you leave the mode.
 
 ### Your rights
 
-You can turn PERIMETER off at any time: broadcasting stops
-immediately. You can erase your settings by uninstalling the
-app. There is no PERIMETER server to ask for deletion — because
-there is no PERIMETER server.
+You can turn PERIMETER off at any time: broadcasting stops.
+You can erase your settings by uninstalling the app. There is
+no central PERIMETER server. Against a venue or manufacturer
+that filmed/recorded you, you have GDPR rights (information,
+access, objection, erasure as applicable) and may complain to
+your data-protection authority; the contact is the adopter's,
+published on its sign and PERIMETER page.
 
 ### Contact
 
 Solo project by Amadou (hakille). Public repo:
-https://github.com/hakille/PERIMETER — questions are asked in
-public, on the repo (issues), so answers help everyone.
+https://github.com/hakille/PERIMETER — non-personal questions
+may be asked on the repo (issues). Never post a personal
+request or data about yourself there: no private contact
+channel exists yet; one must be created before any store
+publication.

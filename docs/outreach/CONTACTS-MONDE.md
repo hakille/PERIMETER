@@ -1,5 +1,7 @@
 # CONTACTS-MONDE — Outreach mondial PERIMETER
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](../vision/DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Date :** 2026-12-07
 **Statut :** 🟡 **prêt à envoyer, en attente de validation d'Amadou**
 **Projet :** PERIMETER — https://github.com/hakille/PERIMETER
@@ -19,7 +21,7 @@
 PERIMETER est un petit protocole ouvert (Apache-2.0) : une personne
 règle une fois qu'elle ne veut pas être enregistrée / identifiée /
 retenue, et les caméras, lunettes et robots qui la croisent la
-floutent en direct et lui donnent un reçu. **C'est un signal
+devraient, en v1, protéger toute la scène (mode scène) et émettre un reçu déclaratif — aucun adoptant à ce jour. **C'est un signal
 technique, PAS un droit nouveau.** Il ne remplace ni le RGPD ni le
 consentement. Les brouillons ci-dessous ne prétendent à aucun droit
 légal et demandent un regard, un avis, un aiguillage — pas un accord.
@@ -281,8 +283,7 @@ légal et demandent un regard, un avis, un aiguillage — pas un accord.
 > Je suis Amadou, développeur indépendant. Je propose PERIMETER,
 > un petit protocole ouvert (Apache-2.0) : une personne règle une
 > fois qu'elle ne veut pas être enregistrée, identifiée ou retenue,
-> et les caméras, lunettes et robots qui la croisent la floutent en
-> direct et lui donnent un reçu.
+> et les caméras, lunettes et robots qui la croisent devraient protéger toute la scène (v1) et lui donnent un reçu.
 >
 > Dépôt : https://github.com/hakille/PERIMETER
 > Spec PERIMETER-1 : https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md
@@ -307,7 +308,7 @@ demande d'avis sur un protocole ouvert »
 > I'm Amadou, an independent developer. I'm proposing PERIMETER, a
 > tiny open protocol (Apache-2.0): a person sets once that they don't
 > want to be recorded, identified or retained, and cameras, glasses
-> and robots that meet them blur them live and give them a receipt.
+> and robots that meet them should, in v1, protect the whole scene (scene mode) and issue a declarative receipt — no adopter yet.
 >
 > Repo: https://github.com/hakille/PERIMETER
 > Spec PERIMETER-1: https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md
@@ -328,7 +329,7 @@ protocol: who should review it?"
 *(163 caractères sans le lien, 200 avec — < 280 ; version anglaise principale)*
 
 > Say once: don't record me, don't identify me, don't keep me.
-> Cameras, glasses and robots blur you live — and give you a receipt.
+> Cameras, glasses or robots configured to honour it should protect the whole scene (v1) and issue a declarative receipt. No adopter yet.
 > PERIMETER is a tiny open protocol.
 > https://github.com/hakille/PERIMETER
 
@@ -336,7 +337,7 @@ protocol: who should review it?"
 235 avec) :**
 
 > Dites-le une fois : ne m'enregistrez pas, ne m'identifiez pas, ne
-> me retenez pas. Caméras, lunettes et robots vous floutent en direct
+> me retenez pas. Un capteur configuré pour le respecter protégerait toute la scène (v1, mode scène)
 > — et vous donnent un reçu. PERIMETER, un petit protocole ouvert.
 > https://github.com/hakille/PERIMETER
 

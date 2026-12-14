@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 /**
@@ -50,6 +52,24 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
     var signalExpanded by rememberSaveable { mutableStateOf(false) }
+
+    // Permissions runtime Android 12+ : demandées au moment d'activer,
+    // jamais au lancement. Refuser SCAN/CONNECT n'empêche pas d'émettre.
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted -> viewModel.onPermissionResult(granted) }
+
+    fun onMainButton() {
+        val needsPermission =
+            viewModel.bleState == PerimeterBleManager.State.PermissionMissing
+        if (viewModel.isActive && !needsPermission) {
+            viewModel.applyActive(false)
+        } else {
+            val missing = viewModel.missingRuntimePermissions()
+            if (missing.isEmpty()) viewModel.applyActive(true)
+            else permissionLauncher.launch(missing)
+        }
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("PERIMETER") }) }
@@ -64,13 +84,17 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
         ) {
             // 1. État.
             StatusCard(
-                active = viewModel.isActive,
-                text = viewModel.statusText
+                active = viewModel.isAdvertising,
+                text = viewModel.statusText,
+                problem = viewModel.bleProblemText
             )
+
+            // 1 bis. État radio réel + mode scène.
+            BleStatusCard(viewModel)
 
             // 2. Grand bouton — seule action principale (56 dp).
             Button(
-                onClick = { viewModel.toggleActive() },
+                onClick = { onMainButton() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
@@ -82,7 +106,12 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
                 )
             ) {
                 Text(
-                    if (viewModel.isActive) "Désactiver PERIMETER" else "Activer PERIMETER",
+                    when {
+                        viewModel.bleState == PerimeterBleManager.State.PermissionMissing ->
+                            "Autoriser et émettre"
+                        viewModel.isActive -> "Désactiver PERIMETER"
+                        else -> "Activer PERIMETER"
+                    },
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -150,7 +179,8 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
             // 5. Vue caméra simulée.
             CameraSimCard(
                 isActive = viewModel.isActive,
-                noFace = viewModel.noFace
+                noFace = viewModel.noFace,
+                sceneProtected = viewModel.sceneProtected
             )
 
             // 6. Reçu local.
@@ -201,7 +231,7 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
 }
 
 @Composable
-private fun StatusCard(active: Boolean, text: String) {
+private fun StatusCard(active: Boolean, text: String, problem: String?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -211,8 +241,10 @@ private fun StatusCard(active: Boolean, text: String) {
     ) {
         Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            if (active) "Les caméras qui te croisent te floutent en direct."
-            else "Aucune protection active : les caméras enregistrent.",
+            problem ?: if (active)
+                "Ton téléphone émet le signal PERIMETER : les capteurs proches qui le respectent te floutent."
+            else
+                "Aucune protection active : les caméras enregistrent.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -255,5 +287,59 @@ private fun FlagRow(
             )
         }
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/**
+ * État radio réel : émission confirmée ou raison de l'absence d'émission,
+ * identifiant éphémère courant (pour le comparer au scan nRF Connect
+ * pendant le test pilote), et présence détectée en mode scène.
+ */
+@Composable
+private fun BleStatusCard(viewModel: PerimeterViewModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("Signal Bluetooth", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            when {
+                viewModel.isAdvertising ->
+                    "Émission en cours (annonce de 31 octets, portée quelques mètres)" +
+                        if (viewModel.keepAliveRunning) ", maintien en arrière-plan actif."
+                        else ", sans maintien en arrière-plan."
+                viewModel.isActive -> "Activé, mais rien n'est émis pour l'instant."
+                else -> "Rien n'est émis."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (viewModel.isActive) {
+            Text(
+                "ID éphémère : ${viewModel.ephemeralId.toString(16).padStart(8, '0')} " +
+                    "(tourne toutes les 15 min)",
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            if (viewModel.sceneProtected)
+                "Mode scène : un signal PERIMETER « no-face » est présent à proximité — protection par présence active."
+            else
+                "Mode scène : aucun signal PERIMETER détecté à proximité.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            "Activer demande la permission « Appareils à proximité » : elle sert " +
+                "uniquement à émettre ton signal et à détecter ceux des autres. " +
+                "Aucune position n'est lue, rien ne quitte le téléphone.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

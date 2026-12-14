@@ -61,3 +61,18 @@ Retour à la racine : [`README.md`](../README.md) · [`CHANGELOG.md`](../CHANGEL
 - **Démo PWA :** [`apps/demo/README.md`](../apps/demo/README.md) — démo locale deux téléphones + vérificateur de reçu.
 - **Apps natives & pont UniFFI :** [`apps-native/APPS.md`](../apps-native/APPS.md) · [`apps-native/BRIDGE.md`](../apps-native/BRIDGE.md) · [`apps-native/DESIGN.md`](../apps-native/DESIGN.md).
 - **Vidéo :** [`video/README.md`](../video/README.md) — note sur le teaser concept et le script de la vraie vidéo.
+
+## 6. Fusion v0.5 + v0.7 (arbre unifié, 2026-12-14, local, non poussé)
+
+- [`MERGE.md`](../MERGE.md) — inventaire de fusion : ce qui vient d'où,
+  doublons, décisions UDL / métadonnées / `validate_signal`, contenu
+  exact d'un futur push.
+- [`PORT-V07-REPORT.md`](../PORT-V07-REPORT.md) — portage du pont UniFFI
+  sur la base v0.7.0, résultats de tests réels.
+- [`crates/perimeter-uniffi/README.md`](../crates/perimeter-uniffi/README.md)
+  — contrat du pont : `perimeter.udl` canonique dans cette crate,
+  23 fonctions, 5 métadonnées, sémantique `validate_signal`.
+- [`wave-v05-docs/README.md`](../wave-v05-docs/README.md) — archive
+  rangée des documents v0.5 importés (unique / doublons identiques /
+  fusionnés dans les guides / fusion en attente pour specs, vision,
+  outreach). La documentation vivante reste ce dossier `docs/`.

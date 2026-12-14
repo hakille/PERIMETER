@@ -71,10 +71,13 @@ pub fn generate_golden_vectors_json() -> String {
         GOLDEN_EXPIRES_AT,
     );
     signal.issued_at = Some(GOLDEN_NOW_UNIX);
-    signal.allow.push(AllowEntry {
-        scope: "doctor".to_string(),
-        until: GOLDEN_EXPIRES_AT,
-    });
+    let golden_place_key =
+        crate::crypto::Ed25519PublicKey::from_hex(&"aa".repeat(32)).expect("clé lieu dorée");
+    signal.allow.push(AllowEntry::for_place(
+        "doctor",
+        GOLDEN_EXPIRES_AT,
+        &golden_place_key,
+    ));
     let hmac_key = "perimeter-golden-hmac-key";
     signal.sign(hmac_key.as_bytes());
 
@@ -182,11 +185,12 @@ pub fn generate_golden_vectors_json() -> String {
     )
 }
 
-/// Exécute les 9 invariants de sécurité de `perimeter-core` v0.7.0.
+/// Exécute les 12 invariants de sécurité de `perimeter-core` (v0.7.0 +
+/// durcissement de spec du 2026-12-14, invariants 10 à 12).
 /// Partagé par la CLI (`perimeter audit`) et le moteur WASM (`perimeter_wasm_audit`).
 pub fn run_security_audit() -> Vec<AuditCheck> {
     let now = GOLDEN_NOW_UNIX;
-    let mut checks: Vec<AuditCheck> = Vec::with_capacity(9);
+    let mut checks: Vec<AuditCheck> = Vec::with_capacity(12);
 
     // 1. SHA-256 + RFC 4231 HMAC + RFC 5869 HKDF + ct_eq
     let sha_ok = hex_encode(&sha256(b"abc"))
@@ -211,7 +215,7 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
     });
 
     // 2. JSON strict anti-smuggling & anti-duplication & u32 wraparound
-    let smuggled = r#"{"note":"\"no-face\":false","version":"PERIMETER-1","subject":"ephemeral-audit","flags":{"no-face":true,"no-voice":true,"no-identify":true,"no-retain":true},"expires_at":1798765200}"#;
+    let smuggled = r#"{"note":"\"no-face\":false","version":"PERIMETER-1","subject":"ephemeral-audit","flags":{"no-face":true,"no-voice":true,"no-identify":true,"no-retain":true},"issued_at":1798761600,"expires_at":1798765200}"#;
     let smug_ok = Signal::from_json(smuggled).is_ok_and(|s| s.flags.no_face);
     let dup_rejected = parse_json(r#"{"a":1,"a":2}"#).is_err();
     let wrap_rejected = ReceiptV2::from_json(
@@ -259,15 +263,15 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
         now + 3600,
     );
     sig.issued_at = Some(now);
-    sig.allow.push(AllowEntry {
-        scope: "doctor".to_string(),
-        until: now + 3600,
-    });
+    let audit_place_key =
+        crate::crypto::Ed25519PublicKey::from_hex(&"aa".repeat(32)).expect("clé lieu audit");
+    sig.allow
+        .push(AllowEntry::for_place("doctor", now + 3600, &audit_place_key));
     sig.sign(b"audit-hmac");
     #[cfg(feature = "ed25519")]
     let ed_check_ok = {
         let sk = Ed25519SecretKey::from_bytes([7u8; 32]);
-        // En mode Ed25519 v2, la signature Ed25519 remplace le HMAC v1 sur le fil GATT (≤ 512 o).
+        // En mode Ed25519 v2, la signature Ed25519 remplace le HMAC v1 sur le fil GATT (≤ 770 o).
         sig.signature = None;
         sig.sign_ed25519_with(&sk).is_ok() && sig.verify_ed25519_signal().unwrap_or(false)
     };
@@ -314,7 +318,7 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
         name: "gatt_att_and_failsafe_session",
         pass: gatt_ok,
         detail: format!(
-            "compact GATT {}B <= 512B + ATT MTU 23 + BlurOnDoubt timeout",
+            "compact GATT {}B <= 770B + ATT MTU 23 + BlurOnDoubt timeout",
             framed.as_ref().map_or(0, Vec::len)
         ),
     });
@@ -410,12 +414,15 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
             None,
             Pose3D::new(-1.5, 0.8, -1.0),
         ));
-        mesh.register_sensor(MeshSensor::new(
-            "med-04",
-            SensorKind::MedicalDevice,
-            Some("doctor".to_string()),
-            Pose3D::new(0.4, 1.5, -0.5),
-        ));
+        mesh.register_sensor(
+            MeshSensor::new(
+                "med-04",
+                SensorKind::MedicalDevice,
+                Some("doctor".to_string()),
+                Pose3D::new(0.4, 1.5, -0.5),
+            )
+            .with_place_key(audit_place_key.clone()),
+        );
         let adv = BleAdvertisement::from_signal(&sig, id1);
         let bystander = MeshBystander {
             ephemeral_id: id1,
@@ -472,6 +479,61 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
         name: "spatial_mesh_coordinator",
         pass: mesh_ok,
         detail: "4 heterogeneous sensors + doctor scope exemption + ReplayCache + VenueAuditBundle"
+            .to_string(),
+    });
+
+    // 10. Mode scène (I-01) : un signal protège toute la scène, pairing
+    // déclaré "scene", jamais de protection par personne revendiquée.
+    let scene_sig = Signal::new_at(
+        "ephemeral-scene",
+        Flags { no_face: true, no_voice: true, no_identify: true, no_retain: true },
+        now,
+        now + 900,
+    );
+    let faces = [Rect { x: 0, y: 0, w: 8, h: 8 }, Rect { x: 16, y: 0, w: 8, h: 8 }];
+    let scene_ok = crate::policy::honour(&scene_sig, now, &faces).len() == 2
+        && crate::policy::PolicyEngine::new(None)
+            .evaluate(std::slice::from_ref(&scene_sig), now)
+            .pairing
+            == crate::policy::PairingMode::Scene;
+    checks.push(AuditCheck {
+        name: "scene_mode_pairing",
+        pass: scene_ok,
+        detail: "one valid signal blurs every face in scene; pairing=scene".to_string(),
+    });
+
+    // 11. allow authentifié (I-05) : le mot seul ne lève rien, la bonne clé
+    // lève face/voix seulement, jamais identify/retain.
+    let mut patient = scene_sig.clone();
+    patient.allow.push(AllowEntry::for_place("doctor", now + 900, &audit_place_key));
+    let unauth = crate::policy::PolicyEngine::new(Some("doctor".to_string()))
+        .evaluate(std::slice::from_ref(&patient), now);
+    let auth = crate::policy::PolicyEngine::new(Some("doctor".to_string()))
+        .with_place_key(audit_place_key.clone())
+        .evaluate(std::slice::from_ref(&patient), now);
+    let allow_ok = unauth.blur_faces
+        && !auth.blur_faces
+        && auth.block_identification
+        && auth.forbid_retention
+        && !patient.allows("doctor", now);
+    checks.push(AuditCheck {
+        name: "authenticated_allow",
+        pass: allow_ok,
+        detail: "scope word alone lifts nothing; place key lifts face/voice only".to_string(),
+    });
+
+    // 12. Durée bornée + rotation unifiée (I-02/I-06) : > 1 h invalide,
+    // subject 128 bits et clé de fenêtre tournent avec l'époque de 15 min.
+    let long_lived = Signal::new_at("ephemeral-long", Flags::default(), now, now + 3601);
+    let rot = EphemeralIdRotator::new([0x42; 32]);
+    let lifetime_ok = long_lived.validate(now).is_err()
+        && rot.subject_for_time(now, 0).len() == "ephemeral-".len() + 32
+        && rot.subject_for_time(now, 0) != rot.subject_for_time(now + 900, 0)
+        && rot.window_end(now) - rot.window_start(now) == 900;
+    checks.push(AuditCheck {
+        name: "bounded_lifetime_and_rotation",
+        pass: lifetime_ok,
+        detail: "issued_at required, lifetime <= 3600s, 128-bit subject rotates every 15 min"
             .to_string(),
     });
 
@@ -544,9 +606,9 @@ mod tests {
     }
 
     #[test]
-    fn security_audit_passes_all_nine_invariants() {
+    fn security_audit_passes_all_twelve_invariants() {
         let checks = run_security_audit();
-        assert_eq!(checks.len(), 9);
+        assert_eq!(checks.len(), 12);
         for check in &checks {
             assert!(
                 check.pass,

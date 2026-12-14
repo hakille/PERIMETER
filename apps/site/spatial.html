@@ -974,7 +974,7 @@
         </div>
 
         <div class="openxr-hud-strip" id="openxrHudStrip" aria-live="polite">
-          <span id="openxrHudText">2 personne(s) protégée(s) — floutées, rien stocké</span>
+          <span id="openxrHudText">Simulation : signal présent — scène protégée (v1), stockage déclaré 0</span>
           <span id="openxrMeshTag">MESH 0 B · RAM</span>
         </div>
       </section>
@@ -1071,7 +1071,7 @@
         </div>
       </div>
 
-      <p class="commit-note" data-i18n="commitHonesty">Note d'honnêteté : cet engagement est calculé localement via SHA-256 pur JS. À la fenêtre de 15 min suivante, le nullifier change intégralement — aucune corrélation entre visites n'est possible.</p>
+      <p class="commit-note" data-i18n="commitHonesty">Note d'honnêteté : cet engagement est calculé localement via SHA-256 pur JS. À la fenêtre de 15 min suivante, le nullifier change intégralement — le nullifier seul ne relie pas les visites ; d'autres métadonnées (radio, contexte) peuvent encore corréler.</p>
     </section>
   </div>
 </main>
@@ -1169,9 +1169,9 @@
         }
       },
       hudProtected: function (p, d) {
-        if (p === 0 && d === 0) return '0 personne protégée dans le champ — passthrough libre';
-        if (d > 0) return p + ' personne(s) protégée(s) — floutées, rien stocké · ' + d + ' autorisée(s) (scope: doctor)';
-        return p + ' personne(s) protégée(s) — floutées, rien stocké';
+        if (p === 0 && d === 0) return '0 signal dans le champ (simulation) — passthrough libre';
+        if (d > 0) return p + ' signal(s) présent(s) — scène protégée en simulation (v1), stockage déclaré 0 · ' + d + ' autorisée(s) (scope: doctor)';
+        return p + ' signal(s) présent(s) — scène protégée en simulation (v1), stockage déclaré 0';
       },
       meshBlocked: 'MAILLAGE 0 B · RAM',
       meshAllowed: 'MAILLAGE CACHE ACTIF',
@@ -1254,14 +1254,14 @@
       btnReplay: 'Replay Handshake',
       attLbl: 'Live Perimeter.chunkAttPayload(payload, 23) → 20 B ATT chunks',
       commitTitle: 'Unlinkable Presence Commitment (SHA-256)',
-      commitLead: 'Proves a protected subject was honoured in this venue during a 15-minute epoch without exposing any name, face, MAC address, or cross-visit linkability.',
+      commitLead: 'Declares that a signal was present in this venue during a 15-minute epoch; verification proves correspondence/origin, not honesty, and other metadata may still correlate visits.',
       btnGenCommit: 'Generate Commitment',
       btnNextEpoch: 'Next 15-Min Epoch (+900s)',
       cSubjLbl: 'EPHEMERAL SUBJECT & VENUE (ZERO PII)',
       cSaltLbl: 'CSPRNG RANDOM SALT (128-BIT)',
       cHashLbl: 'SHA-256 COMMITMENT (PERIMETER-PRESENCE-COMMIT\\0)',
       cNullLbl: '15-MIN EPOCH NULLIFIER (PERIMETER-EPOCH-NULLIFIER\\0)',
-      commitHonesty: 'Honesty note: computed locally via pure-JS SHA-256. In the next 15-minute epoch window, the nullifier rotates completely — preventing visit correlation.',
+      commitHonesty: 'Honesty note: computed locally via pure-JS SHA-256. In the next 15-minute epoch window, the nullifier rotates completely — the nullifier alone does not link visits; other metadata (radio, context) may still correlate.',
       footLeft: 'PERIMETER Spatial 3D Lab v0.6 — Apache-2.0 license, zero server, zero telemetry. Open technical signal (<a href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md" target="_blank" rel="noopener">SPEC.md §8</a>), not a legal right.',
       engineJs: 'PURE-JS ENGINE (sdk-web/honour.js · SHA-256)',
       engineWasm: 'RUST WASM ENGINE ACTIVE (ed25519)',
@@ -1293,8 +1293,8 @@
       },
       hudProtected: function (p, d) {
         if (p === 0 && d === 0) return '0 person(s) protected in view — passthrough clear';
-        if (d > 0) return p + ' person(s) protected — blurred, nothing stored · ' + d + ' allowed (scope: doctor)';
-        return p + ' person(s) protected — blurred, nothing stored';
+        if (d > 0) return p + ' signal(s) present — scene protected in simulation (v1), declared stored 0 · ' + d + ' allowed (scope: doctor)';
+        return p + ' signal(s) present — scene protected in simulation (v1), declared stored 0';
       },
       meshBlocked: 'MESH 0 B · RAM ONLY',
       meshAllowed: 'MESH CACHE ACTIVE',
@@ -2452,7 +2452,7 @@
     vctx.fillStyle = 'rgba(226,232,240,0.09)';
     vctx.fillRect(0, VH * 0.66, VW, 1.5);
 
-    // Filter and depth-sort people currently inside the sensor's FOV frustum
+    // Filter and depth-sort people currently inside the sensor\'s FOV frustum
     var visible = evals.filter(function (e) { return e.inFov; });
     visible.sort(function (a, b) { return b.camForward - a.camForward; });
 

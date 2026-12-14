@@ -1,5 +1,7 @@
 # PROJECT — Suivi PERIMETER
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Projet unique :** PERIMETER
 **Statut :** 🟢 En cours
 **Version :** v0.6.0 construite (PERIMETER-2, 2026-12-08)
@@ -29,8 +31,11 @@ de ce plan — pas le plan entier.
 
 Un « ne me capte pas » lisible par les machines : tu règles une
 fois que tu ne veux pas être enregistré / identifié / retenu, et
-les caméras, lunettes et robots qui te croisent te floutent en
-direct et te donnent un reçu.
+dès que ton signal est entendu, les caméras, lunettes et robots
+qui honorent PERIMETER protègent toute la scène — tous les
+visages détectés floutés en direct, aucune identité retenue —
+et te donnent un reçu. (Sémantique v1 « mode scène », décision
+du 2026-12-14 ; par personne = v2+, jamais promesse v1.)
 
 ## Étapes
 
@@ -235,9 +240,10 @@ direct et te donnent un reçu.
    bibliothèque de référence. L'utilisateur n'ouvre jamais
    PERIMETER.
 3. **Local d'abord, sans compte, sans cloud par défaut.**
-   Aucun visage uploadé, appariement local et éphémère.
+   Aucun visage uploadé, aucun appariement signal↔visage
+   (mode scène, sémantique v1 décidée le 2026-12-14).
 4. **Signature v0.1 en HMAC-SHA-256** (secret d'appareil),
-   Ed25519 via EUDI Wallet prévue en v0.2 — sans prétendre
+   Ed25519 via EUDI Wallet : piste lointaine non intégrée — sans prétendre
    être une identité d'État en v0.1.
 5. **Démo simulée, étiquetée honnêtement.** Aucun vrai modèle
    de reconnaissance faciale : canvas + formes, avec la mention
@@ -270,12 +276,19 @@ direct et te donnent un reçu.
     `subject`/`scope`, `verify_strict` Ed25519 + zéroïsation en
     mémoire, `GattSession` fail-safe blur-on-doubt, chaîne de
     reçus Merkle et CI de parité Rust ↔ SDK Web.
+13. **2026-12-14 — sémantique v1 = mode scène** (décision du
+    coordinateur, délégation technique d'Amadou) : signal valide
+    entendu ⇒ toute la scène protégée, tous les visages détectés
+    floutés, aucune identité retenue, aucun appariement
+    signal↔visage. Protection par personne = feuille de route
+    v2+, jamais promesse v1. Voir
+    [`DECISION-SEMANTIQUE.md`](DECISION-SEMANTIQUE.md).
 
 ## Risques suivis
 
 Voir [`PLAN.md`](PLAN.md) et [`ANALYSIS.md`](ANALYSIS.md) : géants
-qui ignorent, usurpation, fatigue des bannières, détournement de
-l'appariement, standard régulateur incompatible. Mitigations dans
+qui ignorent, usurpation, fatigue des bannières, sur-floutage / abus du
+mode scène, standard régulateur incompatible. Mitigations dans
 le plan.
 
 ## GitHub — historique des poussées sur `main`

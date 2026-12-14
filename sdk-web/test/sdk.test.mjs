@@ -75,7 +75,13 @@ test('Protocol constants match Rust perimeter-core exactly', () => {
   assert.equal(SDK.EPHEMERAL_ID_ROTATION_SECS, 900);
   assert.equal(SDK.ED25519_KEY_LIFETIME_SECS, 2592000);
   assert.equal(SDK.ED25519_GRACE_SECS, 604800);
-  assert.equal(SDK.GATT_MAX_PAYLOAD_BYTES, 512);
+  assert.equal(SDK.GATT_MAX_PAYLOAD_BYTES, 770);
+  assert.equal(SDK.MAX_SIGNAL_JSON_BYTES, 768);
+  assert.equal(SDK.MAX_SIGNAL_LIFETIME_SECS, 3600);
+  assert.equal(SDK.MAX_ALLOW_ENTRIES, 8);
+  assert.equal(SDK.IDENTIFIER_ROTATION_SECS, 900);
+  assert.equal(SDK.WINDOW_KEY_LIFETIME_SECS, 900);
+  assert.equal(SDK.PAIRING_MODE_SCENE, 'scene');
   assert.equal(SDK.GATT_SESSION_TIMEOUT_SECS, 5);
 });
 
@@ -186,31 +192,32 @@ test('Ed25519 WebCrypto matches Rust [7u8;32] & [9u8;32], detects tampering, and
 // 3. Signal Audit Fixes, Hardening, Serialization & .well-known
 // ============================================================================
 
-test('Signal subject enforces UTF-8 byte length 1..=128, not UTF-16 code units', () => {
-  // 32 4-byte emojis = 64 UTF-16 code units = 128 UTF-8 bytes -> ACCEPTED
-  const okSubject = '😀'.repeat(32);
-  assert.equal(SDK.utf8Bytes(okSubject).length, 128);
-  assert.equal(SDK.parseSignal({ version: 'PERIMETER-1', subject: okSubject, expires_at: NOW }).subject, okSubject);
-
-  // 33 4-byte emojis = 66 UTF-16 code units = 132 UTF-8 bytes -> REJECTED!
-  const tooLongSubject = '😀'.repeat(33);
-  assert.equal(tooLongSubject.length, 66);
-  assert.equal(SDK.utf8Bytes(tooLongSubject).length, 132);
-  assert.throws(
-    () => SDK.parseSignal({ version: 'PERIMETER-1', subject: tooLongSubject, expires_at: NOW }),
-    { code: 'INVALID_SUBJECT' }
-  );
+test('Signal subject enforces the closed token charset ^[a-z0-9][a-z0-9-]{0,63}$', () => {
+  const ok = SDK.parseSignal({
+    version: 'PERIMETER-1', subject: 'ephemeral-' + 'a'.repeat(32),
+    flags: {}, issued_at: NOW, expires_at: NOW + 900,
+  });
+  assert.equal(ok.subject.length, 42);
+  for (const bad of ['Alice', 'a_b', '😀'.repeat(4), 'a'.repeat(65), '-abc', '']) {
+    assert.throws(
+      () => SDK.parseSignal({
+        version: 'PERIMETER-1', subject: bad, flags: {},
+        issued_at: NOW, expires_at: NOW + 900,
+      }),
+      { code: 'INVALID_CANONICAL_FIELD' }
+    );
+  }
 });
 
 test('Signal rejects delimiter injection (|, :, ,) and ASCII control chars in subject and allow[].scope', () => {
   for (const bad of ['a|b', 'a:b', 'a,b', 'a\x00b', 'a\x1fb', 'a\x7fb', 'a\nb']) {
     assert.throws(
-      () => SDK.parseSignal({ version: 'PERIMETER-1', subject: bad, expires_at: NOW }),
+      () => SDK.parseSignal({ version: 'PERIMETER-1', subject: bad, flags: {}, issued_at: NOW - 100, expires_at: NOW }),
       { code: 'INVALID_CANONICAL_FIELD' }
     );
     assert.throws(
       () => SDK.parseSignal({
-        version: 'PERIMETER-1', subject: 'ok', expires_at: NOW,
+        version: 'PERIMETER-1', subject: 'ok', flags: {}, issued_at: NOW - 100, expires_at: NOW,
         allow: [{ scope: bad, until: NOW }],
       }),
       { code: 'INVALID_CANONICAL_FIELD' }
@@ -221,37 +228,37 @@ test('Signal rejects delimiter injection (|, :, ,) and ASCII control chars in su
 test('Signal enforces strict unsigned integers, issued_at <= expires_at, non-coerced flags/allow, and Golden Rule', () => {
   // Negative / float / unsafe integer expires_at, issued_at, allow[].until
   for (const badInt of [-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '100']) {
-    assert.throws(() => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: badInt }), { code: 'INVALID_JSON' });
-    assert.throws(() => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: 100, issued_at: badInt }), { code: 'INVALID_JSON' });
-    assert.throws(() => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: 100, allow: [{ scope: 'doc', until: badInt }] }), { code: 'INVALID_JSON' });
+    assert.throws(() => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, issued_at: 0, expires_at: badInt }), { code: 'INVALID_JSON' });
+    assert.throws(() => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, expires_at: 100, issued_at: badInt }), { code: 'INVALID_JSON' });
+    assert.throws(() => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, issued_at: 0, expires_at: 100, allow: [{ scope: 'doc', until: badInt }] }), { code: 'INVALID_JSON' });
   }
   // issued_at > expires_at
   assert.throws(
-    () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: 100, issued_at: 101 }),
+    () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, expires_at: 100, issued_at: 101 }),
     { code: 'INVALID_JSON' }
   );
   // Non-object flags rejected
   for (const badFlags of [null, [], 'no-face', 123, true]) {
     assert.throws(
-      () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: 100, flags: badFlags }),
-      { code: 'INVALID_FLAG' }
+      () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', issued_at: 0, expires_at: 100, flags: badFlags }),
+      { code: badFlags === null ? 'MISSING_FIELD' : 'INVALID_FLAG' }
     );
   }
   // Non-boolean known flag rejected
   assert.throws(
-    () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: 100, flags: { 'no-face': 'yes' } }),
+    () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', issued_at: 0, expires_at: 100, flags: { 'no-face': 'yes' } }),
     { code: 'INVALID_FLAG' }
   );
   // Non-array allow rejected
   for (const badAllow of [{}, 'doctor', 42, true]) {
     assert.throws(
-      () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: 100, allow: badAllow }),
+      () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, issued_at: 0, expires_at: 100, allow: badAllow }),
       { code: 'INVALID_JSON' }
     );
   }
   // Golden Rule: unknown truthy flag sets no-retain = true; unknown falsy flag does not
   const sTruthy = SDK.parseSignal({
-    version: 'PERIMETER-1', subject: 'x', expires_at: 100,
+    version: 'PERIMETER-1', subject: 'x', issued_at: 0, expires_at: 100,
     flags: { 'no-face': false, 'no-gait': true },
   });
   assert.equal(sTruthy.flags['no-retain'], true);
@@ -259,7 +266,7 @@ test('Signal enforces strict unsigned integers, issued_at <= expires_at, non-coe
   assert.equal(SDK.flagsNone(sTruthy), false);
 
   const sFalsy = SDK.parseSignal({
-    version: 'PERIMETER-1', subject: 'x', expires_at: 100,
+    version: 'PERIMETER-1', subject: 'x', issued_at: 0, expires_at: 100,
     flags: { 'no-face': false, 'no-gait': false },
   });
   assert.equal(sFalsy.flags['no-retain'], false);
@@ -270,6 +277,8 @@ test('Signal normalizes uppercase Ed25519 hex keys & signatures to lowercase', (
   const s = SDK.parseSignal({
     version: 'PERIMETER-1',
     subject: 'ephemeral-upper',
+    flags: { 'no-face': true },
+    issued_at: NOW,
     expires_at: NOW + 100,
     sig_alg: 'ed25519',
     public_key: 'AB'.repeat(32),
@@ -286,16 +295,17 @@ test('serializeSignal preserves {"scope":...,"until":...} field ordering and sup
     subject: 'ephemeral-abc123',
     flags: { 'no-face': true },
     allow: [{ until: NOW + 100, scope: 'doctor' }], // reversed input keys
+    issued_at: NOW,
     expires_at: NOW + 100,
   });
   const full = SDK.serializeSignal(s);
   assert.ok(full.includes('"allow":[{"scope":"doctor","until":' + (NOW + 100) + '}]'));
-  assert.ok(full.includes('"issued_at":null'));
+  assert.ok(full.includes('"issued_at":' + NOW));
   assert.ok(full.includes('"signature_v2":null'));
 
   const compact = SDK.serializeSignal(s, { compact: true });
   assert.ok(compact.includes('"allow":[{"scope":"doctor","until":' + (NOW + 100) + '}]'));
-  assert.ok(!compact.includes('"issued_at"'));
+  assert.ok(compact.includes('"issued_at":' + NOW));
   assert.ok(!compact.includes('"signature"'));
   assert.deepEqual(SDK.parseSignal(compact), s);
 });
@@ -307,10 +317,11 @@ test('Key rotation helpers match Rust 30-day lifetime and 7-day grace window', (
   assert.equal(SDK.oldKeyStillVerifiable(NOW, NOW + 7 * 86400 + 1), false);
 });
 
-test('parseWellKnown discriminates signal vs place manifest with optional place_public_key', () => {
-  const sigRes = SDK.parseWellKnown(JSON.stringify(vectors.signal.sample));
-  assert.equal(sigRes.kind, 'signal');
-  assert.equal(sigRes.signal.subject, 'ephemeral-abc123');
+test('parseWellKnown is reserved to places; a person signal at a stable URL is rejected', () => {
+  assert.throws(
+    () => SDK.parseWellKnown(JSON.stringify(vectors.signal.sample)),
+    { code: 'INVALID_JSON' }
+  );
 
   const placeRes = SDK.parseWellKnown({
     version: 'PERIMETER-1',
@@ -375,7 +386,7 @@ test('BLE codec round-trip, bleFromSignal, isBleExpired, randomEphemeralId, and 
   assert.throws(() => SDK.decodeBleAdvertisement(new Uint8Array(11).fill(2)), { code: 'INVALID_BLE_FRAME' });
 });
 
-test('GATT framing enforces <= 512 bytes, fatal UTF-8, exact length, signal/receipt validation, and ATT chunking', () => {
+test('GATT framing enforces <= 770 bytes, fatal UTF-8, exact length, signal/receipt validation, and ATT chunking', () => {
   const s = SDK.parseSignal(vectors.signal.sample);
   const payload = SDK.encodeGattSignal(s);
   const declared = payload[0] | (payload[1] << 8);
@@ -392,7 +403,7 @@ test('GATT framing enforces <= 512 bytes, fatal UTF-8, exact length, signal/rece
 
   // Reject oversized, empty, truncated, lying header, invalid UTF-8, invalid signal JSON
   assert.throws(() => SDK.encodeGattPayload(''), { code: 'INVALID_GATT_PAYLOAD' });
-  assert.throws(() => SDK.encodeGattPayload('x'.repeat(511)), { code: 'PAYLOAD_TOO_LARGE' });
+  assert.throws(() => SDK.encodeGattPayload('x'.repeat(769)), { code: 'PAYLOAD_TOO_LARGE' });
   assert.throws(() => SDK.decodeGattPayload(new Uint8Array([0x01])), { code: 'INVALID_GATT_PAYLOAD' });
   assert.throws(() => SDK.decodeGattSignal(payload.subarray(0, payload.length - 2)), { code: 'INVALID_GATT_PAYLOAD' });
   const lying = new Uint8Array(payload);
@@ -408,7 +419,7 @@ test('GATT framing enforces <= 512 bytes, fatal UTF-8, exact length, signal/rece
   assert.throws(() => SDK.decodeGattReceipt(SDK.encodeGattPayload('{"version":"PERIMETER-1"}')), { code: 'UNSUPPORTED_VERSION' });
 
   // Reassembly ceiling
-  assert.throws(() => SDK.reassembleAttChunks([new Uint8Array(300), new Uint8Array(300)], 512), { code: 'PAYLOAD_TOO_LARGE' });
+  assert.throws(() => SDK.reassembleAttChunks([new Uint8Array(400), new Uint8Array(400)], 770), { code: 'PAYLOAD_TOO_LARGE' });
 });
 
 // ============================================================================
@@ -709,4 +720,90 @@ test('createBleScanner enforces timeout and guarantees disconnect() in finally o
   assert.equal(res.timedOut, true);
   assert.equal(res.announcement.ephemeral_id, 0xabcdef01);
   assert.equal(disconnectedOnTimeout, true);
+});
+
+// ============================================================================
+// 6. Spec hardening 2026-12-14 (I-01..I-06): scene mode, rotation,
+//    canonical v3, strict JSON, authenticated allow, bounded lifetime
+// ============================================================================
+
+test('Hardening: strict JSON parser rejects duplicates, trailing garbage, bad numbers', () => {
+  assert.throws(() => SDK.parseJsonStrict('{"a":1,"a":2}'), { code: 'INVALID_JSON' });
+  assert.throws(() => SDK.parseJsonStrict('{"a":{"b":1,"b":2}}'), { code: 'INVALID_JSON' });
+  assert.throws(() => SDK.parseJsonStrict('{"a":1} extra'), { code: 'INVALID_JSON' });
+  assert.throws(() => SDK.parseJsonStrict('{"a":01}'), { code: 'INVALID_JSON' });
+  assert.throws(() => SDK.parseJsonStrict('{"a":truex}'), { code: 'INVALID_JSON' });
+  assert.throws(() => SDK.parseJsonStrict('"\\ud800"'), { code: 'INVALID_JSON' });
+  assert.equal(SDK.parseJsonStrict('"\\u0041"'), 'A');
+  assert.deepEqual(SDK.parseJsonStrict('{"a":[1,2.5,null,true]}'), { a: [1, 2.5, null, true] });
+});
+
+test('Hardening: scene mode, authenticated allow, bounded lifetime, rotation', () => {
+  const placeKey = vectors.signal.placePublicKey;
+  const patient = SDK.parseSignal(vectors.signal.sample);
+  const faces = [{ x: 0, y: 0, w: 4, h: 4 }, { x: 8, y: 0, w: 4, h: 4 }];
+  // Scene: every face blurred; scope word alone lifts nothing.
+  assert.equal(SDK.decide(patient, NOW, faces).regions.length, 2);
+  assert.equal(SDK.decide(patient, NOW, faces, { scope: 'doctor' }).blur, true);
+  assert.equal(
+    SDK.decide(patient, NOW, faces, { scope: 'doctor', placePublicKey: placeKey }).blur,
+    false
+  );
+  assert.equal(SDK.allows(patient, 'doctor', NOW), false);
+  assert.equal(SDK.allowsAuthenticated(patient, 'doctor', placeKey, NOW), true);
+  assert.equal(SDK.allowsAuthenticated(patient, 'doctor', 'bb'.repeat(32), NOW), false);
+
+  // Lifetime: issued_at required, <= 3600 s, allow bounded by the signal.
+  assert.throws(
+    () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, expires_at: NOW + 100 }),
+    { code: 'MISSING_FIELD' }
+  );
+  assert.throws(
+    () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, issued_at: NOW, expires_at: NOW + 3601 }),
+    { code: 'INVALID_JSON' }
+  );
+  assert.throws(
+    () => SDK.parseSignal({
+      version: 'PERIMETER-1', subject: 'x', flags: {}, issued_at: NOW, expires_at: NOW + 900,
+      allow: [{ scope: 'doctor', until: NOW + 901, place_key_hash: SDK.placeKeyHash(placeKey) }],
+    }),
+    { code: 'INVALID_FLAG' }
+  );
+
+  // Rotation: subject/id/window key stable in-window, unlinkable across.
+  const seed = new Uint8Array(32).fill(0x42);
+  const t0 = NOW - (NOW % 900);
+  // Pinned Rust/JS cross-vectors (seed 0x42, NOW, nonce 0).
+  assert.equal(SDK.deriveEphemeralSubject(seed, NOW, 0), 'ephemeral-b4add7b7adfe70b07b22657c9f61cab1');
+  assert.equal(SDK.deriveEphemeralId(seed, NOW, 0), 435099199);
+  const subjectA = SDK.deriveEphemeralSubject(seed, t0 + 10, 0);
+  assert.equal(subjectA, SDK.deriveEphemeralSubject(seed, t0 + 899, 0));
+  assert.equal(subjectA.length, 'ephemeral-'.length + 32);
+  assert.notEqual(subjectA, SDK.deriveEphemeralSubject(seed, t0 + 900, 0));
+  assert.notEqual(subjectA, SDK.deriveEphemeralSubject(seed, t0 + 10, 1));
+  assert.equal(SDK.deriveEphemeralId(seed, t0 + 10, 0), SDK.deriveEphemeralId(seed, t0 + 899, 0));
+  assert.notEqual(SDK.deriveEphemeralId(seed, t0 + 10, 0), SDK.deriveEphemeralId(seed, t0 + 900, 0));
+  assert.deepEqual(
+    Array.from(SDK.deriveWindowKeySeed(seed, t0 + 10, 0)),
+    Array.from(SDK.deriveWindowKeySeed(seed, t0 + 899, 0))
+  );
+  assert.notDeepEqual(
+    Array.from(SDK.deriveWindowKeySeed(seed, t0 + 10, 0)),
+    Array.from(SDK.deriveWindowKeySeed(seed, t0 + 900, 0))
+  );
+  assert.deepEqual(SDK.rotationWindow(t0 + 10), {
+    epoch: Math.floor(t0 / 900),
+    windowStart: t0,
+    windowEnd: t0 + 900,
+  });
+
+  // Receipt pairing: scene serialized, person rejected.
+  const receipt = SDK.buildReceipt(patient, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple',
+  });
+  assert.equal(receipt.pairing, 'scene');
+  assert.throws(
+    () => SDK.parseReceipt({ ...receipt, pairing: 'person' }),
+    { code: 'INVALID_JSON' }
+  );
 });

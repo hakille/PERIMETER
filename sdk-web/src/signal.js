@@ -11,15 +11,21 @@ import {
   ED25519_GRACE_SECS,
   ED25519_KEY_LIFETIME_SECS,
   KNOWN_FLAGS,
+  MAX_ALLOW_ENTRIES,
+  MAX_SIGNAL_JSON_BYTES,
+  MAX_SIGNAL_LIFETIME_SECS,
   VERSION,
   VERSION_V2,
 } from './constants.js';
+import { parseJsonStrict } from './json.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import {
   bytesToHex,
   constantTimeEqual,
   deriveEd25519PublicKey,
+  hexToBytes,
   hmacSha256Hex,
+  sha256Bytes,
   sha256Hex,
   signEd25519,
   toUint8Array,
@@ -27,8 +33,18 @@ import {
   verifyEd25519,
 } from './crypto.js';
 
-/** Canonical delimiters (`|`, `:`, `,`) and ASCII control chars (0x00–0x1F, 0x7F). */
+/** Canonical delimiters (`|`, `:`, `,`) and ASCII control chars (0x00–0x1F, 0x7F).
+ * Legacy helper; validation now uses the closed token charset below. */
 export const FORBIDDEN_CANONICAL_RE = /[|:,\x00-\x1f\x7f]/;
+
+/** Closed token charset for subject / allow.scope / place_id (SPEC.md §3.2):
+ * `^[a-z0-9][a-z0-9-]{0,63}$`. Defense in depth on top of the
+ * length-prefixed canonical v3. */
+export const CANONICAL_TOKEN_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+export function isCanonicalToken(value) {
+  return typeof value === 'string' && CANONICAL_TOKEN_RE.test(value);
+}
 
 export function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -84,9 +100,12 @@ export function compareUtf8(a, b) {
 function parseJsonObject(input, label) {
   let obj;
   if (typeof input === 'string') {
+    // Strict RFC 8259 parser (duplicate keys rejected): JSON.parse would
+    // silently keep the last duplicate — a parser differential (I-04).
     try {
-      obj = JSON.parse(input);
+      obj = parseJsonStrict(input);
     } catch (e) {
+      if (e instanceof PerimeterError) throw e;
       throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid ${label} JSON: ${e.message}`);
     }
   } else {
@@ -103,6 +122,12 @@ function parseJsonObject(input, label) {
  * @param {string | Record<string, unknown>} input
  */
 export function parseSignal(input) {
+  if (typeof input === 'string' && utf8Bytes(input).length > MAX_SIGNAL_JSON_BYTES) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      `Signal JSON exceeds ${MAX_SIGNAL_JSON_BYTES} bytes (any transport)`
+    );
+  }
   const obj = parseJsonObject(input, 'signal');
 
   if (obj.version === undefined || obj.version === null) {
@@ -121,55 +146,50 @@ export function parseSignal(input) {
   if (typeof obj.subject !== 'string') {
     throw new PerimeterError(ERROR_CODES.INVALID_SUBJECT, 'Invalid subject: expected string');
   }
-  const subjectByteLen = utf8Bytes(obj.subject).length;
-  if (subjectByteLen === 0 || subjectByteLen > 128) {
-    throw new PerimeterError(
-      ERROR_CODES.INVALID_SUBJECT,
-      `Invalid subject: UTF-8 byte length must be 1..=128 (got ${subjectByteLen})`
-    );
-  }
-  if (FORBIDDEN_CANONICAL_RE.test(obj.subject)) {
+  if (!isCanonicalToken(obj.subject)) {
     throw new PerimeterError(
       ERROR_CODES.INVALID_CANONICAL_FIELD,
-      'Invalid subject: contains forbidden canonical delimiter (|, :, ,) or ASCII control character'
-    );
-  }
-  if (/\s/.test(obj.subject)) {
-    throw new PerimeterError(
-      ERROR_CODES.INVALID_SUBJECT,
-      'Invalid subject: must not contain whitespace'
+      'Invalid subject: must match ^[a-z0-9][a-z0-9-]{0,63}$ (random ephemeral pseudonym, never a name)'
     );
   }
 
   if (obj.expires_at === undefined || obj.expires_at === null) {
     throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: expires_at');
   }
-  if (!isUnsignedSafeInt(obj.expires_at)) {
+  if (!isUnsignedSafeInt(obj.expires_at) || obj.expires_at > 0xffffffff) {
     throw new PerimeterError(
       ERROR_CODES.INVALID_JSON,
-      'Invalid expires_at: expected non-negative safe integer'
+      'Invalid expires_at: expected unsigned 32-bit integer (rejected, never truncated)'
     );
   }
 
-  let issuedAt = null;
-  if (obj.issued_at !== undefined && obj.issued_at !== null) {
-    if (!isUnsignedSafeInt(obj.issued_at)) {
-      throw new PerimeterError(
-        ERROR_CODES.INVALID_JSON,
-        'Invalid issued_at: expected non-negative safe integer'
-      );
-    }
-    if (obj.issued_at > obj.expires_at) {
-      throw new PerimeterError(
-        ERROR_CODES.INVALID_JSON,
-        'Invalid issued_at: issued_at must be <= expires_at'
-      );
-    }
-    issuedAt = obj.issued_at;
+  // issued_at is REQUIRED and lifetime is bounded (revocation = short
+  // expiry + stop emitting; no central revocation list).
+  if (obj.issued_at === undefined || obj.issued_at === null) {
+    throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: issued_at');
+  }
+  if (!isUnsignedSafeInt(obj.issued_at)) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      'Invalid issued_at: expected non-negative safe integer'
+    );
+  }
+  const issuedAt = obj.issued_at;
+  if (
+    obj.expires_at <= issuedAt ||
+    obj.expires_at - issuedAt > MAX_SIGNAL_LIFETIME_SECS
+  ) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      `Invalid lifetime: expires_at - issued_at must be in 1..=${MAX_SIGNAL_LIFETIME_SECS}`
+    );
   }
 
   // Flags: reject non-object; enforce strict booleans on known flags;
   // Golden Rule (SPEC.md §4): any unknown truthy flag sets `no-retain = true`.
+  if (obj.flags === undefined || obj.flags === null) {
+    throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: flags');
+  }
   let rawFlags = {};
   if (obj.flags !== undefined) {
     if (!isPlainObject(obj.flags)) {
@@ -207,6 +227,13 @@ export function parseSignal(input) {
     if (!Array.isArray(obj.allow)) {
       throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid allow: expected array');
     }
+    if (obj.allow.length > MAX_ALLOW_ENTRIES) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        `Invalid allow: ${obj.allow.length} entries, maximum ${MAX_ALLOW_ENTRIES}`
+      );
+    }
+    const seenAllow = new Set();
     for (let i = 0; i < obj.allow.length; i++) {
       const entry = obj.allow[i];
       if (!isPlainObject(entry)) {
@@ -215,16 +242,10 @@ export function parseSignal(input) {
           `Invalid allow[${i}]: expected object`
         );
       }
-      if (typeof entry.scope !== 'string' || entry.scope.length === 0) {
-        throw new PerimeterError(
-          ERROR_CODES.INVALID_FLAG,
-          `Invalid allow[${i}].scope: expected non-empty string`
-        );
-      }
-      if (FORBIDDEN_CANONICAL_RE.test(entry.scope)) {
+      if (!isCanonicalToken(entry.scope)) {
         throw new PerimeterError(
           ERROR_CODES.INVALID_CANONICAL_FIELD,
-          `Invalid allow[${i}].scope: contains forbidden canonical delimiter or control character`
+          `Invalid allow[${i}].scope: must match ^[a-z0-9][a-z0-9-]{0,63}$`
         );
       }
       if (entry.until === undefined || entry.until === null) {
@@ -239,7 +260,28 @@ export function parseSignal(input) {
           `Invalid allow[${i}].until: expected non-negative safe integer`
         );
       }
-      allow.push({ scope: entry.scope, until: entry.until });
+      if (entry.until < issuedAt || entry.until > obj.expires_at) {
+        throw new PerimeterError(
+          ERROR_CODES.INVALID_FLAG,
+          `Invalid allow[${i}].until: must be within [issued_at, expires_at] (allow never outlives its signal)`
+        );
+      }
+      let placeKeyHash = null;
+      if (entry.place_key_hash !== undefined && entry.place_key_hash !== null) {
+        if (!isHexString(entry.place_key_hash, 64)) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_FLAG,
+            `Invalid allow[${i}].place_key_hash: expected 64 hex characters (SHA-256 of place public key)`
+          );
+        }
+        placeKeyHash = entry.place_key_hash.toLowerCase();
+      }
+      const dupKey = `${entry.scope}|${entry.until}|${placeKeyHash ?? ''}`;
+      if (seenAllow.has(dupKey)) {
+        throw new PerimeterError(ERROR_CODES.INVALID_FLAG, 'Invalid allow: duplicate entry');
+      }
+      seenAllow.add(dupKey);
+      allow.push({ scope: entry.scope, until: entry.until, place_key_hash: placeKeyHash });
     }
   }
 
@@ -301,6 +343,19 @@ export function parseSignal(input) {
     }
     publicKey = publicKey.toLowerCase();
     signatureV2 = signatureV2.toLowerCase();
+  } else if (publicKey !== null || signatureV2 !== null) {
+    // Anti-downgrade/confusion: Ed25519 fields without sig_alg "ed25519"
+    // are invalid, never silently ignored.
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_FLAG,
+      'Invalid signal: public_key/signature_v2 present without sig_alg "ed25519"'
+    );
+  }
+  if (signature !== null && !isHexString(signature, 64)) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_FLAG,
+      'Invalid signature: HMAC-SHA-256 must be 64 hex characters'
+    );
   }
 
   return {
@@ -337,10 +392,14 @@ export function serializeSignal(signal, opts = {}) {
       'no-identify': s.flags['no-identify'],
       'no-retain': s.flags['no-retain'],
     },
-    allow: s.allow.map((a) => ({ scope: a.scope, until: a.until })),
+    allow: s.allow.map((a) =>
+      a.place_key_hash
+        ? { scope: a.scope, until: a.until, place_key_hash: a.place_key_hash }
+        : { scope: a.scope, until: a.until }
+    ),
     expires_at: s.expires_at,
   };
-  if (!compact || s.issued_at !== null) out.issued_at = s.issued_at;
+  out.issued_at = s.issued_at;
   if (!compact || s.signature !== null) out.signature = s.signature;
   if (!compact || s.sig_alg !== null) out.sig_alg = s.sig_alg;
   if (!compact || s.public_key !== null) out.public_key = s.public_key;
@@ -360,18 +419,66 @@ export function isExpired(signal, now) {
 }
 
 /**
- * Returns `true` if `scope` is explicitly authorized and neither `until` nor `expires_at` has passed.
+ * Unauthenticated scope check. Since the 2026-12-14 hardening, pronouncing
+ * a scope word ("doctor") proves nothing: this always returns `false`.
+ * Use `allowsAuthenticated` with the place's public key.
  * @param {string | Record<string, unknown>} signal
  * @param {string} scope
  * @param {number} [now]
  * @returns {boolean}
  */
 export function allows(signal, scope, now) {
+  parseSignal(signal);
+  void scope;
+  void now;
+  return false;
+}
+
+/**
+ * SHA-256 hex fingerprint of a place Ed25519 public key (32 bytes or
+ * 64 hex chars) — the value an authenticated `allow` entry names.
+ * @param {string | Uint8Array} placePublicKey
+ * @returns {string}
+ */
+export function placeKeyHash(placePublicKey) {
+  const bytes =
+    typeof placePublicKey === 'string'
+      ? hexToBytes(placePublicKey, 32, ERROR_CODES.INVALID_KEY)
+      : toUint8Array(placePublicKey, ERROR_CODES.INVALID_KEY);
+  if (bytes.length !== 32) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_KEY,
+      `Invalid place public key: expected 32 bytes, got ${bytes.length}`
+    );
+  }
+  return sha256Hex(bytes);
+}
+
+/**
+ * Returns `true` if an authenticated `allow` entry authorizes `scope` for
+ * the place holding `placePublicKey`, within its window. The sensor must
+ * additionally prove possession of the secret via a signed receipt the
+ * person can verify; this checks the fingerprint binding, not possession.
+ * An entry without `place_key_hash` is never honoured.
+ * @param {string | Record<string, unknown>} signal
+ * @param {string} scope
+ * @param {string | Uint8Array} placePublicKey
+ * @param {number} [now]
+ * @returns {boolean}
+ */
+export function allowsAuthenticated(signal, scope, placePublicKey, now) {
   const s = parseSignal(signal);
   if (typeof scope !== 'string' || scope.length === 0) return false;
   const t = normalizeNow(now);
-  if (t > s.expires_at) return false;
-  return s.allow.some((a) => a.scope === scope && t <= a.until);
+  if (t < s.issued_at || t > s.expires_at) return false;
+  const expected = placeKeyHash(placePublicKey);
+  return s.allow.some(
+    (a) =>
+      a.scope === scope &&
+      t <= a.until &&
+      a.place_key_hash !== null &&
+      constantTimeEqual(a.place_key_hash, expected)
+  );
 }
 
 /**
@@ -403,8 +510,9 @@ function formatCanonicalAllow(allow) {
 }
 
 /**
- * PERIMETER-1 canonical string (docs/specs/SPEC.md §3.2).
- * Byte-for-byte identical to Rust `Signal::canonical_string()`.
+ * PERIMETER-1 canonical string — LEGACY, kept only to read old vectors.
+ * It is no longer signed or verified (hardening 2026-12-14); the signed
+ * form is `canonicalV3`. Never use it for a new signature.
  * @param {string | Record<string, unknown>} signal
  * @returns {string}
  */
@@ -422,8 +530,7 @@ export function canonicalString(signal) {
 }
 
 /**
- * PERIMETER-2 Ed25519 canonical string (docs/specs/SPEC-V2.md §4.2).
- * Byte-for-byte identical to Rust `Signal::ed25519_canonical_string()`.
+ * PERIMETER-2 Ed25519 canonical string — LEGACY, see `canonicalString`.
  * @param {string | Record<string, unknown>} signal
  * @param {string | Uint8Array} [publicKey]
  * @returns {string}
@@ -463,13 +570,134 @@ export function ed25519CanonicalString(signal, publicKey) {
   );
 }
 
+function canonicalWriteLp(parts, value) {
+  const bytes = utf8Bytes(value);
+  const len = new Uint8Array(4);
+  new DataView(len.buffer).setUint32(0, bytes.length, false);
+  parts.push(len, bytes);
+}
+
+function canonicalWriteLpOpt(parts, value) {
+  if (value === null || value === undefined) {
+    parts.push(new Uint8Array([0]));
+  } else {
+    parts.push(new Uint8Array([1]));
+    canonicalWriteLp(parts, value);
+  }
+}
+
+function canonicalWriteU64(parts, value) {
+  const out = new Uint8Array(8);
+  new DataView(out.buffer).setBigUint64(0, BigInt(value), false);
+  parts.push(out);
+}
+
+function canonicalWriteU32(parts, value) {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, value, false);
+  parts.push(out);
+}
+
+function canonicalConcat(parts) {
+  const total = parts.reduce((acc, part) => acc + part.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
+
 /**
- * SHA-256 hex digest of the PERIMETER-1 canonical string (`signal_hash` in ReceiptV2).
+ * Canonical v3 bytes — the ONLY signed form since the 2026-12-14 hardening
+ * (HMAC and Ed25519 alike), byte-for-byte identical to Rust
+ * `Signal::canonical_v3()`: domain `PERIMETER-3\0`, length-prefixed
+ * strings, big-endian integers, allow entries sorted by
+ * (scope, until, place_key_hash), binding issued_at, the effective
+ * algorithm and the presented public key. No separator collision is
+ * possible; tampering with issued_at invalidates the signature.
+ * @param {string | Record<string, unknown>} signal
+ * @param {{ sigAlg?: string, publicKey?: string | Uint8Array | null }} [opts]
+ * @returns {Uint8Array}
+ */
+export function canonicalV3(signal, opts = {}) {
+  const s = parseSignal(signal);
+  const sigAlg =
+    opts.sigAlg !== undefined
+      ? opts.sigAlg
+      : s.sig_alg === 'ed25519'
+        ? 'ed25519'
+        : 'hmac-sha256';
+  let publicKeyHex = null;
+  if (sigAlg === 'ed25519') {
+    const pk = opts.publicKey !== undefined ? opts.publicKey : s.public_key;
+    if (typeof pk === 'string') {
+      if (!isHexString(pk, 64)) {
+        throw new PerimeterError(ERROR_CODES.INVALID_KEY, 'Invalid Ed25519 public key: expected 64 hex characters');
+      }
+      publicKeyHex = pk.toLowerCase();
+    } else if (pk !== null && pk !== undefined) {
+      const bytes = toUint8Array(pk, ERROR_CODES.INVALID_KEY);
+      if (bytes.length !== 32) {
+        throw new PerimeterError(ERROR_CODES.INVALID_KEY, `Invalid Ed25519 public key: expected 32 bytes, got ${bytes.length}`);
+      }
+      publicKeyHex = bytesToHex(bytes);
+    } else {
+      throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing Ed25519 public key');
+    }
+  }
+  const parts = [utf8Bytes('PERIMETER-3\0')];
+  canonicalWriteLp(parts, s.version);
+  canonicalWriteLp(parts, s.subject);
+  parts.push(
+    new Uint8Array([
+      (s.flags['no-face'] ? 1 : 0) |
+        (s.flags['no-voice'] ? 2 : 0) |
+        (s.flags['no-identify'] ? 4 : 0) |
+        (s.flags['no-retain'] ? 8 : 0),
+    ])
+  );
+  canonicalWriteU64(parts, s.issued_at);
+  canonicalWriteU64(parts, s.expires_at);
+  canonicalWriteLp(parts, sigAlg);
+  canonicalWriteLpOpt(parts, publicKeyHex);
+  const allowSorted = [...s.allow].sort((a, b) => {
+    const byScope = compareUtf8(a.scope, b.scope);
+    if (byScope !== 0) return byScope;
+    if (a.until !== b.until) return a.until - b.until;
+    const ha = a.place_key_hash ?? '';
+    const hb = b.place_key_hash ?? '';
+    return ha < hb ? -1 : ha > hb ? 1 : 0;
+  });
+  canonicalWriteU32(parts, allowSorted.length);
+  for (const entry of allowSorted) {
+    canonicalWriteLp(parts, entry.scope);
+    canonicalWriteU64(parts, entry.until);
+    canonicalWriteLpOpt(parts, entry.place_key_hash);
+  }
+  return canonicalConcat(parts);
+}
+
+/** Hex encoding of `canonicalV3` (the signed bytes). */
+export function canonicalV3Hex(signal, opts = {}) {
+  return bytesToHex(canonicalV3(signal, opts));
+}
+
+/**
+ * SHA-256 hex `signal_hash` for ReceiptV2: domain-separated hash of the
+ * canonical v3 of the signal actually presented (issued_at, algorithm,
+ * presented key and allow entries bound). Parity with Rust `signal_hash`.
  * @param {string | Record<string, unknown>} signal
  * @returns {string}
  */
 export function signalHash(signal) {
-  return sha256Hex(canonicalString(signal));
+  const domain = utf8Bytes('PERIMETER-3-SIGNAL-HASH\0');
+  const canon = canonicalV3(signal);
+  const input = new Uint8Array(domain.length + canon.length);
+  input.set(domain, 0);
+  input.set(canon, domain.length);
+  return bytesToHex(sha256Bytes(input));
 }
 
 /**
@@ -480,7 +708,7 @@ export function signalHash(signal) {
  */
 export function signSignalHmac(signal, key) {
   const s = parseSignal(signal);
-  const mac = hmacSha256Hex(key, canonicalString(s));
+  const mac = hmacSha256Hex(key, canonicalV3(s, { sigAlg: 'hmac-sha256' }));
   return {
     ...s,
     flags: { ...s.flags },
@@ -499,7 +727,7 @@ export function signSignalHmac(signal, key) {
 export function verifySignalHmac(signal, key) {
   const s = parseSignal(signal);
   if (!s.signature) return false;
-  const expected = hmacSha256Hex(key, canonicalString(s));
+  const expected = hmacSha256Hex(key, canonicalV3(s, { sigAlg: 'hmac-sha256' }));
   return constantTimeEqual(s.signature.toLowerCase(), expected);
 }
 
@@ -514,7 +742,7 @@ export function verifySignalHmac(signal, key) {
 export async function signSignalEd25519(signal, secretKey, opts = {}) {
   const s = parseSignal(signal);
   const publicKeyHex = await deriveEd25519PublicKey(secretKey, opts);
-  const msg = ed25519CanonicalString(s, publicKeyHex);
+  const msg = canonicalV3(s, { sigAlg: 'ed25519', publicKey: publicKeyHex });
   const sigHex = await signEd25519(msg, secretKey, opts);
   return {
     ...s,
@@ -539,7 +767,7 @@ export async function verifySignalEd25519(signal, opts = {}) {
   if (s.sig_alg !== 'ed25519' || !s.public_key || !s.signature_v2) {
     return false;
   }
-  const msg = ed25519CanonicalString(s, s.public_key);
+  const msg = canonicalV3(s, { sigAlg: 'ed25519', publicKey: s.public_key });
   return verifyEd25519(msg, s.public_key, s.signature_v2, opts);
 }
 
@@ -588,6 +816,16 @@ export function oldKeyStillVerifiable(rotatedAt, now) {
 export function parseWellKnown(input) {
   const obj = parseJsonObject(input, 'well-known perimeter document');
 
+  // Hardening 2026-12-14 (SPEC.md §6.2): /.well-known/perimeter is reserved
+  // to PLACES. A person never publishes their signal at a stable URL — that
+  // URL would be a stable identifier and a network-presence oracle.
+  if (obj.subject !== undefined) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      'Invalid well-known document: a person signal must never be published at a stable URL; /.well-known/perimeter is reserved to places'
+    );
+  }
+
   if (obj.place_id !== undefined && obj.subject === undefined) {
     if (obj.version === undefined || obj.version === null) {
       throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: version');
@@ -598,16 +836,10 @@ export function parseWellKnown(input) {
         `Unsupported place manifest version: ${String(obj.version)}`
       );
     }
-    if (typeof obj.place_id !== 'string' || obj.place_id.length === 0) {
-      throw new PerimeterError(
-        ERROR_CODES.INVALID_JSON,
-        'Invalid place_id: expected non-empty string'
-      );
-    }
-    if (FORBIDDEN_CANONICAL_RE.test(obj.place_id)) {
+    if (!isCanonicalToken(obj.place_id)) {
       throw new PerimeterError(
         ERROR_CODES.INVALID_CANONICAL_FIELD,
-        'Invalid place_id: contains forbidden canonical delimiter or ASCII control character'
+        'Invalid place_id: must match ^[a-z0-9][a-z0-9-]{0,63}$'
       );
     }
     if (!Array.isArray(obj.honours)) {
@@ -668,8 +900,8 @@ export function parseWellKnown(input) {
     };
   }
 
-  return {
-    kind: 'signal',
-    signal: parseSignal(obj),
-  };
+  throw new PerimeterError(
+    ERROR_CODES.INVALID_JSON,
+    'Invalid well-known document: expected a place manifest with place_id'
+  );
 }

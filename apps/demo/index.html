@@ -911,7 +911,7 @@
 </main>
 
 <footer>
-  <p data-i18n="footTxt">PERIMETER Demo PWA v0.6 — fonctionne hors ligne et sur file:// grâce à sdk-web/honour.js (SHA-256 pur JS) et qr.js. Aucune image, aucun visage et aucune télémétrie ne quittent votre appareil. PERIMETER est un signal technique, pas un droit légal (SPEC.md §8).</p>
+  <p data-i18n="footTxt">PERIMETER — démonstration simulée, mode scène v1 (protection par présence ; par personne = feuille de route v2+). Aucun fabricant ni lieu ne l'a encore adopté. Signal technique volontaire, pas un droit légal. Reçu déclaratif : la signature attribue la déclaration, pas l'honnêteté.</p>
 </footer>
 
 <script src="../../sdk-web/honour.js"></script>
@@ -954,25 +954,25 @@
       btnLoadCur: 'Charger état actif', btnLoadGold: 'Vecteur Spec 2027',
       btnTampSto: 'Falsifier stored: 1', btnTampSub: 'Falsifier subject', btnVerify: 'Vérifier en local',
       lblRecIn: 'Reçu JSON (PERIMETER-2)', lblSigIn: 'Signal JSON (PERIMETER-1)',
-      footTxt: 'PERIMETER Demo PWA v0.6 — fonctionne hors ligne et sur file:// grâce à sdk-web/honour.js (SHA-256 pur JS) et qr.js. Aucune image, aucun visage et aucune télémétrie ne quittent votre appareil. PERIMETER est un signal technique, pas un droit légal (SPEC.md §8).',
+      footTxt: 'PERIMETER — démonstration simulée, mode scène v1 (protection par présence ; par personne = feuille de route v2+). Aucun fabricant ni lieu ne l\'a encore adopté. Signal technique volontaire, pas un droit légal. Reçu déclaratif : la signature attribue la déclaration, pas l\'honnêteté.',
       syncBc: 'BroadcastChannel · synchro multi-onglets',
       syncQr: 'Signal importé depuis QR / #sig=',
       syncRx: 'Reçu en direct d\'un autre onglet',
-      camOkFace: 'Caméra réelle active (100 % locale, zéro envoi) · FaceDetector actif : masquage ciblé sur chaque visage détecté.',
-      camOkFull: 'Caméra réelle active (100 % locale, zéro envoi) · FaceDetector indisponible : repli sûr « cadre entier masqué » quand no-face est actif.',
+      camOkFace: 'Caméra réelle de la démo, locale au navigateur · FaceDetector actif : masquage ciblé expérimental illustrant la feuille de route v2+ — la sémantique v1 est le mode scène (toute la scène protégée).',
+      camOkFull: 'Caméra réelle de la démo, locale au navigateur · cadre entier masqué quand no-face est actif (mode scène v1).',
       camDenied: 'Accès caméra refusé ou indisponible (HTTPS / localhost requis). Retour sur la scène simulée.',
       checks: {
         hash: 'Hash SHA-256 du signal canonique identique (signal_hash)',
         valid: 'Signal valide et non expiré au moment du reçu',
         stored: 'Aucune donnée stockée (stored === 0)',
-        honoured: 'Toutes les caméras vues ont respecté (honoured === cameras_seen)',
+        honoured: 'Respect déclaré pour toutes les caméras vues (honoured === cameras_seen, déclaré)',
         future: 'Horodatage du reçu non daté dans le futur',
         edNone: 'Signature Ed25519 du lieu (optionnelle) : absente (camera_signature: null) — reçu non signé par un lieu.',
         edPresent: 'Signature Ed25519 du lieu présente (128 car. hex) — vérifiable hors ligne avec `cargo run --features ed25519 -- verify-receipt`.',
         edMalformed: 'Champ camera_signature mal formé (128 caractères hex attendus pour Ed25519).',
         pass: 'REÇU VÉRIFIÉ EN LOCAL (5/5 CONTRÔLES PASSÉS)',
         fail: 'REÇU REJETÉ / FALSIFICATION DÉTECTÉE',
-        honesty: 'Rappel honnête (VERIFY.md) : un reçu vérifié prouve la cohérence mathématique, pas qu\'une caméra malveillante n\'a pas menti.'
+        honesty: 'Rappel honnête (VERIFY.md) : un reçu vérifié prouve la correspondance avec un signal et, si signé, l\'origine de la déclaration — pas l\'honnêteté.'
       },
       hud: {
         active: 'PERIMETER ACTIF', inactive: 'AUCUN SIGNAL',
@@ -987,7 +987,7 @@
       navHome: 'Home', navSpatial: 'Spatial 3D Lab', navPlace: 'Place Studio', navPilot: 'Pilot Kit',
       h1: 'PERIMETER Demo — Emitter, Sensor &amp; Verification',
       sub: 'Offline two-device sync (BroadcastChannel or QR), optional real local camera with live shaders, and local SHA-256 verification via sdk-web/honour.js.',
-      simBanner: '<strong>Technical honesty:</strong> BLE and the café scene are simulated locally; in real camera mode, pixels never leave your browser (zero upload, zero storage). The 10-byte BLE / GATT wire framing and SHA-256 receipt verification are genuine.',
+      simBanner: '<strong>Technical honesty:</strong> BLE and the café scene are simulated locally; in this local demo\'s real camera mode, pixels stay in your browser; v1 semantics is scene mode, per-face masking is a v2+ experiment. The 10-byte BLE / GATT wire framing and SHA-256 receipt verification are genuine.',
       tabEmit: '1. Emitter', tabSens: '2. Sensor', tabInsp: '3. BLE & Receipts',
       emitHead: 'Phone 1 — Emitter Shield',
       shieldLbl: 'PERIMETER Shield',
@@ -1015,25 +1015,25 @@
       btnLoadCur: 'Sync Active State', btnLoadGold: 'Load Golden Vector (2027)',
       btnTampSto: 'Tamper stored: 1', btnTampSub: 'Tamper subject', btnVerify: 'Verify Locally',
       lblRecIn: 'Receipt JSON (PERIMETER-2)', lblSigIn: 'Signal JSON (PERIMETER-1)',
-      footTxt: 'PERIMETER Demo PWA v0.6 — works offline and on file:// via sdk-web/honour.js (pure-JS SHA-256) and qr.js. Zero pixels, faces, or telemetry ever leave your device. PERIMETER is a technical signal, not a legal right (SPEC.md §8).',
+      footTxt: 'PERIMETER — simulated demonstration, v1 scene mode (presence-based protection; per-person = v2+ roadmap). No manufacturer or venue has adopted it yet. Voluntary technical signal, not a legal right. Declarative receipt: a signature attributes the declaration, not honesty.',
       syncBc: 'BroadcastChannel · live tab sync',
       syncQr: 'Signal loaded from QR / #sig=',
       syncRx: 'Live update received from peer tab',
-      camOkFace: 'Real camera active (100% local, zero upload) · FaceDetector active: redacting detected face boxes locally.',
-      camOkFull: 'Real camera active (100% local, zero upload) · FaceDetector unavailable: fail-closed full-frame redaction active when no-face is on.',
+      camOkFace: 'Demo real camera, local to the browser · FaceDetector active: experimental targeted masking illustrating the v2+ roadmap — v1 semantics is scene mode (whole scene protected).',
+      camOkFull: 'Demo real camera, local to the browser · full frame masked when no-face is on (v1 scene mode).',
       camDenied: 'Camera permission denied or unavailable (HTTPS / localhost required). Reverted to simulated scene.',
       checks: {
         hash: 'Canonical signal SHA-256 matches (signal_hash)',
         valid: 'Signal valid & unexpired at receipt timestamp',
         stored: 'Zero frames stored (stored === 0)',
-        honoured: 'All seen cameras honoured (honoured === cameras_seen)',
+        honoured: 'Declared honoured for all seen cameras (honoured === cameras_seen, declared)',
         future: 'Receipt timestamp not in the future',
         edNone: 'Optional venue Ed25519 signature: absent (camera_signature: null) — unsigned receipt.',
         edPresent: 'Venue Ed25519 signature present (128 hex chars) — verify offline with `cargo run --features ed25519 -- verify-receipt`.',
         edMalformed: 'Malformed camera_signature field (128 hex chars expected for Ed25519).',
         pass: 'RECEIPT VERIFIED LOCALLY (5/5 CHECKS PASSED)',
         fail: 'RECEIPT REJECTED / TAMPERING DETECTED',
-        honesty: 'Honest note (VERIFY.md): a verified receipt proves mathematical consistency, not that a malicious camera did not lie.'
+        honesty: 'Honest note (VERIFY.md): a verified receipt proves correspondence with a signal and, if signed, the declaration\'s origin — not honesty.'
       },
       hud: {
         active: 'PERIMETER ACTIVE', inactive: 'NO SIGNAL',

@@ -8,8 +8,8 @@ Zero-dependency **Browser + Edge + Node** SDK for the PERIMETER protocol, with *
 - **Privacy by architecture** — zero face detection, zero biometric identification, zero network calls, zero persistent tracking of `ephemeral_id` or MAC addresses.
 
 Specification references:
-- [`docs/specs/SPEC.md`](../docs/specs/SPEC.md) — PERIMETER-1 signal, canonical string, Golden Rule, `allow` scopes, conflict resolution (§7.5)
-- [`docs/specs/SPEC-V2.md`](../docs/specs/SPEC-V2.md) — BLE 10-byte format (§2.2), Ed25519 v2 canonical string (§4.2), key rotation (§4.3), ReceiptV2 & place signatures (§5)
+- [`docs/specs/SPEC.md`](../docs/specs/SPEC.md) — PERIMETER-1 signal, scene-mode protection, canonical v3, Golden Rule, authenticated `allow`, conflict resolution (§7.5)
+- [`docs/specs/SPEC-V2.md`](../docs/specs/SPEC-V2.md) — BLE 10-byte format (§2.2), unified 15-min rotation, canonical v3 signing (§4.2), window keys (§4.3), ReceiptV2 & place signatures (§5)
 - [`docs/specs/SPEC-GATT.md`](../docs/specs/SPEC-GATT.md) — GATT u16 LE payload framing (§2.2), 7-step ephemeral read & 5s timeout (§3), ATT MTU chunking (§6)
 - [`docs/guides/VERIFY.md`](../docs/guides/VERIFY.md) — 5+1 local receipt verification checks (and what a receipt does / does not prove)
 - [`docs/guides/PLACE.md`](../docs/guides/PLACE.md) — `.well-known/perimeter` place manifest & `place_public_key`
@@ -84,10 +84,11 @@ const Perimeter = require('@perimeter-protocol/sdk-web'); // or require('./honou
 | `src/constants.js` | Protocol versions, provisional BLE/GATT UUIDs, lifetimes, timeouts, known flags |
 | `src/errors.js` | `PerimeterError` & `ERROR_CODES` matching `perimeter-core` |
 | `src/crypto.js` | Pure-JS SHA-256 (64-bit length), HMAC-SHA-256, UTF-8 codecs, constant-time compare, WebCrypto Ed25519 (RFC 8410 PKCS#8 + custom provider + honest `ED25519_NOT_AVAILABLE` refusal) |
-| `src/signal.js` | Strict `parseSignal` (UTF-8 byte length, delimiter/control-char hardening, Golden Rule on unknown truthy flags, UTF-8 canonical sort), `serializeSignal`, HMAC/Ed25519 sign/verify, key rotation, `parseWellKnown` |
-| `src/ble.js` | Strict 10-byte PERIMETER-2 BLE advertisement binary codec + CSPRNG `randomEphemeralId` |
-| `src/gatt.js` | 2-byte u16 LE GATT payload framing (<= 512 bytes, fatal UTF-8), signal/receipt codecs, ATT MTU chunking/reassembly |
-| `src/policy.js` | `decide(signal, now, faceRects, opts)` (with `allow` scope support & integer-second flooring) and `mergeSignals(signals, now)` (SPEC §7.5 most-protective-wins) |
+| `src/signal.js` | Strict `parseSignal` (strict JSON parser, closed token charset, mandatory `issued_at`, ≤ 1 h lifetime, authenticated `allow`, canonical v3 signing), `serializeSignal`, HMAC/Ed25519 sign/verify, key rotation, `parseWellKnown` (places only) |
+| `src/ble.js` | Strict 10-byte PERIMETER-2 BLE advertisement codec, CSPRNG `randomEphemeralId`, unified rotation derivations (subject/id/window key) |
+| `src/json.js` | Strict RFC 8259 JSON parser (duplicate keys rejected) used for every untrusted document |
+| `src/gatt.js` | 2-byte u16 LE GATT payload framing (<= 770 bytes, fatal UTF-8), signal/receipt codecs, ATT MTU chunking/reassembly |
+| `src/policy.js` | `decide(signal, now, faceRects, opts)` (scene mode: all faces blurred; `allow` exemption only with `opts.scope` + `opts.placePublicKey`) and `mergeSignals(signals, now)` (SPEC §7.5 most-protective-wins) |
 | `src/receipt.js` | Strict `ReceiptV2` parser/serializer, `verifyReceipt`, async `verifyReceiptSigned`, `computeReceiptMerkleRoot` (domain-separated SHA-256), `verifyReceiptChain` (key rotation window + replay detection) |
 | `src/redaction.js` | Local `Canvas2D` & pure `ImageData` redaction (`blur`, `pixelate`, `silhouette`, `rect`/`ellipse`, `failClosedOnNoRegions`) |
 | `src/bluetooth.js` | Web Bluetooth capability check & `createBleScanner` (5s `AbortController` timeout, guaranteed `disconnect()` in `finally`, 15-min ephemeral deduplication wiped on `stop()`, injectable mock transport) |

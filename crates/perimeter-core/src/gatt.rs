@@ -13,7 +13,7 @@ pub const PERIMETER_GATT_SIGNAL_CHAR_UUID: &str = "50455249-4D45-5445-5200-00000
 /// UUID de la caractéristique GATT « reçu » (`../../docs/specs/SPEC-GATT.md` §2).
 pub const PERIMETER_GATT_RECEIPT_CHAR_UUID: &str = "50455249-4D45-5445-5200-000000000003";
 /// Taille maximale d'une charge GATT (2 octets de longueur u16 LE + JSON UTF-8).
-pub const GATT_MAX_PAYLOAD_BYTES: usize = 512;
+pub const GATT_MAX_PAYLOAD_BYTES: usize = 770;
 /// Délai maximum de connexion GATT en secondes (`SPEC-GATT.md` §3 étape 2).
 pub const GATT_CONNECT_TIMEOUT_SECS: u64 = 3;
 /// Délai maximum de lecture d'une caractéristique GATT en secondes (`SPEC-GATT.md` §3 étape 4).
@@ -27,10 +27,10 @@ pub const ATT_HEADER_BYTES: usize = 3;
 
 /// Encode un signal JSON en charge GATT (2 octets u16 LE + JSON UTF-8).
 ///
-/// Si `signal_json` dépasse 510 octets mais représente un [`Signal`] valide dont
-/// la forme compacte (`Signal::to_compact_json`) tient dans 510 octets, la forme
+/// Si `signal_json` dépasse 768 octets mais représente un [`Signal`] valide dont
+/// la forme compacte (`Signal::to_compact_json`) tient dans 768 octets, la forme
 /// compacte est automatiquement utilisée afin que les signaux Ed25519 tiennent
-/// sous la limite GATT de 512 octets.
+/// sous la limite GATT de 770 octets.
 pub fn encode_gatt_signal(signal_json: &str) -> Result<Vec<u8>> {
     if signal_json.is_empty() {
         return Err(Error::InvalidGattPayload("charge GATT vide".to_string()));
@@ -57,7 +57,7 @@ pub fn encode_gatt_signal_compact(signal: &Signal) -> Result<Vec<u8>> {
 }
 
 /// Décode une charge GATT en [`Signal`] : vérifie la longueur annoncée (`> 0` et
-/// `<= 510`), l'UTF-8, parse en JSON strict et valide la structure du signal
+/// `<= 768`), l'UTF-8, parse en JSON strict et valide la structure du signal
 /// (`Signal::validate_structure`).
 pub fn decode_gatt_signal(bytes: &[u8]) -> Result<Signal> {
     let json = decode_gatt_payload(bytes)?;
@@ -171,7 +171,7 @@ pub enum AttReassemblyState {
 }
 
 /// Réassembleur incrémental de fragments ATT vers une charge GATT complète,
-/// avec validation anticipée de l'en-tête 2 octets u16 LE et borne stricte à 512 octets.
+/// avec validation anticipée de l'en-tête 2 octets u16 LE et borne stricte à 770 octets.
 #[derive(Debug, Default, Clone)]
 pub struct AttReassembler {
     buf: Vec<u8>,
@@ -628,6 +628,7 @@ mod tests {
         s.allow.push(AllowEntry {
             scope: "doctor".to_string(),
             until: NOW + 3600,
+            place_key_hash: None,
         });
         s
     }
@@ -776,7 +777,7 @@ mod tests {
         assert!(PERIMETER_GATT_RECEIPT_CHAR_UUID.starts_with(service_prefix));
         assert!(PERIMETER_GATT_SIGNAL_CHAR_UUID.ends_with("0002"));
         assert!(PERIMETER_GATT_RECEIPT_CHAR_UUID.ends_with("0003"));
-        assert_eq!(GATT_MAX_PAYLOAD_BYTES, 512);
+        assert_eq!(GATT_MAX_PAYLOAD_BYTES, 770);
         assert_eq!(GATT_CONNECT_TIMEOUT_SECS, 3);
         assert_eq!(GATT_READ_TIMEOUT_SECS, 2);
         assert_eq!(GATT_SESSION_TIMEOUT_SECS, 5);

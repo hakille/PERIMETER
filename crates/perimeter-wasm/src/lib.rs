@@ -17,6 +17,7 @@
 
 use perimeter_core::{
     create_presence_commitment, ed25519_available, escape_json_str, evaluate_openxr_frame,
+    evaluate_openxr_frame_authenticated,
     generate_golden_vectors_json, hex_decode, hex_encode, parse_json, run_security_audit,
     signal_hash, verify_receipt_v2, verify_receipt_v2_signed, BleAdvertisement,
     BystanderObservation, Ed25519PublicKey, Error, Flags, JsonValue, ReceiptV2, Rect,
@@ -332,6 +333,15 @@ pub fn openxr_eval_json(req_json: &str) -> String {
             None => return err_json("scope must be a string or null"),
         },
     };
+    // Optional place public key (hex): required for any `allow`
+    // exemption; a scope word alone lifts nothing (scene mode).
+    let place_key = match obj.get("place_public_key") {
+        None | Some(JsonValue::Null) => None,
+        Some(v) => match v.as_str().and_then(|h| Ed25519PublicKey::from_hex(h).ok()) {
+            Some(k) => Some(k),
+            None => return err_json("place_public_key must be 64 hex chars or null"),
+        },
+    };
     let style = match obj.get("style").and_then(JsonValue::as_str) {
         None | Some("blur") => RedactionStyle::Blur,
         Some("pixelate") => RedactionStyle::Pixelate { block_size: 8 },
@@ -409,7 +419,12 @@ pub fn openxr_eval_json(req_json: &str) -> String {
         });
     }
 
-    let dir = evaluate_openxr_frame(&observations, scope, now_unix, style);
+    let dir = match &place_key {
+        Some(key) => {
+            evaluate_openxr_frame_authenticated(&observations, scope, Some(key), now_unix, style)
+        }
+        None => evaluate_openxr_frame(&observations, scope, now_unix, style),
+    };
     let style_name = match style {
         RedactionStyle::Blur => "blur",
         RedactionStyle::Pixelate { .. } => "pixelate",
@@ -438,7 +453,9 @@ pub fn openxr_eval_json(req_json: &str) -> String {
         .collect();
 
     format!(
-        "{{\"ok\":true,\"protected_bystander_count\":{},\"block_scene_recording\":{},\"block_spatial_mesh_persistence\":{},\"mute_microphone\":{},\"disable_face_recognition\":{},\"wearer_indicator\":\"{}\",\"passthrough_masks\":[{}]}}",
+        "{{\"ok\":true,\"pairing\":\"{}\",\"scene_protected\":{},\"protected_bystander_count\":{},\"block_scene_recording\":{},\"block_spatial_mesh_persistence\":{},\"mute_microphone\":{},\"disable_face_recognition\":{},\"wearer_indicator\":\"{}\",\"passthrough_masks\":[{}]}}",
+        dir.pairing.as_str(),
+        dir.scene_protected,
         dir.protected_bystander_count,
         dir.block_scene_recording,
         dir.block_spatial_mesh_persistence,
@@ -601,13 +618,13 @@ mod tests {
             audit.get("all_passed").and_then(JsonValue::as_bool),
             Some(true)
         );
-        assert_eq!(audit.get("total").and_then(JsonValue::as_u64), Some(9));
+        assert_eq!(audit.get("total").and_then(JsonValue::as_u64), Some(12));
         assert_eq!(
             audit
                 .get("checks")
                 .and_then(JsonValue::as_array)
                 .map(<[_]>::len),
-            Some(9)
+            Some(12)
         );
 
         let vecs = parse_json(&vectors_json()).unwrap();
@@ -659,6 +676,7 @@ mod tests {
         sig.allow.push(AllowEntry {
             scope: "doctor".to_string(),
             until: GOLDEN_EXPIRES_AT,
+            place_key_hash: None,
         });
         let sig_json = sig.to_compact_json();
 
@@ -677,7 +695,7 @@ mod tests {
         assert_eq!(vr.get("ok").and_then(JsonValue::as_bool), Some(true));
 
         let req = format!(
-            "{{\"now_unix\":{GOLDEN_NOW_UNIX},\"scope\":null,\"bystanders\":[{{\"id\":1,\"distance_m\":2.0,\"signal_json\":\"{}\"}}]}}",
+            "{{\"now_unix\":{GOLDEN_NOW_UNIX},\"scope\":null,\"bystanders\":[{{\"id\":1,\"distance_m\":2.0,\"face_region_2d\":{{\"x\":0,\"y\":0,\"w\":32,\"h\":32}},\"signal_json\":\"{}\"}}]}}",
             escape_json_str(&sig_json)
         );
         let xr = parse_json(&openxr_eval_json(&req)).unwrap();
@@ -686,6 +704,11 @@ mod tests {
             xr.get("protected_bystander_count")
                 .and_then(JsonValue::as_u64),
             Some(1)
+        );
+        assert_eq!(xr.get("pairing").and_then(JsonValue::as_str), Some("scene"));
+        assert_eq!(
+            xr.get("scene_protected").and_then(JsonValue::as_bool),
+            Some(true)
         );
 
         let salt_hex = "11".repeat(32);

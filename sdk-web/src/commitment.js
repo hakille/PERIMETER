@@ -24,6 +24,7 @@ import {
   utf8Bytes,
 } from './crypto.js';
 import { isPlainObject, isUnsignedSafeInt } from './signal.js';
+import { parseJsonStrict } from './json.js';
 
 const COMMIT_DOMAIN = utf8Bytes('PERIMETER-COMMIT-V1\0');
 const NULLIFIER_DOMAIN = utf8Bytes('PERIMETER-NULLIFIER-V1\0');
@@ -221,7 +222,7 @@ export function verifyPresenceCommitment(commitmentObj, opening) {
   let target = commitmentObj;
   if (typeof target === 'string') {
     try {
-      target = JSON.parse(target);
+      target = parseJsonStrict(target);
     } catch (e) {
       throw new PerimeterError(
         ERROR_CODES.INVALID_JSON,

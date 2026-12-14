@@ -20,12 +20,16 @@ recording. So a "do not sense me" signal cannot be honoured
 by an app alone: it has to be honoured where the frames
 flow — in the runtime.
 
-PERIMETER (see `SPEC.md`) is a small, signed, local signal:
-a person sets once that they do not want to be recorded,
-identified, or retained (`no-face`, `no-voice`, `no-identify`,
-`no-retain`, plus an `allow` list with expiry). It travels
-over BLE broadcast (10-byte ad, `SPEC-V2.md` §2), GATT
-(`SPEC-GATT.md`), or `/.well-known/perimeter` for places.
+PERIMETER (see `SPEC.md`) is a small, local signal: a person
+sets once that they do not want to be recorded, identified, or
+retained (`no-face`, `no-voice`, `no-identify`, `no-retain`,
+plus an authenticated `allow` list bound to a place key, with
+expiry). A person's signal travels over BLE broadcast (10-byte
+ad, `SPEC-V2.md` §2) and GATT (`SPEC-GATT.md`), rotating every
+15 minutes; `/.well-known/perimeter` is reserved to places.
+Protection semantics in v1 are **scene mode** (`SPEC.md` §7.1):
+a valid signal protects the whole scene; per-person pairing is
+a v2+ roadmap item, never a v1 promise.
 The runtime is the component that can listen for it, decide,
 and act — before any frame is stored or shown.
 
@@ -34,17 +38,17 @@ and act — before any frame is stored or shown.
 | PERIMETER step | Where it lands in OpenXR |
 |---|---|
 | Listen for the signal | Runtime, while a session is running and cameras are live. BLE scan at low rate, a few metres — nearby people only. The runtime already runs the sensor stack; the scan is part of it. |
-| Decide | Runtime, per person in view: `honour()` (`sdk-web/honour.js`, same logic as `perimeter-core`). No central server, no upload of opted-out faces. Matching is local and ephemeral. |
-| Blur in passthrough | Runtime, in the passthrough composition itself. A protected person appears blurred in the wearer's view — not only in photos. This is the same rule as `GLASSES.md` §3.2. |
+| Decide | Runtime, scene mode in v1: presence of a signal protects the whole scene, without identifying the emitter. Per-person matching is a v2+ roadmap item, to be demonstrated. |
+| Protect scene in passthrough | Runtime, in the passthrough composition itself (v1 scene mode: whole frame/all faces masked or capture paused). Per-person blur is v2+. |
 | Do not identify | Runtime: no face recognition, no identity lookup, no name shown for a protected person, even if the runtime would normally identify other people. |
 | Do not retain | Runtime: no frame, audio sample, or mesh of a protected person is written — not on the device, not in a vendor cloud. `no-retain` also covers spatial captures and recordings. |
-| Receipt | Runtime, delivered to the protected person's phone (GATT receipt read, `SPEC-GATT.md` §2) or shown to the wearer ("1 person protected — blurred, nothing stored"). The receipt is verifiable locally (`VERIFY.md`). |
-| Indicator | Runtime: recording must be visibly indicated (EDPB, 13 Oct 2026). When PERIMETER is honoured, the wearer sees a discreet indicator ("1 person protected"). |
+| Receipt | Declarative receipt with `"pairing":"scene"` ("signal present — scene protected, declared stored: 0"); signature attributes the declaration, not honesty. Verifiable locally (`VERIFY.md`). |
+| Indicator | To claim PERIMETER support, an effective recording indicator should be shown; the EDPB recommends effective, hard-to-circumvent indicators — not an obligation to honour PERIMETER, which neither CNIL nor EDPB approved or requested. Wording must say "scene protected", never "N people protected" (no per-person claim in v1). |
 
 ## 3. What this is NOT
 
-- Not an app-level API: apps should not receive unblurred
-  frames of protected people and "promise" to blur them.
+- Not an app-level API: apps should not receive unprotected
+  scene frames and "promise" to protect them afterwards.
 - Not a legal right: PERIMETER is a voluntary technical
   signal, like `robots.txt` (`SPEC.md` §8). It does not
   create a right and does not replace consent or data

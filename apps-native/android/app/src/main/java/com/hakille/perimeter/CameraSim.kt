@@ -39,8 +39,10 @@ private val EmeraldProtect = Color(0xFF10B981)
  * n'est prise.
  */
 @Composable
-fun CameraSimCard(isActive: Boolean, noFace: Boolean) {
-    val leaBlurred = isActive && noFace
+fun CameraSimCard(isActive: Boolean, noFace: Boolean, sceneProtected: Boolean = false) {
+    // Mode scène v1 : protection par présence — un signal PERIMETER
+    // « no-face » détecté à proximité floute la scène, sans identifier qui.
+    val leaBlurred = (isActive && noFace) || sceneProtected
     Column(
         modifier = Modifier
             .fillMaxWidth()

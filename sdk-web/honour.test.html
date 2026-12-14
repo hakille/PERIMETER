@@ -116,7 +116,7 @@
     version: 'PERIMETER-1',
     subject: 'ephemeral-abc123',
     flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
-    allow: [{ scope: 'doctor', until: NOW + 3600 }],
+    allow: [{ scope: 'doctor', until: NOW + 3600, place_key_hash: 'e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e' }],
     expires_at: NOW + 3600,
     issued_at: NOW,
     signature: null,
@@ -139,27 +139,29 @@
   await check('HMAC-SHA-256 RFC 4231 & signal signing', () => {
     eq(P.hmacSha256Hex('Jefe', 'what do ya want for nothing?'), '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843');
     const signed = P.signSignalHmac(SAMPLE_JSON, 'cle-secrete-appareil');
-    eq(signed.signature, 'b5a288ab2e565873bab45c2f268feeed568c1384de9aed44431f0bafa611f65f');
+    eq(signed.signature, 'd71e5ce35b58a853955530ba38ecd98a37c17648d8605834662decc53ee809f5');
     eq(P.verifySignalHmac(signed, 'cle-secrete-appareil'), true);
     eq(P.verifySignalHmac(signed, 'wrong'), false);
   });
 
-  await check('Canonical string, UTF-8 allow sort, and Rust signal_hash parity', () => {
+  await check('Canonical v3 + Rust signal_hash parity (scene-mode hardening)', () => {
     const s = P.parseSignal(SAMPLE_JSON);
     eq(P.canonicalString(s), 'PERIMETER-1|ephemeral-abc123|1|1|1|1|1798765200|doctor:1798765200');
-    eq(P.signalHash(s), '5ba013e13b85f6091d93dedf103a92ec50521aa0ce2bfd97a1ebfd06e3256fdf');
+    eq(P.signalHash(s), '7f19da0100c493357d35219127d4932d0228afda29cd344446ce0b3b502c0315');
     const sorted = P.parseSignal({
-      version: 'PERIMETER-1', subject: 'x', flags: { 'no-face': true }, expires_at: 100,
-      allow: [{ scope: '\ud83d\ude00', until: 100 }, { scope: '\ue000', until: 100 }],
+      version: 'PERIMETER-1', subject: 'x', flags: { 'no-face': true },
+      issued_at: 0, expires_at: 100,
+      allow: [{ scope: 'b-scope', until: 100 }, { scope: 'a-scope', until: 100 }],
     });
-    eq(P.canonicalString(sorted), 'PERIMETER-1|x|1|0|0|0|100|\ue000:100,\ud83d\ude00:100');
+    eq(P.canonicalString(sorted), 'PERIMETER-1|x|1|0|0|0|100|a-scope:100,b-scope:100');
   });
 
-  await check('Hardening: UTF-8 subject length, delimiters, Golden Rule unknown flag', () => {
-    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: '😀'.repeat(33), expires_at: NOW }), 'INVALID_SUBJECT');
-    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: 'a|b', expires_at: NOW }), 'INVALID_CANONICAL_FIELD');
-    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: 'ok', flags: null, expires_at: NOW }), 'INVALID_FLAG');
-    const g = P.parseSignal({ version: 'PERIMETER-1', subject: 'ok', flags: { 'future-v3': true }, expires_at: NOW });
+  await check('Hardening: token charset, delimiters, bounded lifetime, Golden Rule', () => {
+    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: '😀'.repeat(33), flags: {}, issued_at: NOW, expires_at: NOW + 100 }), 'INVALID_CANONICAL_FIELD');
+    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: 'a|b', flags: {}, issued_at: NOW, expires_at: NOW + 100 }), 'INVALID_CANONICAL_FIELD');
+    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: 'ok', flags: null, issued_at: NOW, expires_at: NOW + 100 }), 'MISSING_FIELD');
+    mustThrow(() => P.parseSignal({ version: 'PERIMETER-1', subject: 'ok', flags: {}, expires_at: NOW + 100 }), 'MISSING_FIELD');
+    const g = P.parseSignal({ version: 'PERIMETER-1', subject: 'ok', flags: { 'future-v3': true }, issued_at: NOW, expires_at: NOW + 100 });
     eq(g.flags['no-retain'], true);
   });
 
@@ -180,13 +182,15 @@
     eq(back.subject, 'ephemeral-abc123');
   });
 
-  await check('Policy decide (allow scope + float now) & mergeSignals (§7.5)', () => {
-    const faces = [{ x: 1, y: 1, w: 2, h: 2 }];
+  await check('Policy decide: scene mode, authenticated allow only, mergeSignals (§7.5)', () => {
+    const faces = [{ x: 1, y: 1, w: 2, h: 2 }, { x: 5, y: 1, w: 2, h: 2 }];
     eq(P.decide(SAMPLE_JSON, NOW + 3600.8, faces).blur, true);
-    eq(P.decide(SAMPLE_JSON, NOW, faces, { scope: 'doctor' }).blur, false);
+    eq(P.decide(SAMPLE_JSON, NOW, faces).regions.length, 2);
+    eq(P.decide(SAMPLE_JSON, NOW, faces, { scope: 'doctor' }).blur, true);
+    eq(P.decide(SAMPLE_JSON, NOW, faces, { scope: 'doctor', placePublicKey: 'aa'.repeat(32) }).blur, false);
     const merged = P.mergeSignals([
-      { version: 'PERIMETER-1', subject: 'a', flags: { 'no-face': true }, expires_at: NOW + 10 },
-      { version: 'PERIMETER-1', subject: 'b', flags: { 'no-retain': true }, expires_at: NOW + 20 },
+      { version: 'PERIMETER-1', subject: 'a', flags: { 'no-face': true }, issued_at: NOW, expires_at: NOW + 10 },
+      { version: 'PERIMETER-1', subject: 'b', flags: { 'no-retain': true }, issued_at: NOW, expires_at: NOW + 20 },
     ], NOW);
     eq(merged.flags['no-face'], true);
     eq(merged.flags['no-retain'], true);
@@ -208,14 +212,14 @@
     const seed7 = new Uint8Array(32).fill(7);
     const signedSig = await P.signSignalEd25519(SAMPLE_JSON, seed7);
     eq(signedSig.public_key, 'ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c');
-    eq(signedSig.signature_v2, '40ecb956a5b6897322d5d501cc82f8b3b4a2e474395b87a67a3579cca76321dd6970f9926d1b03895cc20d8260d456fd9ce7f026a3def9c4710f1144d6ed530a');
+    eq(signedSig.signature_v2, '8a42e6e3fc78e0e688eaea9c80aaf07afa597b45d3b6c029c7f6c1f0c531bbfb941a6f662990d7b4fdea480806acd70ece6381410c127ff1e4739c80e4209107');
     eq(await P.verifySignalEd25519(signedSig), true);
 
     const seed9 = new Uint8Array(32).fill(9);
     const placePub = await P.deriveEd25519PublicKey(seed9);
     const receipt = P.buildReceipt(signedSig, { camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple' });
     const signedReceipt = await P.signReceiptEd25519(receipt, seed9);
-    eq(signedReceipt.camera_signature, 'efd78a40f5c47fdceccdb61fb5d6cf7545622388283eeb10bcc43341f8ac21afa7445e922ad6645fd43751a61d36185f3ce5fea5e450c58a2d3e6e3105f4460c');
+    eq(signedReceipt.camera_signature, '6456198fb15b74064b13c7d9632e2bce6ad27d7e2c0b8ce0413d6974ef1f0fbd3656ff6bbfd3baebff6128be8ac46069c7ca54853e63b530d5d54e87148fa807');
     const v = await P.verifyReceiptSigned(signedReceipt, signedSig, placePub, NOW);
     eq(v.fullyVerifiedWithSignature, true);
   });

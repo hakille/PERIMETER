@@ -396,7 +396,7 @@ async function render() {
   document.getElementById('statusText').textContent = state.active ? 'Protégé' : 'Non protégé';
   document.getElementById('statusDot').classList.toggle('on', state.active);
   document.getElementById('status-subtitle').textContent = state.active
-    ? 'Signal PERIMETER actif : les caméras qui te croisent te floutent en direct.'
+    ? 'Signal PERIMETER actif : les caméras qui honorent le signal protègent toute la scène.'
     : 'Aucune protection active : les caméras enregistrent.';
 
   statusBadge.textContent = state.active ? 'Actif' : 'Inactif';

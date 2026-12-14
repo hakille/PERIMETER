@@ -12,7 +12,8 @@
  *   (odd levels duplicate the trailing node, matching `ReceiptChain::merkle_root`).
  */
 
-import { VERSION_V2 } from './constants.js';
+import { PAIRING_MODE_SCENE, VERSION_V2 } from './constants.js';
+import { parseJsonStrict } from './json.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import {
   bytesToHex,
@@ -23,7 +24,7 @@ import {
   utf8Bytes,
 } from './crypto.js';
 import {
-  FORBIDDEN_CANONICAL_RE,
+  isCanonicalToken,
   isHexString,
   isPlainObject,
   isUint32,
@@ -93,11 +94,7 @@ function merkleWriteU64Be(buf, offset, value) {
 function merkleExtractReceiptFields(receipt) {
   let obj;
   if (typeof receipt === 'string') {
-    try {
-      obj = JSON.parse(receipt);
-    } catch (e) {
-      throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid receipt JSON: ${e.message}`);
-    }
+    obj = parseJsonStrict(receipt);
   } else {
     obj = receipt;
   }
@@ -141,15 +138,22 @@ function merkleExtractReceiptFields(receipt) {
       'Invalid signal_hash: expected 64 hex characters'
     );
   }
-  let placeId = '';
+  if (
+    obj.pairing !== undefined &&
+    obj.pairing !== null &&
+    obj.pairing !== PAIRING_MODE_SCENE
+  ) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      'Invalid pairing: must be "scene" in v1 (no per-person mode)'
+    );
+  }
+  let placeId = null;
   if (obj.place_id !== undefined && obj.place_id !== null) {
-    if (typeof obj.place_id !== 'string') {
-      throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid place_id: expected string or null');
-    }
-    if (FORBIDDEN_CANONICAL_RE.test(obj.place_id)) {
+    if (!isCanonicalToken(obj.place_id)) {
       throw new PerimeterError(
         ERROR_CODES.INVALID_CANONICAL_FIELD,
-        'Invalid place_id: contains forbidden canonical delimiter or control character'
+        'Invalid place_id: must match ^[a-z0-9][a-z0-9-]{0,63}$'
       );
     }
     placeId = obj.place_id;
@@ -164,10 +168,46 @@ function merkleExtractReceiptFields(receipt) {
     }
     sigBytes = hexToBytes(obj.camera_signature, 64, ERROR_CODES.BAD_SIGNATURE);
   }
-  const canonical =
-    `PERIMETER-2-RECEIPT|${obj.cameras_seen}|${obj.honoured}|${obj.stored}|` +
-    `${obj.timestamp}|${placeId}|${obj.signal_hash.toLowerCase()}`;
-  return { canonical, sigBytes };
+  // Canonical v3 bytes (the signed form), parity with Rust
+  // ReceiptV2::receipt_canonical_v3 — no separator collisions.
+  const parts = [
+    utf8Bytes('PERIMETER-3-RECEIPT\0'),
+    utf8Bytes(PAIRING_MODE_SCENE),
+    new Uint8Array([0]),
+  ];
+  const pushU32 = (value) => {
+    const out = new Uint8Array(4);
+    merkleWriteU32Be(out, 0, value);
+    parts.push(out);
+  };
+  const pushU64 = (value) => {
+    const out = new Uint8Array(8);
+    merkleWriteU64Be(out, 0, value);
+    parts.push(out);
+  };
+  const pushLp = (value) => {
+    const bytes = utf8Bytes(value);
+    pushU32(bytes.length);
+    parts.push(bytes);
+  };
+  pushU32(obj.cameras_seen);
+  pushU32(obj.honoured);
+  pushU32(obj.stored);
+  pushU64(obj.timestamp);
+  if (placeId === null) {
+    parts.push(new Uint8Array([0]));
+  } else {
+    parts.push(new Uint8Array([1]));
+    pushLp(placeId);
+  }
+  pushLp(obj.signal_hash.toLowerCase());
+  const canonicalBytes = new Uint8Array(parts.reduce((acc, part) => acc + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    canonicalBytes.set(part, offset);
+    offset += part.length;
+  }
+  return { canonicalBytes, sigBytes };
 }
 
 /**
@@ -212,8 +252,8 @@ export function merkleNodeHash(left32, right32) {
  *     "PERIMETER-CHAIN-ENTRY\0"
  *     || u64_be(seq)
  *     || prev_hash_32
- *     || u32_be(utf8(canon).length)
- *     || utf8(canon)
+ *     || u32_be(canon_v3.length)
+ *     || canon_v3
  *     || (sig ? [1, ...sig_64] : [0])
  *   )
  *
@@ -224,8 +264,7 @@ export function merkleNodeHash(left32, right32) {
  */
 export function computeChainedEntryHash(seq, prevHashBytes32, receipt) {
   const prevHash = merkleNormalizeHash32(prevHashBytes32, 'prevHash');
-  const { canonical, sigBytes } = merkleExtractReceiptFields(receipt);
-  const canonBytes = utf8Bytes(canonical);
+  const { canonicalBytes: canonBytes, sigBytes } = merkleExtractReceiptFields(receipt);
   const tailLen = sigBytes ? 1 + 64 : 1;
   const totalLen = CHAIN_ENTRY_DOMAIN.length + 8 + 32 + 4 + canonBytes.length + tailLen;
   const buf = new Uint8Array(totalLen);

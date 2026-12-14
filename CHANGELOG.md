@@ -1,8 +1,38 @@
 # CHANGELOG — PERIMETER
 
-Historique des versions **v0.1.0 → v0.7.0** (2026-12-07 → 2026-12-08).
+Historique des versions **v0.1.0 → v0.7.0** (2026-12-07 → 2026-12-08),
+plus une entrée **non publiée** (arbre unifié local, 2026-12-14).
 Les entrées disent ce qui est réel, ce qui est simulé et ce qui
 reste à tester sur matériel physique — pas de marketing.
+
+## Non publié — arbre unifié local (2026-12-14, aucun push)
+
+**Réel (local uniquement, rien n'est poussé ni publié) :**
+
+- **Fusion des deux arbres divergents** en un arbre unifié : base
+  v0.7.0 (`070c380`) + pont UniFFI intégré + travail de la vague du
+  2026-12-14 + documents v0.5 archivés rangés. Inventaire complet,
+  doublons et décisions : [`MERGE.md`](MERGE.md).
+- **Pont UniFFI `crates/perimeter-uniffi`** (crate séparée, le cœur
+  garde `forbid(unsafe_code)`) : 23 fonctions, 17 erreurs, compilé et
+  testé côté Rust ; liaisons Swift/Kotlin générées dans
+  `apps-native/bindings/`, **non compilées côté natif, non intégrées
+  aux apps**, pas de XCFramework ni de `.so`. Détail :
+  [`PORT-V07-REPORT.md`](PORT-V07-REPORT.md).
+- **Décisions tranchées le 2026-12-14** (voir `MERGE.md` et
+  `crates/perimeter-uniffi/README.md`) : `perimeter.udl` canonique
+  dans `crates/perimeter-uniffi/src/` (copie du cœur = doublon à
+  supprimer au push) ; métadonnées du contrat = 5 (les 4
+  supplémentaires de `apps-native/BRIDGE.md` restent hors contrat) ;
+  `validate_signal` ne rend que `Ok(true)` ou lève `PerimeterError`,
+  jamais `Ok(false)`.
+- **Tests : `cargo test --workspace` = 82 verts** (cœur 57+2+3+14,
+  pont 3, WASM 3, doc-tests 0) au 2026-12-14.
+- Sémantique v1 actée par le coordinateur : **mode scène / protection
+  par présence** (documentation des dossiers concernés en cours).
+
+**Toujours pas fait :** push, compilation native des liaisons,
+intégration aux apps, test BLE/GATT réel, lieu pilote, boutiques.
 
 ## v0.7.0 — 2026-12-08
 

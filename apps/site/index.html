@@ -959,7 +959,7 @@
       <div class="hero-header">
         <div class="hero-copy">
           <h1 data-i18n="heroTitle">« Ne me capte pas. »<br>Lisible par les machines.</h1>
-          <p class="hero-sub" data-i18n="heroSub">Un signal ouvert et local pour les caméras, lunettes connectées et capteurs spatiaux : tu règles une fois, tes préférences voyagent sur 10 octets BLE, et chaque caméra conforme te floute sur l'appareil avec un reçu vérifiable.</p>
+          <p class="hero-sub" data-i18n="heroSub">Un signal ouvert et local pour les caméras, lunettes connectées et capteurs spatiaux : tu règles une fois, tes préférences voyagent sur 10 octets BLE, et un capteur configuré pour le respecter protégerait toute la scène (mode scène v1) avec un reçu déclaratif — aucun fabricant ne l'a encore adopté, protection par personne en feuille de route v2+.</p>
         </div>
         <div class="hero-actions">
           <a class="btn btn-primary" href="../demo/index.html" data-i18n="ctaDemo">Ouvrir la Démo PWA</a>
@@ -1057,7 +1057,7 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>
                 </span>
                 <div class="flag-text" id="lbl-doctor">
-                  <strong data-i18n="fDoctor">Exception : médecin (1 h)</strong>
+                  <strong data-i18n="fDoctor">Exception scope: doctor — exemple de design non sécurisé, ne vaut pas consentement</strong>
                   <code>allow: [{ scope: "doctor" }]</code>
                 </div>
               </div>
@@ -1114,7 +1114,7 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                 <rect x="2" y="7" width="20" height="10" rx="3"/><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="12" r="2.2"/>
               </svg>
-              <span data-i18n="visorTitle">Viseur lunettes AR · Simulation temps réel</span>
+              <span data-i18n="visorTitle">Viseur lunettes AR · Démonstration simulée (illustration par personne = v2+ ; sémantique v1 = mode scène)</span>
             </h2>
             <span id="visorStatus" style="font-family:var(--mono);font-size:11.5px;color:var(--emerald-hi);">ENFORCING</span>
           </div>
@@ -1141,7 +1141,7 @@
           <div class="receipt-strip verified" id="receiptStrip" aria-live="polite">
             <div class="receipt-top">
               <span class="receipt-badge ok" id="receiptBadge">VERIFIED LOCALLY</span>
-              <span class="receipt-counts" id="receiptCounts">2 seen · 2 honoured · 0 stored</span>
+              <span class="receipt-counts" id="receiptCounts">Example declared by issuer: 2 seen · 2 declared honoured · 0 declared stored</span>
             </div>
             <div class="receipt-hash-row">
               <div>
@@ -1161,7 +1161,7 @@
     <div class="wrap">
       <p class="section-kicker" data-i18n="pipeKicker">ARCHITECTURE DU PROTOCOLE</p>
       <h2 data-i18n="pipeTitle">Quatre étapes, zéro serveur central</h2>
-      <p class="section-lead" data-i18n="pipeLead">Cliquez sur chaque étape pour inspecter le format exact sur le fil et les garanties de vie privée imposées par PERIMETER-2.</p>
+      <p class="section-lead" data-i18n="pipeLead">Cliquez sur chaque étape pour inspecter le format exact sur le fil et les exigences de vie privée pour prétendre respecter PERIMETER-2 (mode scène v1 ; aucun adoptant à ce jour).</p>
 
       <div class="pipe-steps" role="group" aria-label="Étapes du protocole PERIMETER">
         <button class="pipe-btn" type="button" data-stage="0" aria-pressed="true">
@@ -1202,7 +1202,7 @@
     <div class="wrap">
       <p class="section-kicker" data-i18n="evKicker">CONTEXTE &amp; MESURES</p>
       <h2 data-i18n="evTitle">Pourquoi un signal machine-lisible maintenant</h2>
-      <p class="section-lead" data-i18n="evLead">Dans un café, un espace public ou un commerce, lunettes-caméras, smartphones et capteurs spatiaux cohabitent. Aujourd'hui, aucun signal standard ne permet d'exprimer « ne m'enregistre pas » à une machine.</p>
+      <p class="section-lead" data-i18n="evLead">Dans un café, un espace public ou un commerce, lunettes-caméras, smartphones et capteurs spatiaux cohabitent. Aujourd'hui, aucun moyen général, ouvert et lisible par les capteurs physiques ne permet d'exprimer « ne m'enregistre pas ».</p>
 
       <div class="stat-grid">
         <div class="stat-card">
@@ -1246,8 +1246,8 @@
           <p class="section-kicker" data-i18n="venueKicker">POUR UN LIEU</p>
           <h2 style="font-size:24px" data-i18n="venueTitle">Afficher un engagement vérifiable</h2>
           <p style="color:var(--muted);font-size:14.5px;margin:0" data-i18n="venueP1">Café, école, salle de sport, clinique ou coworking : publiez un fichier statique <code class="inline">/.well-known/perimeter</code>, signez vos reçus en Ed25519 si souhaité, et affichez à l'entrée :</p>
-          <blockquote class="venue-quote" data-i18n="venueQuote">« Nos caméras respectent PERIMETER. »</blockquote>
-          <p style="color:var(--muted);font-size:13.5px;margin:0 0 16px" data-i18n="venueP2">Aucun compte, aucun serveur central, aucune donnée personnelle collectée.</p>
+          <blockquote class="venue-quote" data-i18n="venueQuote">« Ici, certaines caméras respectent PERIMETER (mode scène) — caméras de sécurité exclues, voir panneau. »</blockquote>
+          <p style="color:var(--muted);font-size:13.5px;margin:0 0 16px" data-i18n="venueP2">Aucun compte, aucun serveur central. Le signal diffusé contient un identifiant éphémère tournant, les drapeaux et une expiration ; un lieu adoptant doit nommer ses caméras concernées, exclure sa sécurité et publier un contact droits.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
             <a class="btn btn-primary" href="place.html" data-i18n="venueBtn1">Ouvrir le Studio Lieu</a>
             <a class="btn" href="pilot.html" data-i18n="venueBtn2">Générer le Kit Pilote A4</a>
@@ -1334,7 +1334,7 @@ cargo run -- example</pre>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span data-i18n="notTitle">Ce que PERIMETER n'est pas</span>
         </h2>
-        <p data-i18n="notBody">Pas une app à ouvrir chaque jour. Pas un assistant IA. Pas un vérificateur de vérité absolue (un reçu vérifié prouve la cohérence mathématique, pas qu'une caméra malveillante n'a pas menti). Pas une base de données de visages. Et pas un droit légal opposable : c'est un <strong>signal technique</strong> (demande lisible par machine, voir SPEC.md §8) dont le statut juridique sous le RGPD n'est pas établi.</p>
+        <p data-i18n="notBody">Pas une app à ouvrir chaque jour. Pas un assistant IA. Pas un vérificateur de vérité absolue (un reçu vérifié prouve la correspondance avec un signal et, si signé, l'origine de la déclaration — pas l'honnêteté). Pas une base de données de visages. Et pas un droit légal opposable : c'est un <strong>signal technique</strong> (demande lisible par machine, voir SPEC.md §8) dont le statut juridique sous le RGPD n'est pas établi.</p>
       </div>
     </div>
   </section>
@@ -1367,7 +1367,7 @@ cargo run -- example</pre>
       navPlace: 'Studio Lieu',
       navPilot: 'Kit Pilote',
       heroTitle: '« Ne me capte pas. »<br>Lisible par les machines.',
-      heroSub: 'Un signal ouvert et local pour les caméras, lunettes connectées et capteurs spatiaux : tu règles une fois, tes préférences voyagent sur 10 octets BLE, et chaque caméra conforme te floute sur l\'appareil avec un reçu vérifiable.',
+      heroSub: 'Un signal ouvert et local pour les caméras, lunettes connectées et capteurs spatiaux : tu règles une fois, tes préférences voyagent sur 10 octets BLE, et un capteur configuré pour le respecter protégerait toute la scène (mode scène v1) avec un reçu déclaratif — aucun fabricant ne l\'a encore adopté, protection par personne en feuille de route v2+.',
       ctaDemo: 'Ouvrir la Démo PWA',
       ctaSpec: 'Lire SPEC.md',
       emitterTitle: 'Émetteur personnel · Léa',
@@ -1378,11 +1378,11 @@ cargo run -- example</pre>
       fVoice: 'Couper ma voix',
       fIdentify: 'Aucune identification',
       fRetain: 'Zéro rétention',
-      fDoctor: 'Exception : médecin (1 h)',
+      fDoctor: 'Exception scope: doctor — exemple de design non sécurisé, ne vaut pas consentement',
       rotIn: 'Rotation :',
       btnRotate: 'Tourner',
       bleLabel: 'ANNONCE BLE · 10 OCTETS (SPEC-V2 §2.2)',
-      visorTitle: 'Viseur lunettes AR · Simulation temps réel',
+      visorTitle: 'Viseur lunettes AR · Démonstration simulée (illustration par personne = v2+ ; sémantique v1 = mode scène)',
       simNotice: 'Viseur et BLE simulés localement (aucune caméra ni réseau ici). Le hash SHA-256 et le reçu v2 ci-dessous sont réellement calculés dans votre navigateur via sdk-web/honour.js.',
       shaderLbl: 'Mode de masquage optique :',
       shBlur: 'Flou',
@@ -1395,7 +1395,7 @@ cargo run -- example</pre>
       countsFmt: function (seen, hon, st) { return seen + ' vues · ' + hon + ' respectées · ' + st + ' stockées'; },
       pipeKicker: 'ARCHITECTURE DU PROTOCOLE',
       pipeTitle: 'Quatre étapes, zéro serveur central',
-      pipeLead: 'Cliquez sur chaque étape pour inspecter le format exact sur le fil et les garanties de vie privée imposées par PERIMETER-2.',
+      pipeLead: 'Cliquez sur chaque étape pour inspecter le format exact sur le fil et les exigences de vie privée pour prétendre respecter PERIMETER-2 (mode scène v1 ; aucun adoptant à ce jour).',
       st0Name: 'Indice BLE 10 octets',
       st0Sub: 'Annonce locale non signée',
       st1Name: 'Lecture GATT ≤ 512 B',
@@ -1406,7 +1406,7 @@ cargo run -- example</pre>
       st3Sub: 'SHA-256 + Ed25519 optionnel',
       evKicker: 'CONTEXTE & MESURES',
       evTitle: 'Pourquoi un signal machine-lisible maintenant',
-      evLead: 'Dans un café, un espace public ou un commerce, lunettes-caméras, smartphones et capteurs spatiaux cohabitent. Aujourd\'hui, aucun signal standard ne permet d\'exprimer « ne m\'enregistre pas » à une machine.',
+      evLead: 'Dans un café, un espace public ou un commerce, lunettes-caméras, smartphones et capteurs spatiaux cohabitent. Aujourd\'hui, aucun moyen général, ouvert et lisible par les capteurs physiques ne permet d\'exprimer « ne m\'enregistre pas ».',
       stat1: 'des personnes interrogées par la CNIL en janvier 2026 (n = 2 128) estiment que les lunettes connectées posent un risque pour la vie privée.',
       stat2: 'estiment le risque d\'être filmé sans consentement plus élevé avec des lunettes connectées qu\'avec un smartphone (même enquête CNIL).',
       stat3: 'de lunettes connectées vendues par Meta en 2025, soit plus de 3 fois le volume de 2024 (EssilorLuxottica).',
@@ -1415,8 +1415,8 @@ cargo run -- example</pre>
       venueKicker: 'POUR UN LIEU',
       venueTitle: 'Afficher un engagement vérifiable',
       venueP1: 'Café, école, salle de sport, clinique ou coworking : publiez un fichier statique <code class="inline">/.well-known/perimeter</code>, signez vos reçus en Ed25519 si souhaité, et affichez à l\'entrée :',
-      venueQuote: '« Nos caméras respectent PERIMETER. »',
-      venueP2: 'Aucun compte, aucun serveur central, aucune donnée personnelle collectée.',
+      venueQuote: '« Ici, certaines caméras respectent PERIMETER (mode scène) — caméras de sécurité exclues, voir panneau. »',
+      venueP2: 'Aucun compte, aucun serveur central. Le signal diffusé contient un identifiant éphémère tournant, les drapeaux et une expiration ; un lieu adoptant doit nommer ses caméras concernées, exclure sa sécurité et publier un contact droits.',
       venueBtn1: 'Ouvrir le Studio Lieu',
       venueBtn2: 'Générer le Kit Pilote A4',
       devKicker: 'POUR LES DÉVELOPPEURS',
@@ -1435,7 +1435,7 @@ cargo run -- example</pre>
       cardPilotP: 'Panneau d\'entrée prêt à imprimer avec QR code scannable intégré, fiche de comptage manuelle sans PII et questionnaire papier anonyme.',
       cardPilotL: 'Préparer le kit →',
       notTitle: 'Ce que PERIMETER n\'est pas',
-      notBody: 'Pas une app à ouvrir chaque jour. Pas un assistant IA. Pas un vérificateur de vérité absolue (un reçu vérifié prouve la cohérence mathématique, pas qu\'une caméra malveillante n\'a pas menti). Pas une base de données de visages. Et pas un droit légal opposable : c\'est un <strong>signal technique</strong> (demande lisible par machine, voir SPEC.md §8) dont le statut juridique sous le RGPD n\'est pas établi.',
+      notBody: 'Pas une app à ouvrir chaque jour. Pas un assistant IA. Pas un vérificateur de vérité absolue (un reçu vérifié prouve la correspondance avec un signal et, si signé, l\'origine de la déclaration — pas l\'honnêteté). Pas une base de données de visages. Et pas un droit légal opposable : c\'est un <strong>signal technique</strong> (demande lisible par machine, voir SPEC.md §8) dont le statut juridique sous le RGPD n\'est pas établi.',
       footLeft: 'PERIMETER v0.6 — brouillon ouvert, licence Apache-2.0. Projet indépendant (Rust + JS pur, zéro télémétrie).',
       stages: [
         {
@@ -1460,13 +1460,13 @@ cargo run -- example</pre>
         },
         {
           title: '03 · Masquage sur l\'appareil (avant tout stockage)',
-          desc: 'Le capteur (lunettes AR, caméra fixe ou OpenXR) applique la décision localement sur les rectangles détectés avant que les pixels ne touchent le disque ou le réseau.',
+          desc: 'En v1 (mode scène), un capteur configuré pour respecter PERIMETER protégerait toute la scène avant stockage/réseau, sans identifier l\'émetteur. Le masquage par rectangle/personne illustré ici est la feuille de route v2+.',
           inv: [
             'no-face : flou, mosaïque ou silhouette en direct dans le pipeline optique.',
             'no-identify : zéro reconnaissance faciale, zéro suivi d\'identité.',
             'no-voice & no-retain : coupure audio locale et tampon RAM 0 octet sur disque.'
           ],
-          wire: 'const d = Perimeter.decide(signal, nowUnix, faceRects);\n// -> { blur: true, regions: [...], reason: "no-face actif" }\n\nPIPELINE: Sensor -> Local Detect -> Redact -> Drop Raw Frame\nSTORAGE : 0 B retained for opted-out subjects'
+          wire: 'const d = Perimeter.decide(signal, nowUnix, faceRects);\n// -> { blur: true, regions: [...], reason: "no-face actif" }\n\nPIPELINE: Sensor -> Local Detect -> Redact -> Drop Raw Frame\nSTORAGE (declared): 0 B retained for the protected scene (v1)'
         },
         {
           title: '04 · Reçu local vérifiable (PERIMETER-2)',
@@ -1474,7 +1474,7 @@ cargo run -- example</pre>
           inv: [
             'Ne contient jamais : visage, nom, GPS, adresse MAC ou ephemeral_id.',
             '5 contrôles locaux : signal_hash, validité, stored == 0, honoured == seen, horodatage.',
-            'Honnêteté : un reçu vérifié prouve l\'engagement signé, pas l\'absence de fraude matérielle.'
+            'Honnêteté : un reçu vérifié prouve la correspondance et, si signé, l\'origine de la déclaration — pas l\'honnêteté.'
           ],
           wire: '{\n  "version": "PERIMETER-2",\n  "cameras_seen": 2,\n  "honoured": 2,\n  "stored": 0,\n  "place_id": "cafe-lexemple",\n  "signal_hash": "<sha256(canonical_string)>",\n  "camera_signature": null\n}'
         }
@@ -1510,7 +1510,7 @@ cargo run -- example</pre>
       navPlace: 'Place Studio',
       navPilot: 'Pilot Kit',
       heroTitle: '"Don\'t capture me."<br>Readable by machines.',
-      heroSub: 'An open, local-first technical signal for cameras, smart glasses, and spatial sensors: configure once, broadcast in 10 BLE bytes, and let compliant devices redact on-device with a locally verifiable receipt.',
+      heroSub: 'An open, local-first technical signal for cameras, smart glasses, and spatial sensors: configure once, broadcast in 10 BLE bytes, and a sensor configured to honour it would protect the whole scene (v1 scene mode) with a declarative receipt — no manufacturer has adopted it yet; per-person protection is a v2+ roadmap item.',
       ctaDemo: 'Open Demo PWA',
       ctaSpec: 'Read SPEC.md',
       emitterTitle: 'Personal Emitter · Léa',
@@ -1525,7 +1525,7 @@ cargo run -- example</pre>
       rotIn: 'Rotates in:',
       btnRotate: 'Rotate',
       bleLabel: 'BLE ADVERTISEMENT · 10 BYTES (SPEC-V2 §2.2)',
-      visorTitle: 'AR Glasses Visor · Real-Time Simulation',
+      visorTitle: 'AR Glasses Visor · Simulated demonstration (per-person illustration = v2+; v1 semantics = scene mode)',
       simNotice: 'Visor and BLE are simulated locally (no real camera or network here). The SHA-256 signal_hash and v2 receipt below are genuinely computed in your browser via sdk-web/honour.js.',
       shaderLbl: 'Optical redaction mode:',
       shBlur: 'Blur',
@@ -1538,7 +1538,7 @@ cargo run -- example</pre>
       countsFmt: function (seen, hon, st) { return seen + ' seen · ' + hon + ' honoured · ' + st + ' stored'; },
       pipeKicker: 'PROTOCOL ARCHITECTURE',
       pipeTitle: 'Four stages, zero central servers',
-      pipeLead: 'Select any stage to inspect exact wire layouts, timeouts, and the privacy invariants enforced by PERIMETER-2.',
+      pipeLead: 'Select any stage to inspect exact wire layouts, timeouts, and the privacy requirements for claiming PERIMETER-2 support (v1 scene mode; no adopter yet).',
       st0Name: 'BLE 10B Hint',
       st0Sub: 'Unsigned local broadcast',
       st1Name: 'GATT Read ≤ 512 B',
@@ -1549,7 +1549,7 @@ cargo run -- example</pre>
       st3Sub: 'SHA-256 + optional Ed25519',
       evKicker: 'EVIDENCE & CONTEXT',
       evTitle: 'Why a machine-readable signal now',
-      evLead: 'In a café, shop, or public street, camera glasses, smartphones, and spatial sensors coexist. Today, people have no machine-readable way to say "don\'t record me."',
+      evLead: 'In a café, shop, or public street, camera glasses, smartphones, and spatial sensors coexist. Today there is no general, open way to say "don\'t record me."',
       stat1: 'of people surveyed by the CNIL in January 2026 (n = 2,128) say connected smart glasses pose a privacy risk.',
       stat2: 'say the risk of being filmed without consent is higher with smart glasses than with a smartphone (same CNIL survey).',
       stat3: 'connected glasses sold by Meta in 2025, more than 3x the volume sold in 2024 (EssilorLuxottica).',
@@ -1558,8 +1558,8 @@ cargo run -- example</pre>
       venueKicker: 'FOR A VENUE',
       venueTitle: 'Publish a verifiable commitment',
       venueP1: 'Café, school, gym, clinic, or coworking space: publish a static <code class="inline">/.well-known/perimeter</code> file, optionally sign receipts with Ed25519, and display at the entrance:',
-      venueQuote: '"Our cameras honour PERIMETER."',
-      venueP2: 'No accounts, no central server, zero personal data collected.',
+      venueQuote: '"Here, some cameras honour PERIMETER (scene mode) — security cameras excluded, see sign."',
+      venueP2: 'No accounts, no central server. The broadcast signal carries an ephemeral rotating identifier, flags and an expiry; an adopting venue must name its covered cameras, exclude security cameras and publish a rights contact.',
       venueBtn1: 'Open Place Studio',
       venueBtn2: 'Generate A4 Pilot Kit',
       devKicker: 'FOR DEVELOPERS',
@@ -1578,7 +1578,7 @@ cargo run -- example</pre>
       cardPilotP: 'Print-ready entrance poster with a real scannable SVG QR code, zero-PII hourly manual tally sheet, and anonymous paper visitor survey.',
       cardPilotL: 'Prepare pilot kit →',
       notTitle: 'What PERIMETER is NOT',
-      notBody: 'Not an app to keep opening. Not an AI assistant. Not an absolute truth verifier (a verified receipt proves mathematical consistency, not that a malicious camera didn\'t lie). Not a face database. And not an enforceable legal right: it is a <strong>technical signal</strong> (machine-readable request, see SPEC.md §8) whose GDPR legal status is not established.',
+      notBody: 'Not an app to keep opening. Not an AI assistant. Not an absolute truth verifier (a verified receipt proves correspondence with a signal and, if signed, the declaration\'s origin — not honesty). Not a face database. And not an enforceable legal right: it is a <strong>technical signal</strong> (machine-readable request, see SPEC.md §8) whose GDPR legal status is not established.',
       footLeft: 'PERIMETER v0.6 — open draft, Apache-2.0 license. Independent project (Rust + pure JS, zero telemetry).',
       stages: [
         {
@@ -1603,13 +1603,13 @@ cargo run -- example</pre>
         },
         {
           title: '03 · On-Device Redaction (Before Any Storage)',
-          desc: 'The sensor (AR glasses, fixed camera, or OpenXR runtime) enforces the decision locally on detected bounding boxes before raw pixels touch disk or network.',
+          desc: 'In v1 (scene mode), a sensor configured to honour PERIMETER would protect the whole scene before storage/network, without identifying the emitter. Per-box/per-person masking illustrated here is the v2+ roadmap.',
           inv: [
             'no-face: live blur, pixel mosaic, or silhouette mask in the optical pipeline.',
             'no-identify: zero facial recognition, zero biometric tracking.',
             'no-voice & no-retain: local audio mute and 0-byte disk retention.'
           ],
-          wire: 'const d = Perimeter.decide(signal, nowUnix, faceRects);\n// -> { blur: true, regions: [...], reason: "no-face active" }\n\nPIPELINE: Sensor -> Local Detect -> Redact -> Drop Raw Frame\nSTORAGE : 0 B retained for opted-out subjects'
+          wire: 'const d = Perimeter.decide(signal, nowUnix, faceRects);\n// -> { blur: true, regions: [...], reason: "no-face active" }\n\nPIPELINE: Sensor -> Local Detect -> Redact -> Drop Raw Frame\nSTORAGE (declared): 0 B retained for the protected scene (v1)'
         },
         {
           title: '04 · Locally Verifiable Receipt (PERIMETER-2)',
@@ -1617,7 +1617,7 @@ cargo run -- example</pre>
           inv: [
             'Never contains: face data, name, GPS, MAC address, or ephemeral_id.',
             '5 local checks: signal_hash, validity window, stored == 0, honoured == seen, timestamp.',
-            'Honesty: a verified receipt proves mathematical consistency, not hardware honesty.'
+            'Honesty: a verified receipt proves correspondence and, if signed, the declaration\'s origin — not honesty.'
           ],
           wire: '{\n  "version": "PERIMETER-2",\n  "cameras_seen": 2,\n  "honoured": 2,\n  "stored": 0,\n  "place_id": "cafe-lexemple",\n  "signal_hash": "<sha256(canonical_string)>",\n  "camera_signature": null\n}'
         }

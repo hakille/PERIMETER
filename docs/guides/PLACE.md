@@ -1,13 +1,17 @@
 # PERIMETER pour un lieu (v0.6)
 
+> **État au 2026-12-14 (arbre unifié, voir [`MERGE.md`](../../MERGE.md)) :** base v0.7.0 + pont UniFFI intégré localement (liaisons Swift/Kotlin générées, non compilées côté natif, non intégrées aux apps), aucun push. Aucun lieu pilote, aucun test BLE/GATT réel entre téléphones, aucune publication en boutique, vidéo 60 s non tournée. Toute mention d'état plus ancienne ci-dessous vaut pour sa date de rédaction.
+
 **Pour :** un café, une salle de sport, un coworking, une école,
 une maison de quartier — n'importe quel lieu avec des caméras
 qui veut dire à ses visiteurs : « ici, on vous respecte ».
 
-**En une phrase :** le lieu publie qu'il respecte PERIMETER,
-affiche le panneau, et ses caméras donnent un reçu à chaque
-personne qui a activé le signal. Aucun serveur, aucun backend,
-aucune donnée collectée.
+**En une phrase :** un lieu adoptant (aucun à ce jour)
+publierait son engagement, afficherait le panneau §1c, et ses
+caméras concernées émettraient un reçu déclarant ce qu'elles
+ont fait. **Sémantique v1 (décision du coordinateur, 2026-12-14) : protection par présence / mode scène.** Un signal présent déclenche la protection de toute la scène — cadre entier masqué, tous les visages masqués, ou capture suspendue — sans identifier qui a émis. La protection ciblée par personne (ne flouter que l'émetteur parmi d'autres) est une feuille de route v2+, jamais une promesse v1. Aucun fabricant ni lieu n'a encore adopté PERIMETER. Le signal diffusé contient un
+identifiant éphémère tournant ; ne pas dire « aucune donnée
+collectée » sans périmètre.
 
 ## 1. Ce que le lieu publie (3 choses, statiques)
 
@@ -29,8 +33,9 @@ reçus signés, voir §4) :
 ```
 
 - `place_id` : identifiant opaque **choisi par le lieu**
-  (ex. `"cafe-lexemple"`). Jamais une position GPS, jamais
-  une adresse postale dans ce fichier.
+  (ex. `"cafe-lexemple"`). Pas de coordonnées GPS ni d'adresse
+  postale dans ce fichier ; dans un reçu, `place_id` +
+  horodatage peuvent révéler une présence.
 - `honours` : les drapeaux que les caméras du lieu respectent.
   Ne mettre que ce qui est vraiment respecté.
 - `policy_url` : la page publique du lieu (voir §1b).
@@ -49,54 +54,73 @@ reçus signés, voir §4) :
 
 ### b) Une page publique : `apps/site/place.html`
 
-Une page statique, sans backend, que le lieu copie sur son
-site : « Nos caméras respectent PERIMETER », ce que ça veut
-dire concrètement, et comment vérifier un reçu (voir
+Une page statique, sans backend, que le lieu copierait sur son
+site : caméras concernées nommées, caméras de sécurité
+exclues, contact droits, comment vérifier un reçu (voir
 `VERIFY.md`). Modèle fourni : `apps/site/place.html` —
-remplacer `cafe-lexemple` par ton identifiant, et les
-chiffres d'exemple par les tiens (ou les retirer).
+remplacer `cafe-lexemple` par ton identifiant ; aucun chiffre
+n'est pré-rempli : n'afficher un compteur que mesuré et déclaré
+par le lieu, sinon le retirer.
 
 ### c) Le panneau sur place
 
 Texte suggéré, à afficher à l'entrée et près des caméras :
 
-> **Nos caméras respectent PERIMETER.**
-> Si vous avez activé « ne me capte pas », votre visage est
-> flouté en direct, vous n'êtes pas identifié, rien n'est
-> stocké — et vous recevez un reçu. Renseignez-vous :
-> cafe-lexemple.fr/perimeter
+> **Ici, certaines caméras respectent PERIMETER.**
+> Si vous avez activé le signal « ne me capte pas », les
+> caméras [préciser : accueil / salle, hors caméras de
+> sécurité] sont configurées pour protéger toute la scène
+> (mode scène v1) avant stockage, ne pas identifier et ne pas
+> retenir d'image ou de son de la scène. Vous pouvez demander
+> un reçu déclarant ce qui a été fait.
+>
+> Les caméras de sécurité de ce lieu restent régies par
+> [l'autorisation de vidéoprotection / notre politique de
+> vidéosurveillance] : elles peuvent enregistrer et conserver
+> des images dans les conditions affichées à l'entrée.
+> PERIMETER ne les éteint pas.
+>
+> Une question, un non-respect, exercer vos droits :
+> [contact réel]. Détails : [URL]. PERIMETER est un signal
+> volontaire, pas un droit nouveau.
 
-## 2. Ce que les caméras du lieu doivent faire
+## 2. Ce que les caméras concernées devraient faire pour prétendre respecter PERIMETER
 
 1. **Écouter le signal** (BLE, `.well-known`, QR/NFC) —
    voir `SPEC.md` §6 et `SPEC-V2.md` §2.
-2. **Flouter en direct** toute personne dont le signal porte
-   `no-face`, avant tout enregistrement.
-3. **Ne pas identifier** une personne dont le signal porte
-   `no-identify` — pas de reconnaissance faciale sur elle.
-4. **Ne rien retenir** si `no-retain` est actif — pas de
-   stockage, pas de journal.
-5. **Donner un reçu** (voir `VERIFY.md`) : caméras vues,
-   respectées, stockées, horodatage, `place_id`, hash du
-   signal. Le reçu est local : il est montré à la personne,
-   pas envoyé à un serveur.
+2. **Protéger toute la scène (v1)** dès qu'un signal `no-face`
+   est présent : cadre entier ou tous visages masqués, ou
+   capture suspendue, avant tout enregistrement. Le floutage
+   ciblé par personne est v2+.
+3. **Ne pas identifier** la scène concernée si `no-identify`
+   est présent — demande à laquelle un capteur compatible
+   s'engage ; PERIMETER ne « bloque » pas la reconnaissance
+   chez un tiers.
+4. **Ne rien retenir** si `no-retain` est actif — pas
+   d'image/son retenu, pas de journal des personnes ayant émis
+   un signal ; journaux d'accès opérateurs légaux exceptés,
+   sans leur identifiant.
+5. **Émettre un reçu déclaratif** (voir `VERIFY.md`) : caméras
+   vues, respect déclaré, stockage déclaré, horodatage,
+   `place_id`, hash du signal. La signature attribue la
+   déclaration, elle ne prouve pas l'honnêteté.
 
 ## 3. Compter les reçus — sans traquer personne
 
-Un lieu peut publier un compteur, par exemple
-« 2 431 reçus émis ce mois-ci, 0 image stockée » — **à
-condition que ce soit un simple compteur**, sans aucune
-donnée par personne : pas de liste de reçus, pas de
-`signal_hash` publiés en série, pas de corrélation entre
-deux visites. Le compteur est mis à jour par le lieu
+Un lieu ne publie un compteur que s'il l'a réellement mesuré,
+formulé comme déclaré par le lieu (ex. « reçus émis ce mois-ci :
+[N mesuré] ; images déclarées stockées : [N mesuré] ») — jamais
+de chiffre d'exemple présenté comme réel, et simple compteur
+agrégé : pas de liste de reçus, pas de `signal_hash` publiés en
+série, pas de corrélation entre deux visites. Le compteur est mis à jour par le lieu
 lui-même, à la main ou par son système de caisse —
 PERIMETER ne fournit **aucun** backend de comptage, et
 c'est voulu : un compteur centralisé deviendrait vite un
 fichier de suivi.
 
-Dans le modèle `place.html`, les chiffres sont des
-**exemples clairement étiquetés comme tels** — un lieu
-doit les remplacer par ses vrais chiffres, ou les retirer.
+Dans le modèle `place.html`, aucun chiffre n'est pré-rempli
+(compteur désactivé par défaut, champs vides) — un lieu
+n'active le compteur qu'avec ses chiffres mesurés.
 Ne jamais inventer de chiffres.
 
 ## 4. Clé publique du lieu : signer ses reçus (v0.4, implémenté)
@@ -154,11 +178,12 @@ cargo run --features ed25519 -- verify-receipt '<receipt-json>' '<signal-json>' 
 - Utiliser le signal pour identifier justement ceux qui
   ont refusé (détournement de l'appariement — voir
   `PLAN.md`, risques).
-- Prétendre respecter PERIMETER sans le faire : un reçu
-  falsifié se vérifie (voir `VERIFY.md`), et un lieu pris
-  en flagrant délit perd la confiance — c'est le seul
-  mécanisme d'application en v0.3, en attendant un avis
-  juridique (SPEC.md §8).
+- Prétendre respecter PERIMETER sans le faire : un reçu signé
+  faux se vérifie cryptographiquement — la signature rend le
+  mensonge attribuable, elle ne prouve pas l'honnêteté (voir
+  `VERIFY.md`). La confiance et les droits existants sont les
+  mécanismes d'application, en attendant un avis juridique
+  (SPEC.md §8).
 
 ## 6. Checklist de mise en place (1 journée)
 
@@ -167,7 +192,7 @@ cargo run --features ed25519 -- verify-receipt '<receipt-json>' '<signal-json>' 
 - [ ] Copier `apps/site/place.html` sur le site du lieu,
       adapter les noms et les chiffres.
 - [ ] Afficher le panneau à l'entrée.
-- [ ] Configurer les caméras : floutage + reçu (voir §2).
+- [ ] Configurer les caméras concernées : protection de scène v1 + reçu déclaratif (voir §2), caméras de sécurité exclues et dites.
 - [ ] Tester avec la démo (`apps/demo/`) et la CLI
       (`cargo run -- verify-receipt …`) — voir `VERIFY.md`.
 - [ ] Indiquer un contact pour signaler un non-respect.

@@ -1,8 +1,14 @@
 # Feuille de route — vers PERIMETER v1.0 (v0.6)
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Définition de la v1.0 :** PERIMETER est utilisable par une
 personne réelle, dans un lieu réel, avec des appareils réels —
-pas seulement en simulation. La v1.0 n'est pas « plus de
+pas seulement en simulation. La sémantique à prouver est la
+**sémantique v1 « mode scène »** (décision du 2026-12-14) :
+signal entendu ⇒ tous les visages détectés floutés, aucune
+identité retenue. La protection par personne n'est pas un
+critère v1.0 : c'est une feuille de route v2+. La v1.0 n'est pas « plus de
 fonctionnalités » : c'est la preuve que le protocole marche
 hors de cette machine.
 
@@ -22,7 +28,7 @@ projet :
 - **[`VISION.md`](VISION.md)** — la vision à 10 ans : le monde quand
   PERIMETER marche partout, ce qu'il ne deviendra jamais
   (7 lignes rouges), les principes qui ne changent jamais,
-  et la métrique nord (personnes protégées, pas utilisateurs).
+  et la métrique nord (personnes ayant reçu un reçu vérifié (métrique définie ainsi, pas une protection garantie), pas utilisateurs).
 - **[`ANALYSIS.md`](ANALYSIS.md)** — l'analyse honnête : marché et timing,
   ce qui existe déjà (dont la leçon de Do Not Track), SWOT,
   les 8 risques qui peuvent tuer PERIMETER, et ce qui
@@ -39,11 +45,11 @@ projet :
 
 | # | Élément v1.0 | Statut (2026-12-08) | Ce qui manque |
 |---|---|---|---|
-| 1 | **Test BLE réel entre 2 téléphones** : annonce de 10 octets reçue à 2–3 m, rotation de l'`ephemeral_id` toutes les 15 min, floutage déclenché par l'annonce | 🔴 Non fait | 2 téléphones + les apps natives (`apps-native/`, modules BLE corrigés en v0.6, jamais testés sur matériel). À faire par Amadou (voir [`../guides/TEST-PHONE.md`](../guides/TEST-PHONE.md)). |
+| 1 | **Test BLE réel entre 2 téléphones** : annonce de 10 octets reçue à 2–3 m, rotation de l'`ephemeral_id` toutes les 15 min, floutage de toute la scène (tous les visages détectés) déclenché par l'annonce | 🔴 Non fait | 2 téléphones + les apps natives (`apps-native/`, modules BLE corrigés en v0.6, jamais testés sur matériel). À faire par Amadou (voir [`../guides/TEST-PHONE.md`](../guides/TEST-PHONE.md)). |
 | 2 | **Lecture GATT réelle entre 2 téléphones** : signal complet signé lu en ≤ 5 s, vérification Ed25519 côté caméra, déconnexion immédiate | 🔴 Non fait | Même chose : 2 téléphones + apps natives. Format, `GattSession` et découpage ATT MTU testés en Rust seulement (v0.6). |
 | 3 | **Premier lieu qui respecte PERIMETER** : un lieu réel affiche le panneau, publie `.well-known/perimeter`, émet des reçus pendant 1 jour (kit pilote [`../guides/PILOT.md`](../guides/PILOT.md)) | 🔴 Non fait | Ville choisie (**Paris**, 5 lieux vérifiés dans [`../outreach/PARIS.md`](../outreach/PARIS.md)), mais **aucun lieu encore contacté** et aucun pilote 1 jour réalisé. |
 | 4 | **Pont UniFFI généré** : liaisons Swift + Kotlin générées depuis `perimeter.udl`, intégrées dans les apps iOS et Android, tests de parité en CI (même vecteur vérifié par la CLI Rust, iOS et Android) | 🟡 UDL validé (`uniffi 0.28.3`), liaisons non générées | `perimeter.udl` parse OK (commit `e6a6a55`) et enrichi `[Throws]` en v0.6, mais il reste à générer les liaisons Swift/Kotlin, intégrer le XCFramework / les `.so`, et tester sur appareils réels (voir [`../../apps-native/BRIDGE.md`](../../apps-native/BRIDGE.md) §6). |
-| 5 | **Soumissions aux boutiques** : apps iOS et Android soumises (TestFlight / bêta fermée d'abord), avec la politique « aucune donnée collectée » ([`../../PRIVACY.md`](../../PRIVACY.md)) | 🔴 Non fait | Comptes développeurs (Apple 99 $/an, Google Play 25 $ une fois — non créés), captures d'écran en français, tests sur appareils réels. Voir [`../guides/STORE.md`](../guides/STORE.md). |
+| 5 | **Soumissions aux boutiques** : apps iOS et Android soumises (TestFlight / bêta fermée d'abord), avec la politique `PRIVACY.md` au périmètre honnête ([`../../PRIVACY.md`](../../PRIVACY.md)) | 🔴 Non fait | Comptes développeurs (Apple 99 $/an, Google Play 25 $ une fois — non créés), captures d'écran en français, tests sur appareils réels. Voir [`../guides/STORE.md`](../guides/STORE.md). |
 | 6 | **Vague 1 de l'outreach mondial : réponses** : au moins une réponse, un commentaire ou un aiguillage de la CNIL, du CEPD, du W3C ou de l'IETF — pas un oui/non, mais une discussion engagée | 🔴 Non fait | Validation d'Amadou pour envoyer le premier lot ([`../outreach/CONTACTS-MONDE.md`](../outreach/CONTACTS-MONDE.md), vague 1). À noter : un fil de discussion OpenXR a été ouvert séparément (`KhronosGroup/OpenXR-Docs` #216, [`../specs/SPEC-OPENXR.md`](../specs/SPEC-OPENXR.md)), mais la vague 1 régulateurs/W3C/IETF n'est pas envoyée. |
 
 **Règle :** la v1.0 n'est déclarée que quand les 6 éléments

@@ -2,7 +2,7 @@
 
 Offline-first, zero-cloud two-device & local camera privacy demo for the **PERIMETER-1 / PERIMETER-2** open protocol.
 
-> **Technical honesty:** BLE broadcasts and the spatial café viewfinder are simulated locally in the browser. When optional **Real Local Camera** mode is enabled, pixels stay 100% inside your browser (zero uploads, zero storage). The 10-byte BLE advertisement layout (`SPEC-V2.md §2.2`), ≤ 512 B GATT payload framing (`SPEC-GATT.md §2.2`), offline ISO/IEC 18004 SVG QR codes (`qr.js`), and SHA-256 receipt verification (`../../sdk-web/honour.js`) are real and deterministic.
+> **Technical honesty:** BLE broadcasts and the spatial café viewfinder are simulated locally in the browser. When optional **Real Local Camera** mode is enabled, this local demo keeps pixels in your browser. v1 semantics is scene mode (whole scene protected); any per-face targeted masking in the demo is an experiment illustrating the v2+ roadmap, not a v1 promise. No manufacturer or venue has adopted PERIMETER yet; receipts are declarative (signature = origin, not honesty). The 10-byte BLE advertisement layout (`SPEC-V2.md §2.2`), ≤ 512 B GATT payload framing (`SPEC-GATT.md §2.2`), offline ISO/IEC 18004 SVG QR codes (`qr.js`), and SHA-256 receipt verification (`../../sdk-web/honour.js`) are real and deterministic.
 
 ## Launch
 

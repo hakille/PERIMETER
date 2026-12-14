@@ -86,7 +86,7 @@ Les réponses sans paramètre (`perimeter_wasm_info`, `perimeter_wasm_audit`, `p
 | `perimeter_wasm_verify_receipt` | `(ptr: u32, len: u32, now_unix: u64)` *(enveloppe JSON `receipt`, `signal`, optionnel `place_public_key`)* | Exécution des 5 contrôles locaux (`VERIFY.md`) + 6e contrôle Ed25519 du lieu si clé publique fournie |
 | `perimeter_wasm_encode_ble` | `(ptr: u32, len: u32)` | Encode un signal + `ephemeral_id` en trame BLE exacte de 10 octets (`SPEC-V2.md` §2.2), retournée en hexadécimal / octets |
 | `perimeter_wasm_decode_ble` | `(ptr: u32, len: u32)` | Décode une trame BLE de 10 octets (hex ou octets) et valide version `0x02`, masque de drapeaux, `expires_at` et `ephemeral_id` |
-| `perimeter_wasm_openxr_eval` | `(ptr: u32, len: u32)` | Évalue le moteur de politique OpenXR (`SPEC-OPENXR.md` : passthrough, capture photo/vidéo, décision de floutage par prudence) |
+| `perimeter_wasm_openxr_eval` | `(ptr: u32, len: u32)` | Évalue le moteur de politique OpenXR en **mode scène** (`SPEC-OPENXR.md`, SPEC.md §7.1 : sortie `pairing: "scene"`, `scene_protected`, masques pour toutes les régions observées) |
 | `perimeter_wasm_commitment_create` | `(ptr: u32, len: u32)` | Calcule un engagement de présence salé (`PERIMETER-COMMIT-V1\0`) et un nullifier d'époque 15 min (`PERIMETER-NULLIFIER-V1\0`) conformes à [`SPEC-TRANSPARENCY.md`](SPEC-TRANSPARENCY.md) |
 
 **Remarque sur l'horloge (`now_unix`) :** le module WASM n'importe **aucune** horloge système. Toute vérification temporelle (`expires_at`, `issued_at`, fenêtre de grâce de rotation de clé, époque de 15 minutes) reçoit explicitement `now_unix` (secondes Unix UTC) de l'appelant. Deux appels avec les mêmes octets d'entrée et le même `now_unix` produisent une sortie strictement identique bit-à-bit.

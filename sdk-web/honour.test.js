@@ -94,6 +94,7 @@ await check('HMAC-SHA-256 matches RFC 4231 test cases (including key > 64 bytes)
 await check('parseSignal + canonicalString + signalHash match perimeter-core', () => {
   const s = Perimeter.parseSignal(JSON.stringify(vectors.signal.sample));
   assert.equal(Perimeter.canonicalString(s), vectors.signal.canonicalV1);
+  assert.equal(Perimeter.canonicalV3Hex(s), vectors.signal.canonicalV3Hex);
   assert.equal(Perimeter.signalHash(s), vectors.signal.signalHash);
   const signed = Perimeter.signSignalHmac(s, vectors.signal.hmacKey);
   assert.equal(signed.signature, vectors.signal.hmacSignature);
@@ -105,13 +106,17 @@ await check('parseSignal rejects invalid version, subject, delimiters, control c
   assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-2","subject":"x","expires_at":1}'), { code: 'UNSUPPORTED_VERSION' });
   assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1"}'), { code: 'MISSING_FIELD' });
   assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"x"}'), { code: 'MISSING_FIELD' });
-  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"","expires_at":1}'), { code: 'INVALID_SUBJECT' });
-  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a b","expires_at":1}'), { code: 'INVALID_SUBJECT' });
-  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a|b","expires_at":1}'), { code: 'INVALID_CANONICAL_FIELD' });
-  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: '😀'.repeat(33), expires_at: 1 }), { code: 'INVALID_SUBJECT' });
-  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: null, expires_at: 1 }), { code: 'INVALID_FLAG' });
-  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', allow: {}, expires_at: 1 }), { code: 'INVALID_JSON' });
-  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', expires_at: 10, issued_at: 20 }), { code: 'INVALID_JSON' });
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"","flags":{},"issued_at":0,"expires_at":1}'), { code: 'INVALID_CANONICAL_FIELD' });
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a b","flags":{},"issued_at":0,"expires_at":1}'), { code: 'INVALID_CANONICAL_FIELD' });
+  assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a|b","flags":{},"issued_at":0,"expires_at":1}'), { code: 'INVALID_CANONICAL_FIELD' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: '😀'.repeat(33), flags: {}, issued_at: 0, expires_at: 1 }), { code: 'INVALID_CANONICAL_FIELD' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: null, issued_at: 0, expires_at: 1 }), { code: 'MISSING_FIELD' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, allow: {}, issued_at: 0, expires_at: 1 }), { code: 'INVALID_JSON' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, expires_at: 10, issued_at: 20 }), { code: 'INVALID_JSON' });
+  // issued_at obligatoire + durée bornée + clés dupliquées (parse strict)
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, expires_at: NOW + 100 }), { code: 'MISSING_FIELD' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, issued_at: NOW, expires_at: NOW + 3601 }), { code: 'INVALID_JSON' });
+  assert.throws(() => Perimeter.parseSignal(`{"version":"PERIMETER-1","subject":"x","subject":"y","flags":{},"issued_at":${NOW},"expires_at":${NOW + 100}}`), { code: 'INVALID_JSON' });
 });
 
 await check('parseSignal enforces Golden Rule on unknown truthy flags', () => {
@@ -119,6 +124,7 @@ await check('parseSignal enforces Golden Rule on unknown truthy flags', () => {
     version: 'PERIMETER-1',
     subject: 'x',
     flags: { 'no-face': false, 'future-flag': true },
+    issued_at: NOW,
     expires_at: NOW + 100,
   });
   assert.equal(s.flags['no-retain'], true);
@@ -130,6 +136,7 @@ await check('canonicalString sorts allow entries by UTF-8 byte order (matching R
     subject: 'x',
     flags: { 'no-face': true },
     allow: vectors.utf8Sort.entries,
+    issued_at: 0,
     expires_at: 100,
   });
   assert.equal(
@@ -164,32 +171,47 @@ await check('GATT encode/decode round-trips Signal and ReceiptV2', () => {
 });
 
 // --- 6. Policy decide + allow scope + mergeSignals ---
-await check('decide honours active no-face, respects allow scope, and floors float now', () => {
+await check('decide: scene mode blurs all faces; allow needs the place key', () => {
   const s = Perimeter.parseSignal(vectors.signal.sample);
-  const faces = [{ x: 1, y: 1, w: 2, h: 2 }];
-  assert.equal(Perimeter.decide(s, NOW + 3600.9, faces).blur, true);
+  const faces = [{ x: 1, y: 1, w: 2, h: 2 }, { x: 5, y: 1, w: 2, h: 2 }];
+  const scene = Perimeter.decide(s, NOW + 3600.9, faces);
+  assert.equal(scene.blur, true);
+  assert.equal(scene.pairing, 'scene');
+  assert.equal(scene.regions.length, 2);
   assert.equal(Perimeter.decide(s, NOW + 3601, faces).blur, false);
-  const waived = Perimeter.decide(s, NOW, faces, { scope: 'doctor' });
+  // Scope word alone lifts nothing.
+  assert.equal(Perimeter.decide(s, NOW, faces, { scope: 'doctor' }).blur, true);
+  const waived = Perimeter.decide(s, NOW, faces, {
+    scope: 'doctor',
+    placePublicKey: vectors.signal.placePublicKey,
+  });
   assert.equal(waived.blur, false);
   assert.equal(waived.allowedScope, 'doctor');
 });
 
 await check('mergeSignals applies SPEC §7.5 most-protective-wins', () => {
+  const hash = Perimeter.placeKeyHash(vectors.signal.placePublicKey);
   const a = Perimeter.parseSignal({
     version: 'PERIMETER-1', subject: 'a',
-    flags: { 'no-face': true }, expires_at: NOW + 100,
-    allow: [{ scope: 'doctor', until: NOW + 90 }, { scope: 'gym', until: NOW + 90 }],
+    flags: { 'no-face': true }, issued_at: NOW, expires_at: NOW + 100,
+    allow: [
+      { scope: 'doctor', until: NOW + 90, place_key_hash: hash },
+      { scope: 'gym', until: NOW + 90, place_key_hash: hash },
+      { scope: 'unauthenticated', until: NOW + 90 },
+    ],
   });
   const b = Perimeter.parseSignal({
     version: 'PERIMETER-1', subject: 'b',
-    flags: { 'no-retain': true }, expires_at: NOW + 200,
-    allow: [{ scope: 'doctor', until: NOW + 50 }],
+    flags: { 'no-retain': true }, issued_at: NOW, expires_at: NOW + 200,
+    allow: [{ scope: 'doctor', until: NOW + 50, place_key_hash: hash }],
   });
   const merged = Perimeter.mergeSignals([a, b], NOW);
   assert.equal(merged.flags['no-face'], true);
   assert.equal(merged.flags['no-retain'], true);
   assert.equal(merged.expires_at, NOW + 200);
-  assert.deepEqual(plain(merged.allow), [{ scope: 'doctor', until: NOW + 50 }]);
+  assert.deepEqual(plain(merged.allow), [
+    { scope: 'doctor', until: NOW + 50, place_key_hash: hash },
+  ]);
 });
 
 // --- 7. ReceiptV2 verification + JSON string signal + strict schema ---

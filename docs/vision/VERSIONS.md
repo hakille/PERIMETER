@@ -1,5 +1,7 @@
 # VERSIONS — PERIMETER, de la v1.0 à la v3.0
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Date :** 2026-12-07
 **Statut :** plan de versions, pas une promesse. Chaque version
 a un but, un périmètre, des conditions d'entrée (ce qui doit
@@ -28,7 +30,8 @@ réel, avec des appareils réels — pas seulement en simulation.
 
 - Test BLE réel entre 2 téléphones (annonce de 10 octets
   reçue à 2–3 m, rotation de l'`ephemeral_id` toutes les
-  15 min, floutage déclenché par l'annonce).
+  15 min, floutage de toute la scène — mode scène, sémantique
+  v1 — déclenché par l'annonce). **Non fait à ce jour.**
 - Lecture GATT réelle entre 2 téléphones (signal complet
   signé lu en ≤ 5 s, vérification Ed25519 côté caméra,
   déconnexion immédiate).
@@ -41,7 +44,7 @@ réel, avec des appareils réels — pas seulement en simulation.
   Android, tests de parité en CI (même vecteur vérifié par
   la CLI Rust, iOS et Android).
 - Apps iOS et Android soumises (TestFlight / bêta fermée
-  d'abord), avec la politique « aucune donnée collectée »
+  d'abord), avec la politique `PRIVACY.md` au périmètre honnête
   (`PRIVACY.md`).
 - Vague 1 de l'outreach mondial : au moins une réponse,
   un commentaire ou un aiguillage de la CNIL, du CEPD,
@@ -158,9 +161,10 @@ central, et un standard en discussion publique.
   La spec PERIMETER-3 est rédigée dans ce cadre, avec les
   retours de la discussion — pas seule.
 - **Robots.** La spec s'étend aux robots mobiles (livraison,
-  nettoyage, surveillance) : un robot qui croise une personne
-  protégée la floute dans son flux et lui donne un reçu,
-  comme une caméra. Le périmètre est le même que pour les
+  nettoyage, surveillance) : un robot qui entend un signal
+  protège toute la scène dans son flux (tous les visages
+  détectés floutés, mode scène) et donne un reçu, comme une
+  caméra. Le périmètre est le même que pour les
   lunettes (`GLASSES.md` adapté), avec un test en 5 étapes
   sans accord d'aucun fabricant.
 - **SDK multi-langages.** En plus du SDK Web (`honour.js`)
@@ -168,7 +172,7 @@ central, et un standard en discussion publique.
   embarquées et les tests) et un SDK Swift/Kotlin via le
   pont UniFFI (v1.0), avec les mêmes vecteurs de test dans
   les trois langages.
-- **100 lieux, 10 000 personnes protégées (projection).**
+- **100 lieux, 10 000 personnes ayant reçu un reçu vérifié (métrique définie ainsi, pas une protection garantie) (projection).**
   Voir `VISION.md` §4 : ce sont des projections de travail,
   pas des engagements.
 
@@ -207,7 +211,7 @@ pour le web.
   du système (pas seulement dans une app) : Android XR,
   visionOS, ou OpenXR. Aucun accord inventé : c'est l'objectif
   à atteindre, pas un fait.
-- **1 000 lieux, 100 000 personnes protégées (projection).**
+- **1 000 lieux, 100 000 personnes ayant reçu un reçu vérifié (métrique définie ainsi, pas une protection garantie) (projection).**
   Voir `VISION.md` §4.
 - **Gouvernance ouverte.** Le projet n'est plus un projet
   solo : une gouvernance écrite (qui décide de la spec, comment
@@ -255,6 +259,13 @@ pour le web.
 | **v1.5** | Une ville, des lunettes en bêta | 25 lieux à Paris, audit léger, 3 contributeurs extérieurs, 1 ville pilote |
 | **v2.0** | Vérifiable par un tiers, partout | EUDI intégré, révocation sans serveur, standard en discussion publique, robots, 100 lieux |
 | **v3.0** | La couche universelle | Standard publié, respect au niveau du système, gouvernance ouverte, financement durable sans données |
+
+**Protection par personne : feuille de route sémantique v2+,**
+sans date et sans promesse — elle exige un mécanisme
+d'association sans identification, une évaluation adversariale,
+des mesures sur appareils réels et une nouvelle décision datée
+(voir `DECISION-SEMANTIQUE.md` §7). Elle ne fait partie d'aucune
+version ci-dessus tant que ces conditions ne sont pas remplies.
 
 ## English summary
 

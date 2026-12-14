@@ -1,7 +1,7 @@
 //! PERIMETER-2 — cœur de référence modulaire et durci (v0.7.0).
 //!
 //! Zéro dépendance externe par défaut (`unsafe_code = "forbid"`). Tout est local :
-//! aucune donnée n'est envoyée, aucun visage n'est uploadé, l'appariement est éphémère.
+//! aucune donnée n'est envoyée, aucun visage n'est uploadé, la protection est en mode scène (SPEC.md §7.1).
 //!
 //! ## Architecture modulaire
 //! - [`error`] : erreurs typées de protocole, cryptographie et validation.
@@ -14,7 +14,7 @@
 //!   règle d'or, chaînes canoniques v1/v2/v3, fusion multi-signaux et JSON compact.
 //! - [`ble`] : annonce BLE 10 octets ([`BleAdvertisement`]), rotation HKDF
 //!   ([`EphemeralIdRotator`]) et cache anti-rejeu borné ([`ReplayCache`]).
-//! - [`gatt`] : framing GATT 512 octets, découpage/réassemblage ATT MTU
+//! - [`gatt`] : framing GATT 770 octets, découpage/réassemblage ATT MTU
 //!   ([`chunk_att_payload`], [`AttReassembler`]) et machine à états sans-I/O
 //!   ([`GattSession`]).
 //! - [`receipt`] : reçus v1/v2 ([`Receipt`], [`ReceiptV2`]), vérification locale
@@ -27,7 +27,7 @@
 //!   ([`SpatialMeshCoordinator`]) et journal de transparence de lieu
 //!   ([`VenueAuditBundle`], [`verify_venue_bundle`]).
 //! - [`vectors`] : générateur déterministe de vecteurs dorés inter-langages
-//!   et auto-audit des 9 invariants ([`run_security_audit`]).
+//!   et auto-audit des 12 invariants ([`run_security_audit`]).
 //!
 //! Spécifications : `../../docs/specs/SPEC.md`, `../../docs/specs/SPEC-V2.md`,
 //! `../../docs/specs/SPEC-GATT.md`, `../../docs/specs/SPEC-OPENXR.md`.
@@ -65,7 +65,7 @@ pub use crypto::{
     ct_eq, ed25519_available, hex_decode, hex_encode, hkdf_expand, hkdf_extract, hkdf_sha256,
     hmac_sha256, sha256, sign_ed25519_bytes, verify_ed25519_bytes, Ed25519PublicKey,
     Ed25519SecretKey, Ed25519Signature, KeyHandoff, KeyRing, KeyRotation, Sha256,
-    ED25519_KEY_GRACE_SECS, ED25519_KEY_LIFETIME_SECS,
+    ED25519_KEY_GRACE_SECS, ED25519_KEY_LIFETIME_SECS, WINDOW_KEY_LIFETIME_SECS,
 };
 pub use error::{Error, Result};
 pub use gatt::{
@@ -81,16 +81,20 @@ pub use mesh::{
     SpatialMeshCoordinator, VenueAuditBundle, VenueBundleVerification,
 };
 pub use policy::{
-    blur_region, blur_region_rgba, evaluate_openxr_frame, honour, honour_with_scope,
-    pixelate_region, redact_region, BoundingBox3D, BystanderObservation, OpenXrFrameDirective,
-    PassthroughMask, PolicyDecision, PolicyEngine, Pose3D, Rect, RedactionStyle,
+    blur_region, blur_region_rgba, evaluate_openxr_frame, evaluate_openxr_frame_authenticated,
+    honour, honour_with_authenticated_scope, honour_with_scope, pixelate_region, redact_region,
+    BoundingBox3D, BystanderObservation, OpenXrFrameDirective, PairingMode, PassthroughMask,
+    PolicyDecision, PolicyEngine, Pose3D, Rect, RedactionStyle,
 };
 pub use receipt::{
     sign_receipt_v2, signal_hash, verify_receipt_v2, verify_receipt_v2_signature,
     verify_receipt_v2_signed, verify_receipt_v2_signed_with_skew, verify_receipt_v2_with_skew,
     ChainedReceipt, MerkleProof, Receipt, ReceiptChain, ReceiptCheck, ReceiptV2, GENESIS_PREV_HASH,
 };
-pub use signal::{sign_ed25519, verify_ed25519, AllowEntry, Flags, Signal};
+pub use signal::{
+    place_key_hash, sign_ed25519, verify_ed25519, AllowEntry, Flags, Signal,
+    IDENTIFIER_ROTATION_SECS, MAX_ALLOW_ENTRIES, MAX_SIGNAL_JSON_BYTES, MAX_SIGNAL_LIFETIME_SECS,
+};
 pub use vectors::{
     generate_golden_vectors_json, run_security_audit, AuditCheck, GOLDEN_COMMITMENT_SALT,
     GOLDEN_EPHEMERAL_ID, GOLDEN_EXPIRES_AT, GOLDEN_NOW_UNIX,

@@ -20,8 +20,8 @@ use crate::crypto::{ct_eq, hex_encode, Ed25519PublicKey, Ed25519SecretKey, Sha25
 use crate::error::{Error, Result};
 use crate::json::escape_json_str;
 use crate::policy::{
-    evaluate_openxr_frame, honour_with_scope, BoundingBox3D, BystanderObservation,
-    OpenXrFrameDirective, Pose3D, Rect, RedactionStyle,
+    evaluate_openxr_frame_authenticated, honour_with_authenticated_scope, BoundingBox3D,
+    BystanderObservation, OpenXrFrameDirective, Pose3D, Rect, RedactionStyle,
 };
 use crate::receipt::{signal_hash, verify_receipt_v2_signature, ReceiptChain, ReceiptV2};
 use crate::signal::Signal;
@@ -59,6 +59,9 @@ pub struct MeshSensor {
     pub id: String,
     pub kind: SensorKind,
     pub scope: Option<String>,
+    /// Clé publique du lieu pour ce capteur : sans elle, son `scope` ne
+    /// lève aucune exemption `allow` (SPEC.md §5).
+    pub place_public_key: Option<Ed25519PublicKey>,
     pub pose: Pose3D,
     pub redaction_style: RedactionStyle,
 }
@@ -74,9 +77,17 @@ impl MeshSensor {
             id: id.into(),
             kind,
             scope,
+            place_public_key: None,
             pose,
             redaction_style: RedactionStyle::Blur,
         }
+    }
+
+    /// Déclare la clé publique du lieu : condition pour honorer une
+    /// exemption `allow` authentifiée sur ce capteur.
+    pub fn with_place_key(mut self, place_public_key: Ed25519PublicKey) -> Self {
+        self.place_public_key = Some(place_public_key);
+        self
     }
 
     pub fn with_style(mut self, style: RedactionStyle) -> Self {
@@ -300,9 +311,10 @@ impl SpatialMeshCoordinator {
                 })
                 .collect();
 
-            let directive = evaluate_openxr_frame(
+            let directive = evaluate_openxr_frame_authenticated(
                 &obs,
                 sensor.scope.as_deref(),
+                sensor.place_public_key.as_ref(),
                 now_unix,
                 sensor.redaction_style,
             );
@@ -313,13 +325,34 @@ impl SpatialMeshCoordinator {
                 let face = [b.face_region_2d.unwrap_or(default_face)];
                 if let Some(ref sig) = b.signal {
                     if sig.validate(now_unix).is_ok() {
-                        if let Some(sc) = sensor.scope.as_deref() {
-                            if sig.allows(sc, now_unix) {
-                                scope_exempted_signals += 1;
+                        let exempted = match (
+                            sensor.scope.as_deref(),
+                            sensor.place_public_key.as_ref(),
+                        ) {
+                            (Some(sc), Some(key)) => {
+                                sig.allows_authenticated(sc, key, now_unix)
                             }
+                            _ => false,
+                        };
+                        if exempted {
+                            scope_exempted_signals += 1;
                         }
-                        let regions =
-                            honour_with_scope(sig, sensor.scope.as_deref(), now_unix, &face);
+                        let regions = match sensor.place_public_key.as_ref() {
+                            Some(key) => honour_with_authenticated_scope(
+                                sig,
+                                sensor.scope.as_deref(),
+                                key,
+                                now_unix,
+                                &face,
+                            ),
+                            None => {
+                                if sig.flags.no_face {
+                                    face.to_vec()
+                                } else {
+                                    Vec::new()
+                                }
+                            }
+                        };
                         faces_blurred += regions.len();
                     }
                 } else if let Some(adv) = b.advertisement {
@@ -534,10 +567,9 @@ mod tests {
             NOW + 3600,
         );
         s.issued_at = Some(NOW);
-        s.allow.push(AllowEntry {
-            scope: "doctor".to_string(),
-            until: NOW + 3600,
-        });
+        let place_key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
+        s.allow
+            .push(AllowEntry::for_place("doctor", NOW + 3600, &place_key));
         s
     }
 
@@ -561,12 +593,15 @@ mod tests {
             None,
             Pose3D::new(-2.0, 0.9, -1.0),
         ));
-        mesh.register_sensor(MeshSensor::new(
-            "med-04",
-            SensorKind::MedicalDevice,
-            Some("doctor".to_string()),
-            Pose3D::new(0.5, 1.4, -0.8),
-        ));
+        mesh.register_sensor(
+            MeshSensor::new(
+                "med-04",
+                SensorKind::MedicalDevice,
+                Some("doctor".to_string()),
+                Pose3D::new(0.5, 1.4, -0.8),
+            )
+            .with_place_key(Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap()),
+        );
         mesh
     }
 
@@ -612,9 +647,10 @@ mod tests {
         assert_eq!(med.kind, SensorKind::MedicalDevice);
         assert_eq!(med.faces_blurred, 0);
         assert_eq!(med.scope_exempted_signals, 1);
-        assert!(!med.directive.disable_face_recognition);
+        // allow authentifié lève face/voix, jamais identify/retain (SPEC §5).
+        assert!(med.directive.disable_face_recognition);
         assert!(!med.directive.mute_microphone);
-        assert!(med.directive.block_scene_recording); // no_retain conservé selon SPEC §5
+        assert!(med.directive.block_scene_recording);
 
         let bundle = mesh.build_audit_bundle();
         assert_eq!(bundle.sensor_count, 4);

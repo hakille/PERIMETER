@@ -1,15 +1,18 @@
 /**
  * Spatial / OpenXR Runtime Policy Evaluator (v0.7.0).
  *
- * Mirrors Rust `crates/perimeter-core/src/policy.rs` (`evaluate_openxr_frame`,
- * `Pose3D`, `BoundingBox3D`) and `docs/specs/SPEC-OPENXR.md` §2:
- * - Combines full GATT signals and BLE advertisements per bystander (Golden Rule
- *   safe fallback when GATT signal is absent or expired).
- * - Respects explicit `allow` scope exceptions (e.g. `scope: 'doctor'` allows
- *   authorized medical headsets to render passthrough while non-authorized cameras
- *   still redact, and retains `no-retain` for long-term storage per SPEC.md §5).
- * - Fuses multiple bystanders under Golden Rule "most protective wins".
- * - Produces discreet wearer HUD indicator (`SPEC-OPENXR.md` §2, EDPB Oct 2026).
+ * Mirrors Rust `crates/perimeter-core/src/policy.rs`
+ * (`evaluate_openxr_frame_authenticated`) and `docs/specs/SPEC-OPENXR.md`:
+ * SCENE mode (SPEC.md §7.1) — flags from every valid signal / live BLE
+ * advertisement present are fused (most protective wins) and applied to
+ * the whole scene: every observed face/volume is masked, including people
+ * without a signal. No signal-to-face pairing is performed or claimed;
+ * per-person protection does not exist in v1 (roadmap v2+).
+ * - An `allow` exception lifts no-face/no-voice only when authenticated
+ *   (scope + placePublicKey matching place_key_hash) for EVERY active
+ *   source; a bare BLE advertisement blocks the scene exemption.
+ *   no-identify/no-retain are never lifted.
+ * - Produces a discreet wearer HUD indicator ("scene protected").
  *
  * Zero biometrics, zero identity lookup, zero network calls.
  */
@@ -17,8 +20,7 @@
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import { decodeBleAdvertisement, isBleExpired } from './ble.js';
 import {
-  allows,
-  flagsNone,
+  allowsAuthenticated,
   isPlainObject,
   isUint32,
   isUnsignedSafeInt,
@@ -221,21 +223,18 @@ export function evaluateOpenXrFrame(params) {
     );
   }
 
-  const passthroughBlurIds = [];
-  const passthroughMasks = [];
-  const exemptedIds = [];
-  let muteAudioCapture = false;
-  let suppressIdentityOverlay = false;
-  let forbidRetention = false;
-  let protectedCount = 0;
-
+  const placePublicKey =
+    params.placePublicKey !== undefined ? params.placePublicKey : null;
   const frameEffective = {
     'no-face': false,
     'no-voice': false,
     'no-identify': false,
     'no-retain': false,
   };
+  const exemptedIds = [];
+  let sceneProtected = false;
 
+  const observations = [];
   for (let i = 0; i < params.bystanders.length; i++) {
     const obs = params.bystanders[i];
     if (!isPlainObject(obs)) {
@@ -244,7 +243,6 @@ export function evaluateOpenXrFrame(params) {
         `Invalid bystanders[${i}]: expected plain object`
       );
     }
-
     const bystanderId =
       obs.id !== undefined
         ? obs.id
@@ -253,22 +251,20 @@ export function evaluateOpenXrFrame(params) {
           : obs.ephemeral_id !== undefined
             ? obs.ephemeral_id
             : i;
+    observations.push({ obs, bystanderId });
 
-    const effective = {
+    const contribution = {
       'no-face': false,
       'no-voice': false,
       'no-identify': false,
       'no-retain': false,
     };
-    let hasActiveSource = false;
+    let hasSource = false;
     let validSignalCount = 0;
-    let allValidSignalsExempted = true;
+    let allSignalsExempted = true;
 
-    // Collect single `signal` and/or multi-signal `signals` array
     const rawSignals = [];
-    if (obs.signal !== undefined && obs.signal !== null) {
-      rawSignals.push(obs.signal);
-    }
+    if (obs.signal !== undefined && obs.signal !== null) rawSignals.push(obs.signal);
     if (obs.signals !== undefined && obs.signals !== null) {
       if (!Array.isArray(obs.signals)) {
         throw new PerimeterError(
@@ -276,70 +272,65 @@ export function evaluateOpenXrFrame(params) {
           `Invalid bystanders[${i}].signals: expected array`
         );
       }
-      for (const s of obs.signals) {
-        rawSignals.push(s);
-      }
+      for (const raw of obs.signals) rawSignals.push(raw);
     }
 
     for (const rawSig of rawSignals) {
       const sig = parseSignal(rawSig);
-      if (!spatialIsSignalValidAt(sig, nowUnix, maxSkewSecs)) {
-        continue;
-      }
-      hasActiveSource = true;
+      if (!spatialIsSignalValidAt(sig, nowUnix, maxSkewSecs)) continue;
+      hasSource = true;
       validSignalCount++;
-      const isExempted = scope !== null && allows(sig, scope, nowUnix);
-      if (isExempted) {
-        // SPEC.md §5: allow waives direct capture for that scope,
-        // while `no-retain` still governs long-term retention.
-        if (sig.flags['no-retain']) {
-          effective['no-retain'] = true;
-        }
+      const exempted =
+        scope !== null &&
+        placePublicKey !== null &&
+        allowsAuthenticated(sig, scope, placePublicKey, nowUnix);
+      if (exempted) {
+        if (sig.flags['no-identify']) contribution['no-identify'] = true;
+        if (sig.flags['no-retain']) contribution['no-retain'] = true;
       } else {
-        allValidSignalsExempted = false;
-        spatialUnionFlags(effective, sig.flags);
+        allSignalsExempted = false;
+        spatialUnionFlags(contribution, sig.flags);
       }
     }
 
-    const signalExempted = validSignalCount > 0 && allValidSignalsExempted;
-    if (signalExempted) {
-      exemptedIds.push(bystanderId);
-    }
-
+    const signalsExempted = validSignalCount > 0 && allSignalsExempted;
     const rawAdv = obs.advertisement !== undefined ? obs.advertisement : obs.ble;
+    let advExempted = true;
     if (rawAdv !== undefined && rawAdv !== null) {
       const adv = spatialNormalizeAdvertisement(rawAdv);
       if (adv !== null && !isBleExpired(adv, nowUnix)) {
-        // Mirror Rust policy.rs: if the full GATT signal explicitly exempted the
-        // current scope, do not re-override with the raw BLE advertisement bits.
-        if (!signalExempted) {
-          hasActiveSource = true;
-          spatialUnionFlags(effective, adv.flags);
+        hasSource = true;
+        if (signalsExempted) {
+          if (adv.flags['no-identify']) contribution['no-identify'] = true;
+          if (adv.flags['no-retain']) contribution['no-retain'] = true;
+        } else {
+          advExempted = false;
+          spatialUnionFlags(contribution, adv.flags);
         }
       }
     }
+    if (signalsExempted && advExempted) exemptedIds.push(bystanderId);
+    if (
+      hasSource &&
+      (contribution['no-face'] ||
+        contribution['no-voice'] ||
+        contribution['no-identify'] ||
+        contribution['no-retain'])
+    ) {
+      sceneProtected = true;
+    }
+    spatialUnionFlags(frameEffective, contribution);
+  }
 
-    if (!hasActiveSource || flagsNone(effective)) {
-      continue;
-    }
-
-    protectedCount++;
-    spatialUnionFlags(frameEffective, effective);
-
-    if (effective['no-retain']) {
-      forbidRetention = true;
-    }
-    if (effective['no-voice']) {
-      muteAudioCapture = true;
-    }
-    if (effective['no-identify']) {
-      suppressIdentityOverlay = true;
-    }
-    if (effective['no-face']) {
-      passthroughBlurIds.push(bystanderId);
-    }
-
-    if (effective['no-face'] || effective['no-identify'] || effective['no-retain']) {
+  // Scene mode: mask EVERY observed region, signal or not.
+  const maskScene =
+    frameEffective['no-face'] ||
+    frameEffective['no-identify'] ||
+    frameEffective['no-retain'];
+  const passthroughMasks = [];
+  const passthroughBlurIds = [];
+  if (maskScene) {
+    for (const { obs, bystanderId } of observations) {
       const region2d =
         obs.faceRegion2d !== undefined
           ? obs.faceRegion2d
@@ -352,38 +343,38 @@ export function evaluateOpenXrFrame(params) {
           : obs.volume_3d !== undefined
             ? obs.volume_3d
             : null;
-
+      if (region2d === null && volume3d === null) continue;
       passthroughMasks.push({
         id: bystanderId,
         region2d,
         volume3d,
         style,
-        blurFace: effective['no-face'],
-        blockIdentification: effective['no-identify'],
-        muteAudioSector: effective['no-voice'],
-        forbidMeshRetention: effective['no-retain'],
+        blurFace: frameEffective['no-face'],
+        blockIdentification: frameEffective['no-identify'],
+        muteAudioSector: frameEffective['no-voice'],
+        forbidMeshRetention: frameEffective['no-retain'],
       });
+      if (frameEffective['no-face']) passthroughBlurIds.push(bystanderId);
     }
   }
 
-  let wearerHudIndicator;
-  if (protectedCount === 0) {
-    wearerHudIndicator = '0 people protected';
-  } else if (protectedCount === 1) {
-    wearerHudIndicator = '1 person protected — blurred, nothing stored';
-  } else {
-    wearerHudIndicator = `${protectedCount} people protected — blurred, nothing stored`;
-  }
+  const wearerHudIndicator = !sceneProtected
+    ? 'no PERIMETER signal in scene'
+    : frameEffective['no-retain']
+      ? 'scene protected — all faces blurred, nothing stored'
+      : 'scene protected — all faces blurred';
 
   return {
+    pairing: 'scene',
+    sceneProtected,
     passthroughBlurIds,
-    muteAudioCapture,
-    suppressIdentityOverlay,
-    forbidRetention,
-    protectedCount,
+    muteAudioCapture: frameEffective['no-voice'],
+    suppressIdentityOverlay: frameEffective['no-identify'],
+    forbidRetention: frameEffective['no-retain'],
+    protectedCount: passthroughMasks.length,
     wearerHudIndicator,
-    blockSceneRecording: forbidRetention,
-    blockSpatialMeshPersistence: forbidRetention,
+    blockSceneRecording: frameEffective['no-retain'],
+    blockSpatialMeshPersistence: frameEffective['no-retain'],
     passthroughMasks,
     effectiveFlags: frameEffective,
     exemptedIds,

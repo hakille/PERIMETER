@@ -15,7 +15,15 @@ export const BLE_ADVERTISEMENT_LEN: 10;
 export const EPHEMERAL_ID_ROTATION_SECS: 900;
 export const ED25519_KEY_LIFETIME_SECS: 2592000;
 export const ED25519_GRACE_SECS: 604800;
-export const GATT_MAX_PAYLOAD_BYTES: 512;
+export const GATT_MAX_PAYLOAD_BYTES: 770;
+export const MAX_SIGNAL_JSON_BYTES: 768;
+export const MAX_SIGNAL_LIFETIME_SECS: 3600;
+export const MAX_ALLOW_ENTRIES: 8;
+export const IDENTIFIER_ROTATION_SECS: 900;
+export const WINDOW_KEY_LIFETIME_SECS: 900;
+export const PAIRING_MODE_SCENE: 'scene';
+export const CANONICAL_TOKEN_RE: RegExp;
+export const MAX_JSON_DEPTH: 32;
 export const GATT_SESSION_TIMEOUT_SECS: 5;
 export const KNOWN_FLAGS: readonly ['no-face', 'no-voice', 'no-identify', 'no-retain'];
 export const FORBIDDEN_CANONICAL_RE: RegExp;
@@ -77,6 +85,8 @@ export interface Flags {
 export interface AllowEntry {
   scope: string;
   until: number;
+  /** SHA-256 hex of the place public key; entries without it are never honoured. */
+  place_key_hash?: string | null;
 }
 
 export type SignatureAlgorithm = 'ed25519' | 'hmac-sha256';
@@ -87,7 +97,7 @@ export interface Signal {
   flags: Flags;
   allow: AllowEntry[];
   expires_at: number;
-  issued_at: number | null;
+  issued_at: number;
   signature: string | null;
   sig_alg: SignatureAlgorithm | null;
   public_key: string | null;
@@ -113,9 +123,8 @@ export interface PlaceManifest {
   place_public_key: string | null;
 }
 
-export type WellKnownResult =
-  | { kind: 'signal'; signal: Signal }
-  | { kind: 'place'; place: PlaceManifest };
+/** `.well-known/perimeter` is reserved to places; person signals are rejected. */
+export type WellKnownResult = { kind: 'place'; place: PlaceManifest };
 
 export interface BleAdvertisement {
   version: 0x02;
@@ -133,9 +142,12 @@ export interface FaceRect {
 
 export interface DecideOptions {
   scope?: string;
+  /** Place public key (hex/bytes); required for an `allow` exemption. */
+  placePublicKey?: string | Uint8Array;
 }
 
 export interface Decision {
+  pairing: 'scene';
   blur: boolean;
   regions: FaceRect[];
   allowedScope: string | null;
@@ -144,6 +156,7 @@ export interface Decision {
 
 export interface ReceiptV2 {
   version: 'PERIMETER-2';
+  pairing: 'scene';
   cameras_seen: number;
   honoured: number;
   stored: number;
@@ -315,6 +328,7 @@ export interface OpenXrFrameRequest {
   now?: number;
   scope?: string | null;
   placeScope?: string | null;
+  placePublicKey?: string | Uint8Array | null;
   style?: RedactionMode;
   maxSkewSecs?: number;
   bystanders: readonly OpenXrBystander[];
@@ -332,6 +346,8 @@ export interface OpenXrPassthroughMask {
 }
 
 export interface OpenXrFrameResult {
+  pairing: 'scene';
+  sceneProtected: boolean;
   passthroughBlurIds: Array<string | number>;
   muteAudioCapture: boolean;
   suppressIdentityOverlay: boolean;
@@ -510,6 +526,9 @@ export function sha256Bytes(input: ByteInput): Uint8Array;
 export function sha256Hex(input: ByteInput): string;
 export function hmacSha256Bytes(key: ByteInput, message: ByteInput): Uint8Array;
 export function hmacSha256Hex(key: ByteInput, message: ByteInput): string;
+export function hkdfSha256(salt: ByteInput, ikm: ByteInput, info: ByteInput, length: number): Uint8Array;
+export function parseJsonStrict(text: string): unknown;
+export function isCanonicalToken(value: unknown): boolean;
 export function isEd25519Supported(opts?: Ed25519Options): Promise<boolean>;
 export function deriveEd25519PublicKey(secretKey: Uint8Array | string, opts?: Ed25519Options): Promise<string>;
 export function signEd25519(message: ByteInput, secretKey: Uint8Array | string, opts?: Ed25519Options): Promise<string>;
@@ -526,11 +545,21 @@ export function compareUtf8(a: string, b: string): number;
 export function parseSignal(input: SignalInput): Signal;
 export function serializeSignal(signal: SignalInput, opts?: SerializeOptions): string;
 export function isExpired(signal: SignalInput, now?: number): boolean;
+/** Legacy: a scope word alone never lifts protection; always returns false. */
 export function allows(signal: SignalInput, scope: string, now?: number): boolean;
+export function placeKeyHash(placePublicKey: string | Uint8Array): string;
+export function allowsAuthenticated(
+  signal: SignalInput,
+  scope: string,
+  placePublicKey: string | Uint8Array,
+  now?: number
+): boolean;
 export function flagsAny(flagsOrSignal: Flags | Signal | Record<string, unknown>): boolean;
 export function flagsNone(flagsOrSignal: Flags | Signal | Record<string, unknown>): boolean;
 export function canonicalString(signal: SignalInput): string;
 export function ed25519CanonicalString(signal: SignalInput, publicKey?: string | Uint8Array): string;
+export function canonicalV3(signal: SignalInput): Uint8Array;
+export function canonicalV3Hex(signal: SignalInput): string;
 export function signalHash(signal: SignalInput): string;
 export function signSignalHmac(signal: SignalInput, key: ByteInput): Signal;
 export function verifySignalHmac(signal: SignalInput, key: ByteInput): boolean;
@@ -550,6 +579,10 @@ export function encodeBleAdvertisement(adv: Omit<BleAdvertisement, 'version'> | 
 export function decodeBleAdvertisement(input: RawBytes): BleAdvertisement;
 export function bleFromSignal(signal: SignalInput, ephemeralId?: number): BleAdvertisement;
 export function isBleExpired(adv: Pick<BleAdvertisement, 'expires_at'>, now?: number): boolean;
+export function rotationWindow(now?: number): { epoch: number; windowStart: number; windowEnd: number };
+export function deriveEphemeralSubject(seed: Uint8Array | string, now?: number, nonce?: number): string;
+export function deriveEphemeralId(seed: Uint8Array | string, now?: number, nonce?: number): number;
+export function deriveWindowKeySeed(seed: Uint8Array | string, now?: number, nonce?: number): Uint8Array;
 
 // --- Merkle Tree ---
 export function merkleLeafHash(entryHashBytes32: Hash32Input): Uint8Array;
@@ -593,6 +626,7 @@ export function parseReceipt(input: ReceiptInput): ReceiptV2;
 export function serializeReceipt(receipt: ReceiptInput, opts?: SerializeOptions): string;
 export function buildReceipt(signal: SignalInput, opts?: BuildReceiptOptions): ReceiptV2;
 export function receiptCanonicalString(receipt: ReceiptInput): string;
+export function receiptCanonicalV3(receipt: ReceiptInput): Uint8Array;
 export function verifyReceipt(receipt: ReceiptInput, signal: SignalInput, now?: number): ReceiptVerificationResult;
 export function signReceiptEd25519(
   receipt: ReceiptInput,

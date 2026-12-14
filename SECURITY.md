@@ -9,8 +9,12 @@ mais ils ne remplacent pas un audit indépendant. Ce document dit
 ce qui est protégé, ce qui ne l'est pas, et ce qui reste ouvert —
 pour que personne ne surestime PERIMETER.
 
-**Principe :** PERIMETER protège la vie privée d'une personne
-face à des capteurs *qui jouent le jeu*. Il ne peut pas
+**Principe :** en v1, PERIMETER vise une protection par
+présence / mode scène (toute la scène protégée quand un signal
+est présent) face à des capteurs *configurés pour le respecter* ;
+la protection ciblée par personne est une feuille de route v2+,
+pas une promesse v1. Aucun fabricant ni lieu ne l'a encore
+adopté. Il ne peut pas
 empêcher physiquement une caméra malveillante d'enregistrer.
 Un protocole volontaire ne remplace ni la loi, ni une caméra
 conçue pour respecter, ni le contrôle physique d'un lieu.
@@ -33,12 +37,12 @@ menti).
 | **Suivi d'une personne via son signal** — corréler les annonces BLE pour suivre quelqu'un dans la rue | `ephemeral_id` aléatoire, rotation toutes les 15 min + à chaque activation ([`SPEC-V2.md`](docs/specs/SPEC-V2.md) §2.4) ; adresse MAC aléatoire et tournante fournie par l'OS ; annonce de 10 octets seulement, sans nom ni visage ; portée de quelques mètres, puissance −12 dBm. |
 | **Corrélation de visites via les journaux de transparence** — relier un `signal_hash` ou un passage d'une personne dans un `VenueAuditBundle` public | **v0.7.0 ([`SPEC-TRANSPARENCY.md`](docs/specs/SPEC-TRANSPARENCY.md)) :** engagements de présence salés à séparation de domaine (`PERIMETER-COMMIT-V1\0`) + nullifiers d'époque de 15 minutes (`PERIMETER-NULLIFIER-V1\0`). Le sel de 32 octets reste **strictement sur l'appareil**, est zéroïsé dès qu'il n'est plus nécessaire et n'apparaît jamais dans le journal publié ; divulgation sélective *post-hoc* uniquement à l'initiative de la personne. |
 | **Suivi via la clé Ed25519** — une clé publique stable devient un identifiant | Rotation des clés tous les 30 jours maximum, 2 clés actives au plus, ancienne clé effacée après 7 jours ([`SPEC-V2.md`](docs/specs/SPEC-V2.md) §4.3). `KeyRing` supporte les preuves de rotation signées sans lier la clé à un nom. |
-| **Faux reçu ou altération d'historique** — un lieu invente ou modifie un reçu « 0 stockée » après coup | Reçu v2 vérifiable localement (hash du signal, 5 contrôles, [`VERIFY.md`](docs/guides/VERIFY.md)) + 6e contrôle sur la signature Ed25519 du lieu (`camera_signature`, clé publique publiée). `ReceiptChain` (`PERIMETER-CHAIN-ENTRY\0`), arbre de Merkle à séparation de domaine (`PERIMETER-MERKLE-LEAF\0` / `PERIMETER-MERKLE-NODE\0`) et `VenueAuditBundle` détectent toute altération rétroactive. |
+| **Faux reçu ou altération d'historique** — un lieu invente ou modifie un reçu déclarant « 0 stockée » après coup | Reçu v2 vérifiable localement (hash du signal, 5 contrôles, [`VERIFY.md`](docs/guides/VERIFY.md)) + 6e contrôle sur la signature Ed25519 du lieu (`camera_signature`, clé publique publiée). `ReceiptChain` (`PERIMETER-CHAIN-ENTRY\0`), arbre de Merkle à séparation de domaine (`PERIMETER-MERKLE-LEAF\0` / `PERIMETER-MERKLE-NODE\0`) et `VenueAuditBundle` détectent toute altération rétroactive. |
 | **Exfiltration ou effets de bord dans le navigateur (WASM)** — un module WebAssembly accédant au réseau, au stockage ou à l'horloge | **v0.7.0 ([`SPEC-WASM.md`](docs/specs/SPEC-WASM.md)) :** `perimeter-wasm` s'exécute en bac à sable pur sans `wasm-bindgen` : zéro import réseau, zéro système de fichiers, zéro horloge ambiante (`now_unix` passé explicitement), zéro accès DOM. Toute réponse transite par mémoire linéaire allouée/libérée (`perimeter_alloc` / `perimeter_dealloc`). |
 | **Rejeu BLE / GATT** — rejouer une annonce captée pour perturber une caméra | L'annonce porte `expires_at` (court) et un `ephemeral_id` qui tourne ; le signal complet est horodaté et signé. Un `ReplayCache` en mémoire borné (fenêtre TTL) bloque les rejeux immédiats côté récepteur. Un rejeu dans le délai ne fait au pire que flouter — jamais une fuite de données. |
 | **Déni de service / troncature GATT** — connexion bloquée, MTU réduit, paquet corrompu pour contourner le floutage | Machine à états `GattSession` sans-I/O avec découpage/réassemblage ATT MTU, limite stricte 512 octets, délai de session 5 s, et **repli sûr « floutage par prudence » (*fail-safe blur-on-doubt*)** : toute erreur, troncature ou dépassement de délai déclenche le floutage par défaut. |
 | **Perte / vol de clé** — clé Ed25519 de la personne ou du lieu compromise | La clé privée ne quitte jamais l'appareil (trousseau de l'OS : Keychain / Keystore / DPAPI). Une clé compromise se révoque en la tournant : l'ancienne cesse d'être acceptée après 7 jours. Il n'y a pas de liste de révocation centrale (voir §3). |
-| **Détournement de l'appariement** — utiliser le signal pour identifier justement ceux qui ont refusé | Appariement local et éphémère, code ouvert et auditable, aucun visage envoyé, aucun serveur central. Le signal ne contient ni visage ni nom : il ne donne rien à apparier. |
+| **Détournement de l'appariement** — utiliser le signal pour identifier justement ceux qui ont refusé | En v1 (mode scène), aucun appariement signal↔visage n'est requis : la présence d'un signal protège toute la scène. Tout appariement par personne (v2+) reste à démontrer ; exigence alors : local, éphémère, auditable, aucun visage envoyé, et en cas de doute protéger toute la scène ou ne pas enregistrer. |
 | **Fausse signature** — une implémentation qui « simule » Ed25519 | Ligne rouge ([`SPEC-V2.md`](docs/specs/SPEC-V2.md) §4.5) : sans le feature flag `ed25519`, `sign_ed25519` / `verify_ed25519` / `sign_with_place_key` **refusent explicitement** (`Ed25519NotAvailable`). La cryptographie vient de `ed25519-dalek` 2.x (bibliothèque auditée, pur Rust), jamais de code maison. |
 
 ## 2. Ce que PERIMETER ne protège PAS (limites honnêtes)
@@ -67,7 +71,8 @@ menti).
 - **L'isolation mémoire vis-à-vis de l'hôte JavaScript en WASM.**
   La mémoire linéaire de `perimeter-wasm` est lisible par le
   contexte JavaScript qui l'instancie : le bac à sable WASM
-  protège l'hôte du module (et garantit zéro effet de bord),
+  protège l'hôte du module (zéro import réseau/FS/horloge dans
+  l'implémentation actuelle, à re-vérifier à chaque build),
   mais **ne remplace pas** le trousseau matériel de l'OS pour
   des clés privées longue durée, et n'accorde aucun accès BLE
   périphérique.
@@ -105,8 +110,10 @@ menti).
    lu : effacés à la fin de la session, jamais journalisés,
    jamais corrélés entre deux rotations. Le `ReplayCache`
    reste strictement en mémoire vive, borné et éphémère.
-5. **Ne rien stocker quand `no-retain` est actif.** Pas
-   d'image, pas de journal, pas de « juste au cas où ».
+5. **Ne rien retenir quand `no-retain` est actif.** Pas
+   d'image/son retenu, pas de journal des personnes ayant émis
+   un signal ; les journaux d'accès opérateurs requis par la
+   loi/sécurité restent, sans identifiant de ces personnes.
 6. **Hygiène mémoire WebAssembly.** Tout appelant de
    `perimeter-wasm` doit libérer les tampons d'entrée et de
    sortie via `perimeter_dealloc`, fournir explicitement

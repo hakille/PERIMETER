@@ -1,0 +1,56 @@
+# Crate pont UniFFI — préparée en staging puis intégrée, compilée et
+# testée le 2026-12-14 après autorisation explicite d'Amadou
+# (voir PORT-V07-REPORT.md). Emplacement définitif du contrat UDL
+# (décision 2026-12-14, voir MERGE.md) : `src/perimeter.udl` dans
+# cette crate, source de vérité unique. La copie historique dans
+# `crates/perimeter-core/src/` est un doublon à supprimer au futur
+# push ; ne pas la modifier.
+#
+# Pourquoi une crate séparée : le scaffolding UniFFI généré est du code
+# FFI `unsafe`. Le cœur v0.7.0 interdit `unsafe` à trois niveaux
+# (lint workspace `unsafe_code = "forbid"`, `[lints] workspace = true`
+# dans perimeter-core, `#![forbid(unsafe_code)]` dans son lib.rs).
+# Cette crate-ci est le seul endroit où `unsafe` généré vit ; le cœur
+# garde sa garantie intacte, et `perimeter-wasm` n'est pas affecté.
+
+[package]
+name = "perimeter-uniffi"
+version = "0.7.0"
+edition = "2021"
+description = "PERIMETER — pont UniFFI (Swift/Kotlin) vers perimeter-core. Seule crate du workspace contenant du code FFI unsafe généré par UniFFI ; le cœur reste forbid(unsafe_code)."
+license = "Apache-2.0"
+
+[lib]
+name = "perimeter_uniffi"
+path = "src/lib.rs"
+# `cdylib` : bibliothèque partagée pour les liaisons UniFFI
+# (Swift / Kotlin) ; `rlib` : usage normal (tests).
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Ed25519 réel : transmis au cœur. Sans le flag, les fonctions de
+# signature du pont refusent avec Ed25519NotAvailable.
+#   cargo test -p perimeter-uniffi --features ed25519
+ed25519 = ["perimeter-core/ed25519"]
+# Générateur de liaisons Swift/Kotlin (src/bin/uniffi-bindgen.rs).
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+perimeter-core = { path = "../perimeter-core" }
+uniffi = { version = "0.28.3", default-features = false }
+
+[build-dependencies]
+uniffi = { version = "0.28.3", features = ["build"] }
+
+# PAS de `[lints] workspace = true` ici : le lint workspace
+# `unsafe_code = "forbid"` ne peut pas s'appliquer au scaffolding FFI
+# généré. Le code écrit à la main dans cette crate reste sans unsafe
+# (voir `#![deny(unsafe_code)]` + allow ciblé dans src/lib.rs).
+[lints.rust]
+unsafe_code = "deny"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]

@@ -1,5 +1,7 @@
 # TEST-PHONE — Tester la démo PERIMETER sur un vrai téléphone
 
+> **État au 2026-12-14 (arbre unifié, voir [`MERGE.md`](../../MERGE.md)) :** base v0.7.0 + pont UniFFI intégré localement (liaisons Swift/Kotlin générées, non compilées côté natif, non intégrées aux apps), aucun push. Aucun lieu pilote, aucun test BLE/GATT réel entre téléphones, aucune publication en boutique, vidéo 60 s non tournée. Toute mention d'état plus ancienne ci-dessous vaut pour sa date de rédaction.
+
 **Date :** 2026-12-07 — **Démo :** `apps/demo/index.html`
 **Statut :** démo vérifiée sur mobile (correctifs appliqués le 2026-12-07, voir §4).
 **Honnêteté :** la démo est **simulée** — aucun visage réel n'est reconnu,

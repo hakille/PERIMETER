@@ -154,7 +154,7 @@ Sous le badge, 5 pastilles de contrôle indiquent individuellement : `hash`,
 | no-identify | « Ne pas m'identifier » — « pas de reconnaissance faciale » |
 | no-retain | « Ne rien retenir de moi » — « rien stocké » |
 | Médecin | « Autoriser le médecin (1 h) » |
-| Reçu | « 2 caméras vues, 2 ont respecté, 0 stockée » |
+| Reçu | « 2 caméras vues, 2 ont déclaré respecter, 0 stockée déclarée » |
 | Démo | « Démo simulée — aucun visage réel n'est reconnu, aucune photo n'est envoyée. » |
 
 ## 10. Budgets de performance

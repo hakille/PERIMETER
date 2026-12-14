@@ -2,6 +2,8 @@ package com.hakille.perimeter
 
 import android.app.Application
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,17 +14,31 @@ import java.security.SecureRandom
  * État partagé de PERIMETER — même modèle que iOS/macOS (`PerimeterModel.swift`)
  * et Windows. Tout est local : aucune donnée ne quitte l'appareil.
  *
- * Persistance locale via `SharedPreferences` (`"perimeter.v1"`) pour les
- * réglages utilisateur ; `ephemeralId` est généré par `SecureRandom` et tourne
- * toutes les 15 minutes (`PerimeterBle.EPHEMERAL_ID_ROTATION_SECS`, SPEC-V2 §2.4).
+ * Câblage BLE (v1 pilote Paris) : activer PERIMETER démarre réellement
+ * l'émission via [PerimeterBleManager] (+ maintien en vie
+ * [PerimeterBleService]), désactiver coupe la radio. L'état affiché ne dit
+ * « Protégé » que lorsque la pile Bluetooth a confirmé l'émission
+ * (`onStartSuccess`) ; permission refusée, Bluetooth coupé ou erreur
+ * d'annonce sont affichés tels quels, jamais masqués.
  *
- * État : non testé sur appareil Android réel ; le pont UniFFI `perimeter-core`
- * (signature Ed25519 / vérification Rust) reste à brancher (voir `BRIDGE.md`).
+ * Rotation : `ephemeralId` tourne toutes les 15 minutes, à chaque
+ * activation et à chaque changement de drapeaux (SPEC-V2.md §2.4), avec
+ * ré-émission immédiate de la nouvelle charge. L'expiration émise
+ * (`now + 1 h`) est la même dans l'annonce et dans le JSON servi en GATT.
+ *
+ * Mode scène : le scan remonte les drapeaux agrégés vus à proximité ;
+ * [sceneProtected] applique la protection par présence à la caméra simulée.
+ *
+ * État honnête : non testé sur appareil Android réel ; le pont UniFFI
+ * `perimeter-core` (signature Ed25519) reste à brancher, le JSON servi en
+ * GATT est donc non signé (« non vérifiable », SPEC-V2.md §2.5).
  */
 class PerimeterViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val secureRandom = SecureRandom()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val bleManager = PerimeterBleManager(application)
 
     var isActive by mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false))
         private set
@@ -47,28 +63,78 @@ class PerimeterViewModel(application: Application) : AndroidViewModel(applicatio
     var ephemeralRotatedAtUnix: Long by mutableStateOf(nowUnix())
         private set
 
+    /** Expiration du signal courant, émise dans l'annonce et le JSON GATT. */
+    var expiresAtUnix: Long by mutableStateOf(nowUnix() + PerimeterBle.SIGNAL_LIFETIME_SECS)
+        private set
+
+    /** État radio réel remonté par la pile Bluetooth. */
+    var bleState by mutableStateOf<PerimeterBleManager.State>(PerimeterBleManager.State.Off)
+        private set
+
+    /** Le service de maintien en vie tourne-t-il (arrière-plan) ? */
+    var keepAliveRunning by mutableStateOf(false)
+        private set
+
+    /** Drapeaux agrégés vus à proximité (mode scène), ou `null`. */
+    var sceneFlags by mutableStateOf<Int?>(null)
+        private set
+
+    var sceneSeenAtUnix by mutableStateOf(0L)
+        private set
+
+    /** Horloge d'affichage, rafraîchie par le ticker pour expirer la scène. */
+    private var tickUnix by mutableStateOf(nowUnix())
+
     /** Identifiant pseudonyme dérivé de l'`ephemeralId` courant — jamais un nom. */
     val subject: String
         get() = "ephemeral-android-${ephemeralId.toString(16).padStart(8, '0')}"
 
+    val isAdvertising: Boolean
+        get() = bleState == PerimeterBleManager.State.Advertising
+
+    /** Vrai seulement si le signal est réellement émis. */
     val statusText: String
-        get() = if (isActive) "Protégé" else "Non protégé"
+        get() = when {
+            isAdvertising -> "Protégé — signal émis"
+            isActive -> "Activé — pas d'émission"
+            else -> "Non protégé"
+        }
+
+    /** Raison lisible quand PERIMETER est activé sans émettre, sinon `null`. */
+    val bleProblemText: String?
+        get() = when (val state = bleState) {
+            PerimeterBleManager.State.PermissionMissing ->
+                "Permission Bluetooth manquante : autorise « Appareils à proximité » pour émettre."
+            PerimeterBleManager.State.BluetoothOff ->
+                "Bluetooth coupé : active-le, l'émission repartira toute seule."
+            PerimeterBleManager.State.Unsupported ->
+                "Ce téléphone ne peut pas émettre en BLE (advertising non supporté)."
+            is PerimeterBleManager.State.AdvertiseError ->
+                "Émission refusée par Android : ${PerimeterBleManager.advertiseErrorLabel(state.errorCode)}."
+            PerimeterBleManager.State.Starting -> "Démarrage de l'émission…"
+            PerimeterBleManager.State.Off ->
+                if (isActive) "Émission arrêtée." else null
+            PerimeterBleManager.State.Advertising -> null
+        }
+
+    /** Protection par présence : un signal « no-face » frais est dans la scène. */
+    val sceneProtected: Boolean
+        get() = ScenePresence.isSceneProtected(sceneFlags, sceneSeenAtUnix, tickUnix)
 
     /** Reçu local. Démo simulée : 2 / 2 / 0 si actif, 2 / 0 / 2 sinon. */
     val receipt: Triple<Int, Int, Int>
         get() = if (isActive) Triple(2, 2, 0) else Triple(2, 0, 2)
 
     /**
-     * Le JSON exact émis (PERIMETER-1, SPEC.md §3) avec expiration dynamique
-     * (`now + 3600`). Signature absente tant que le pont UniFFI `perimeter-core`
-     * n'est pas branché : un signal non signé est accepté mais « non vérifiable ».
+     * Le JSON exact émis (PERIMETER-1, SPEC.md §3), servi en GATT sur
+     * `...0002`. Signature absente tant que le pont UniFFI n'est pas
+     * branché : signal non signé, accepté mais « non vérifiable ».
      */
     val signalJson: String
         get() {
-            val now = nowUnix()
-            val expiresAt = now + SIGNAL_LIFETIME_SECS
+            val issuedAt = expiresAtUnix - PerimeterBle.SIGNAL_LIFETIME_SECS
             val allowJson = if (doctorAllowed) {
-                """[{"scope": "doctor", "until": $expiresAt}]"""
+                """[{"scope": "doctor", "until": $expiresAtUnix}]"""
             } else {
                 "[]"
             }
@@ -83,12 +149,120 @@ class PerimeterViewModel(application: Application) : AndroidViewModel(applicatio
                     "no-retain": $noRetain
                   },
                   "allow": $allowJson,
-                  "expires_at": $expiresAt,
-                  "issued_at": $now,
+                  "expires_at": $expiresAtUnix,
+                  "issued_at": $issuedAt,
                   "signature": null
                 }
             """.trimIndent()
         }
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            val now = nowUnix()
+            tickUnix = now
+            if (isActive && now - ephemeralRotatedAtUnix >= PerimeterBle.EPHEMERAL_ID_ROTATION_SECS) {
+                rotateAndReemit(now)
+            }
+            if (isActive || sceneFlags != null) {
+                mainHandler.postDelayed(this, TICK_MS)
+            }
+        }
+    }
+
+    init {
+        bleManager.onStateChanged = { state ->
+            mainHandler.post { bleState = state }
+        }
+        bleManager.onSceneSeen = { flags, seenAt ->
+            mainHandler.post {
+                sceneFlags = flags
+                sceneSeenAtUnix = seenAt
+                tickUnix = nowUnix()
+                ensureTicker()
+            }
+        }
+        PerimeterBleService.onStopRequested = {
+            mainHandler.post { applyActive(false) }
+        }
+        // Reprise honnête : si PERIMETER était activé et que la permission
+        // est déjà accordée, on ré-émet ; sinon l'écran dit pourquoi ça
+        // n'émet pas. Aucune émission sans ouverture de l'app.
+        if (isActive) {
+            if (bleManager.hasAdvertisePermission()) {
+                startEmission()
+            } else {
+                bleState = PerimeterBleManager.State.PermissionMissing
+            }
+        }
+    }
+
+    /** Permissions runtime encore manquantes (vide sur Android ≤ 11). */
+    fun missingRuntimePermissions(): Array<String> =
+        PerimeterBleManager.runtimePermissions().filter { permission ->
+            when (permission) {
+                android.Manifest.permission.BLUETOOTH_ADVERTISE -> !bleManager.hasAdvertisePermission()
+                android.Manifest.permission.BLUETOOTH_SCAN -> !bleManager.hasScanPermission()
+                else -> !bleManager.hasConnectPermission()
+            }
+        }.toTypedArray()
+
+    /**
+     * Résultat de la demande système. Émettre exige `BLUETOOTH_ADVERTISE` ;
+     * SCAN (mode scène) et CONNECT (GATT) sont optionnels.
+     */
+    fun onPermissionResult(granted: Map<String, Boolean>) {
+        val advertiseGranted = bleManager.hasAdvertisePermission() ||
+            granted[android.Manifest.permission.BLUETOOTH_ADVERTISE] == true
+        if (advertiseGranted) {
+            applyActive(true)
+        } else {
+            bleState = PerimeterBleManager.State.PermissionMissing
+        }
+    }
+
+    fun toggleActive() {
+        applyActive(!isActive)
+    }
+
+    fun applyActive(active: Boolean) {
+        if (active) {
+            isActive = true
+            save()
+            startEmission()
+        } else {
+            isActive = false
+            save()
+            bleManager.stop()
+            PerimeterBleService.stop(getApplication())
+            keepAliveRunning = false
+            sceneFlags = null
+        }
+    }
+
+    private fun startEmission() {
+        val now = nowUnix()
+        forceRotateEphemeralId(now)
+        expiresAtUnix = now + PerimeterBle.SIGNAL_LIFETIME_SECS
+        bleManager.start(currentPayload()) { signalJson }
+        keepAliveRunning = PerimeterBleService.start(getApplication())
+        ensureTicker()
+    }
+
+    private fun rotateAndReemit(now: Long) {
+        forceRotateEphemeralId(now)
+        expiresAtUnix = now + PerimeterBle.SIGNAL_LIFETIME_SECS
+        bleManager.updatePayload(currentPayload())
+    }
+
+    private fun currentPayload(): ByteArray = PerimeterBle.payload(
+        noFace, noVoice, noIdentify, noRetain,
+        expiresAtUnix.toUInt(), ephemeralId
+    )
+
+    private fun ensureTicker() {
+        mainHandler.removeCallbacks(ticker)
+        mainHandler.postDelayed(ticker, TICK_MS)
+    }
 
     fun rotateEphemeralIdIfNeeded(now: Long = nowUnix()) {
         if (now - ephemeralRotatedAtUnix >= PerimeterBle.EPHEMERAL_ID_ROTATION_SECS) {
@@ -101,12 +275,6 @@ class PerimeterViewModel(application: Application) : AndroidViewModel(applicatio
         ephemeralRotatedAtUnix = now
     }
 
-    fun toggleActive() {
-        rotateEphemeralIdIfNeeded()
-        isActive = !isActive
-        save()
-    }
-
     fun setFlag(flag: String, value: Boolean) {
         when (flag) {
             "no-face" -> noFace = value
@@ -115,11 +283,21 @@ class PerimeterViewModel(application: Application) : AndroidViewModel(applicatio
             "no-retain" -> noRetain = value
         }
         save()
+        // Changement de drapeaux = rotation + ré-émission (SPEC-V2.md §2.4).
+        if (isActive) rotateAndReemit(nowUnix())
     }
 
     fun toggleDoctor() {
         doctorAllowed = !doctorAllowed
         save()
+    }
+
+    override fun onCleared() {
+        mainHandler.removeCallbacks(ticker)
+        bleManager.stop()
+        PerimeterBleService.stop(getApplication())
+        PerimeterBleService.onStopRequested = null
+        super.onCleared()
     }
 
     private fun save() {
@@ -143,6 +321,6 @@ class PerimeterViewModel(application: Application) : AndroidViewModel(applicatio
         private const val KEY_NO_IDENTIFY = "noIdentify"
         private const val KEY_NO_RETAIN = "noRetain"
         private const val KEY_DOCTOR = "doctor"
-        private const val SIGNAL_LIFETIME_SECS = 3600L
+        private const val TICK_MS = 5_000L
     }
 }

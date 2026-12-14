@@ -39,7 +39,7 @@ Chaque reçu v2 accepté dans le journal d'audit d'une session ou d'un lieu est 
 |---|---|---|
 | `seq` | `u64` | Indice strictement croissant à partir de `0` (`0, 1, 2, ...`) |
 | `prev_hash` | `[u8; 32]` | Empreinte `entry_hash` du maillon précédent (`0x00 * 32` pour `seq = 0`, constante `GENESIS_PREV_HASH`) |
-| `receipt` | `ReceiptV2` | Reçu v2 complet (`cameras_seen`, `honoured`, `stored`, `timestamp`, `place_id`, `signal_hash`, `camera_signature`) |
+| `receipt` | `ReceiptV2` | Reçu v2 complet (`pairing: "scene"`, `cameras_seen`, `honoured`, `stored`, `timestamp`, `place_id`, `signal_hash`, `camera_signature`) |
 | `entry_hash` | `[u8; 32]` | Empreinte SHA-256 à séparation de domaine de ce maillon |
 
 ### 2.2 Calcul canonique de `entry_hash`
@@ -51,8 +51,8 @@ entry_hash = SHA-256(
     "PERIMETER-CHAIN-ENTRY\0"
     || be64(seq)
     || prev_hash                    // 32 octets
-    || be32(len(canon_utf8))
-    || canon_utf8                   // ReceiptV2::receipt_canonical_string()
+    || be32(len(canon_v3))
+    || canon_v3                     // ReceiptV2::receipt_canonical_v3() (SPEC-V2 §5.1)
     || sig_tag                      // 0x01 si camera_signature présent, 0x00 sinon
     || [camera_signature_64_bytes]  // présent uniquement si sig_tag == 0x01
 )
@@ -143,7 +143,7 @@ Entrées côté appareil de la personne :
 | Paramètre | Format | Visibilité |
 |---|---|---|
 | `signal_hash` | 32 octets (ou 64 hex) | Connu de la personne et de la caméra locale |
-| `place_id` | UTF-8 canonique (sans `\|`, `:`, `,`, contrôle) | Public (identifiant du lieu) |
+| `place_id` | Jeton fermé `^[a-z0-9][a-z0-9-]{0,63}$` | Public (identifiant du lieu) |
 | `epoch` | `u64` (`floor(now_unix / 900)`) | Public (granularité 15 min) |
 | `salt` | 32 octets CSPRNG | **Strictement secret**, conservé uniquement sur l'appareil tant que la personne garde son reçu, zéroïsé à la destruction |
 

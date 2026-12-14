@@ -3,7 +3,7 @@
  *
  * Wire format:
  *   [0..2]  payload byte length, u16 little-endian (1..=510)
- *   [2..]   UTF-8 JSON (total frame <= 512 bytes)
+ *   [2..]   UTF-8 JSON (total frame <= 770 bytes)
  */
 
 import { GATT_MAX_PAYLOAD_BYTES } from './constants.js';
@@ -14,7 +14,7 @@ import { parseReceipt, serializeReceipt } from './receipt.js';
 
 /**
  * Frame a JSON string into a GATT payload: 2-byte u16 LE length + UTF-8 JSON.
- * Rejects empty payloads or payloads exceeding `GATT_MAX_PAYLOAD_BYTES` (512 bytes total).
+ * Rejects empty payloads or payloads exceeding `GATT_MAX_PAYLOAD_BYTES` (770 bytes total).
  * @param {string} json
  * @returns {Uint8Array}
  */
@@ -41,7 +41,7 @@ export function encodeGattPayload(json) {
 
 /**
  * Decode a framed GATT payload back into its UTF-8 JSON string.
- * Enforces exact length match, <= 512-byte ceiling, and fatal UTF-8 decoding.
+ * Enforces exact length match, <= 770-byte ceiling, and fatal UTF-8 decoding.
  * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} input
  * @returns {string}
  */

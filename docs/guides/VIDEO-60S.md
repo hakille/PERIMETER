@@ -1,5 +1,7 @@
 # VIDÉO 60 SECONDES — Script de tournage et storyboard
 
+> **État au 2026-12-14 (arbre unifié, voir [`MERGE.md`](../../MERGE.md)) :** base v0.7.0 + pont UniFFI intégré localement (liaisons Swift/Kotlin générées, non compilées côté natif, non intégrées aux apps), aucun push. Aucun lieu pilote, aucun test BLE/GATT réel entre téléphones, aucune publication en boutique, vidéo 60 s non tournée. Toute mention d'état plus ancienne ci-dessous vaut pour sa date de rédaction.
+
 **Projet :** PERIMETER — **Durée :** 60 secondes exactement
 **Format :** vertical 9:16 (téléphone, pour WhatsApp / réseaux),
 son naturel du café + voix off d'Amadou, sous-titres français
@@ -44,8 +46,8 @@ son signal » et « la floute ».
 |---|---|
 | **Image** | Gros plan sur le Téléphone 2, tenu par Amadou, qui filme la table. Sur son écran : la scène du café. Au moment où Léa active PERIMETER, **son visage se pixellise en direct** et son étiquette devient « Personne inconnue — non identifiée ». Marc et Sam restent visibles et nommés. |
 | **Son** | Silence une seconde, puis voix off. |
-| **Voix off (Amadou)** | « La caméra respecte son signal. Elle la floute avant même de stocker quoi que ce soit. Et elle lui donne un reçu : deux caméras vues, deux ont respecté, zéro stockée. » |
-| **Texte à l'écran** | Le reçu, en gros : « 2 vues · 2 respectées · 0 stockée » |
+| **Voix off (Amadou)** | « Démonstration simulée : le signal présent déclenche la protection de toute la scène (v1), avant stockage. Reçu déclaratif : deux caméras vues, deux ont déclaré avoir respecté, zéro image déclarée stockée. Aucun fabricant ne l'a encore adopté. » |
+| **Texte à l'écran** | Démonstration simulée, mode scène v1. Le reçu déclaratif, en gros : « 2 vues · 2 ont déclaré avoir respecté · 0 image déclarée stockée » |
 | **Puis (40–50 s)** | Léa touche « Désactiver PERIMETER » sur le Téléphone 1. **Sur le Téléphone 2, elle réapparaît immédiatement.** |
 | **Voix off (Amadou)** | « Elle désactive — elle réapparaît. C'est tout. » |
 | **Ce qu'on voit** | Le contraste avant / après, en une seconde. C'est le plan à ne pas rater : filmer les deux écrans en même temps si possible, sinon monter en split-screen. |
@@ -104,7 +106,8 @@ Si ça dépasse, couper « avant même de stocker quoi que ce soit ».
 ## Ce qui est simulé, ce qui est réel — à dire honnêtement
 
 - **Réel :** la spec PERIMETER-1 (`SPEC.md`), la crate Rust
-  (`perimeter-core`, 13 tests), le signal JSON et ses 4 drapeaux,
+  (`perimeter-core` ; workspace 82 tests verts au 2026-12-14),
+  le signal JSON et ses 4 drapeaux,
   le reçu. Les chiffres CNIL (67 %, n = 2 128, janvier 2026)
   sont sourcés dans `README.md`.
 - **Simulé :** la démo sur les téléphones ne reconnaît aucun
@@ -116,5 +119,5 @@ Si ça dépasse, couper « avant même de stocker quoi que ce soit ».
   description de la vidéo.
 - **Ne jamais dire dans la vidéo :** « notre caméra reconnaît les
   visages », « PERIMETER bloque les caméras », « c'est un droit ».
-  Dire : « la caméra respecte son signal », « elle la floute »,
+  Dire : « démonstration simulée », « mode scène v1 : toute la scène protégée », « reçu déclaratif » ; ne pas dire « elle la floute » (par personne = v2+),
   « c'est un signal technique ».

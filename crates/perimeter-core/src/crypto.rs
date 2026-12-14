@@ -13,10 +13,21 @@
 use crate::error::{Error, Result};
 use std::fmt;
 
-/// Durée de vie maximale d'une clé Ed25519 (30 jours, `../../docs/specs/SPEC-V2.md` §4.3).
+/// Durée de vie maximale de la clé **maîtresse d'appareil** (30 jours,
+/// `../../docs/specs/SPEC-V2.md` §4.3). Durcissement 2026-12-14 : cette clé
+/// ne quitte jamais l'appareil et n'est **jamais présentée** aux capteurs —
+/// ce qui est présenté est une clé de fenêtre éphémère
+/// ([`WINDOW_KEY_LIFETIME_SECS`]), détruite à la rotation. Présenter une
+/// clé stable 30 jours lisible sans authentification en ferait un
+/// identifiant traçable ; c'est interdit par la spec.
 pub const ED25519_KEY_LIFETIME_SECS: u64 = 30 * 24 * 3600;
-/// Période de grâce de l'ancienne clé après rotation (7 jours, vérification seulement).
+/// Période de grâce de l'ancienne clé maîtresse après rotation (7 jours,
+/// vérification locale seulement ; jamais présentée).
 pub const ED25519_KEY_GRACE_SECS: u64 = 7 * 24 * 3600;
+/// Durée de vie maximale de la clé de fenêtre **présentée** aux capteurs :
+/// 15 minutes, alignée sur la rotation des identifiants
+/// ([`crate::signal::IDENTIFIER_ROTATION_SECS`]).
+pub const WINDOW_KEY_LIFETIME_SECS: u64 = 15 * 60;
 
 /// Indique si la cryptographie Ed25519 réelle est compilée dans cette build.
 pub const fn ed25519_available() -> bool {

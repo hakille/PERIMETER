@@ -7,7 +7,7 @@
 //! - Protection anti-wraparound `u32` (`4294967296 -> 0`) sur `ReceiptV2`.
 //! - Vérification Ed25519 stricte (`verify_strict`), rejet de clé publique invalide
 //!   (`Some(false)` et jamais `None`), `Debug` masqué de `Ed25519SecretKey`.
-//! - Compatibilité GATT < 512 octets pour signaux double-signés (HMAC + Ed25519).
+//! - Compatibilité GATT < 770 octets pour signaux double-signés (HMAC + Ed25519).
 //! - Découpage/réassemblage ATT MTU 23, `ReplayCache`, `EphemeralIdRotator`, `GattSession`.
 //! - Rotation de clés `KeyRing` avec passation signée `KeyHandoff`.
 //! - Chaîne d'audit inviolable `ReceiptChain` et preuves d'inclusion Merkle SHA-256.
@@ -18,7 +18,7 @@
 use perimeter_core::{
     blur_region, blur_region_rgba, chunk_att_payload, decode_gatt_receipt, decode_gatt_signal,
     encode_gatt_receipt, encode_gatt_signal, encode_gatt_signal_compact, evaluate_openxr_frame,
-    generate_golden_vectors_json, hex_encode, honour_with_scope, parse_json, pixelate_region,
+    generate_golden_vectors_json, hex_encode, honour_with_authenticated_scope, honour_with_scope, parse_json, pixelate_region,
     redact_region, signal_hash, verify_receipt_v2, verify_receipt_v2_with_skew, AllowEntry,
     AttReassembler, AttReassemblyState, BleAdvertisement, BoundingBox3D, BystanderObservation,
     Ed25519PublicKey, Ed25519SecretKey, EphemeralIdRotator, Error, FailSafeAction, Flags,
@@ -41,17 +41,16 @@ fn full_signal() -> Signal {
         NOW + 3600,
     );
     s.issued_at = Some(NOW);
-    s.allow.push(AllowEntry {
-        scope: "doctor".to_string(),
-        until: NOW + 3600,
-    });
+    let place_key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
+    s.allow
+        .push(AllowEntry::for_place("doctor", NOW + 3600, &place_key));
     s
 }
 
 #[test]
 fn json_hardening_blocks_field_smuggling_duplicates_depth_and_trailing_garbage() {
     // 1. Contrebande de `"no-face":false` dans une chaîne avant le vrai `"flags"`
-    let smuggled = r#"{"comment":"fake \"no-face\":false inside string","version":"PERIMETER-1","subject":"ephemeral-safe","flags":{"no-face":true,"no-voice":false,"no-identify":false,"no-retain":false},"expires_at":1798765200}"#;
+    let smuggled = r#"{"comment":"fake \"no-face\":false inside string","version":"PERIMETER-1","subject":"ephemeral-safe","flags":{"no-face":true,"no-voice":false,"no-identify":false,"no-retain":false},"issued_at":1798761600,"expires_at":1798765200}"#;
     let sig = Signal::from_json(smuggled).expect("parse valide");
     assert!(
         sig.flags.no_face,
@@ -59,12 +58,12 @@ fn json_hardening_blocks_field_smuggling_duplicates_depth_and_trailing_garbage()
     );
 
     // 2. Clés dupliquées rejetées (top-level et imbriquées)
-    let dup_top = r#"{"version":"PERIMETER-1","subject":"a","subject":"b","flags":{"no-face":true},"expires_at":1798765200}"#;
+    let dup_top = r#"{"version":"PERIMETER-1","subject":"a","subject":"b","flags":{"no-face":true},"issued_at":1798761600,"expires_at":1798765200}"#;
     assert!(matches!(
         Signal::from_json(dup_top),
         Err(Error::InvalidJson(_))
     ));
-    let dup_flag = r#"{"version":"PERIMETER-1","subject":"a","flags":{"no-face":true,"no-face":false},"expires_at":1798765200}"#;
+    let dup_flag = r#"{"version":"PERIMETER-1","subject":"a","flags":{"no-face":true,"no-face":false},"issued_at":1798761600,"expires_at":1798765200}"#;
     assert!(matches!(
         Signal::from_json(dup_flag),
         Err(Error::InvalidJson(_))
@@ -95,6 +94,7 @@ fn canonical_delimiter_injection_is_blocked_everywhere() {
         s2.allow.push(AllowEntry {
             scope: bad.to_string(),
             until: NOW + 100,
+            place_key_hash: None,
         });
         assert!(
             matches!(s2.validate(NOW), Err(Error::InvalidCanonicalField(_))),
@@ -144,7 +144,7 @@ fn receipt_u32_wraparound_and_vacuous_zero_cameras_are_blocked() {
 
 #[test]
 fn golden_rule_and_signal_merge_enforce_most_protective() {
-    let future_flag_json = r#"{"version":"PERIMETER-1","subject":"ephemeral-gr","flags":{"no-face":false,"no-voice":false,"no-identify":false,"no-retain":false,"no-biometric-mesh":true},"expires_at":1798765200}"#;
+    let future_flag_json = r#"{"version":"PERIMETER-1","subject":"ephemeral-gr","flags":{"no-face":false,"no-voice":false,"no-identify":false,"no-retain":false,"no-biometric-mesh":true},"issued_at":1798761600,"expires_at":1798765200}"#;
     let s = Signal::from_json(future_flag_json).unwrap();
     assert!(
         s.flags.no_retain,
@@ -216,7 +216,7 @@ fn ble_checked_encode_rotator_unlinkability_and_replay_cache() {
 
 #[test]
 fn gatt_att_mtu23_and_session_timeouts_fail_safe() {
-    // 1. Signal Ed25519 + allow + issued_at (sans HMAC redondant) tient largement sous 512B
+    // 1. Signal Ed25519 + allow + issued_at (sans HMAC redondant) tient largement sous 770B
     let mut sig = full_signal();
     #[cfg(feature = "ed25519")]
     {
@@ -228,10 +228,10 @@ fn gatt_att_mtu23_and_session_timeouts_fail_safe() {
         sig.sign(b"device-hmac-key");
     }
 
-    let framed = encode_gatt_signal_compact(&sig).expect("GATT compact <= 512B");
+    let framed = encode_gatt_signal_compact(&sig).expect("GATT compact <= 770B");
     assert!(framed.len() <= GATT_MAX_PAYLOAD_BYTES);
 
-    // 2. Signal double-signé (HMAC + Ed25519, sans allow) tient également sous 512B via compaction !
+    // 2. Signal double-signé (HMAC + Ed25519, sans allow) tient également sous 770B via compaction !
     let mut dual = Signal::new(
         "ephemeral-dual",
         Flags {
@@ -250,7 +250,7 @@ fn gatt_att_mtu23_and_session_timeouts_fail_safe() {
         dual.sign_ed25519_with(&sk).expect("signature Ed25519 dual");
     }
     let dual_framed =
-        encode_gatt_signal(&dual.to_json()).expect("auto-compaction GATT dual <= 512B");
+        encode_gatt_signal(&dual.to_json()).expect("auto-compaction GATT dual <= 770B");
     assert!(dual_framed.len() <= GATT_MAX_PAYLOAD_BYTES);
     assert_eq!(decode_gatt_signal(&dual_framed).unwrap(), dual);
 
@@ -437,8 +437,10 @@ fn policy_openxr_and_overflow_safe_redaction() {
         w: 4,
         h: 4,
     }];
-    assert!(honour_with_scope(&s, Some("doctor"), NOW, &faces).is_empty());
-    assert_eq!(honour_with_scope(&s, Some("mall"), NOW, &faces), faces);
+    // Scope prononcé sans clé : floutage de scène ; allow authentifié : levé.
+    assert_eq!(honour_with_scope(&s, Some("doctor"), NOW, &faces), faces);
+    let place_key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
+    assert!(honour_with_authenticated_scope(&s, Some("doctor"), &place_key, NOW, &faces).is_empty());
 
     let engine = PolicyEngine::new(Some("mall".to_string()));
     assert_eq!(
@@ -577,12 +579,15 @@ fn spatial_mesh_coordinator_and_venue_bundle_end_to_end() {
         None,
         Pose3D::new(-2.0, 0.9, -1.5),
     ));
-    mesh.register_sensor(MeshSensor::new(
-        "med-4",
-        SensorKind::MedicalDevice,
-        Some("doctor".to_string()),
-        Pose3D::new(0.5, 1.5, -0.5),
-    ));
+    mesh.register_sensor(
+        MeshSensor::new(
+            "med-4",
+            SensorKind::MedicalDevice,
+            Some("doctor".to_string()),
+            Pose3D::new(0.5, 1.5, -0.5),
+        )
+        .with_place_key(Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap()),
+    );
 
     let sig = full_signal();
     let adv = BleAdvertisement::from_signal(&sig, 0xFACE_0001);

@@ -15,6 +15,7 @@
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import { hexToBytes, toUint8Array, utf8Bytes, utf8DecodeStrict } from './crypto.js';
 import { isPlainObject, isUint32, isUnsignedSafeInt, normalizeNow } from './signal.js';
+import { parseJsonStrict } from './json.js';
 
 function wasmFlagsToMask(flagsOrMask) {
   if (typeof flagsOrMask === 'number') {
@@ -256,7 +257,7 @@ export async function loadPerimeterWasm(source, opts = {}) {
       dealloc(ptr, len);
     }
     try {
-      return JSON.parse(jsonText);
+      return parseJsonStrict(jsonText); // strict parser everywhere (I-04)
     } catch (err) {
       throw new PerimeterError(
         ERROR_CODES.INVALID_JSON,

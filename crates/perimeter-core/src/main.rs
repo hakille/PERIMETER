@@ -118,7 +118,7 @@ fn print_help() {
         "  perimeter vectors            Émet les vecteurs dorés inter-langages en JSON strict"
     );
     println!(
-        "  perimeter audit              Exécute l'auto-audit de sécurité et d'invariants v0.7 (9/9)"
+        "  perimeter audit              Exécute l'auto-audit de sécurité et d'invariants v0.7 (12/12)"
     );
     println!("  perimeter gatt-sim           Simule GattSession sans-I/O + découpage ATT MTU 23 + timeout");
     println!("  perimeter openxr-sim         Simule le moteur spatial OpenXR (docs/specs/SPEC-OPENXR.md)");
@@ -126,6 +126,10 @@ fn print_help() {
     println!("  perimeter mesh-sim           Simule le coordinateur de maillage spatial multi-capteurs + VenueAuditBundle");
     println!("  perimeter commitment-sim     Simule un engagement de présence salé non reliant + divulgation sélective");
     println!("  perimeter --help             Cette aide");
+}
+
+fn demo_place_key() -> Ed25519PublicKey {
+    Ed25519PublicKey::from_hex(&"aa".repeat(32)).expect("clé de lieu de démonstration")
 }
 
 fn example() {
@@ -141,10 +145,7 @@ fn example() {
         now + 3600,
     );
     signal.issued_at = Some(now);
-    signal.allow.push(AllowEntry {
-        scope: "doctor".to_string(),
-        until: now + 3600,
-    });
+    signal.allow.push(AllowEntry::for_place("doctor", now + 3600, &demo_place_key()));
     signal.sign(b"cle-secrete-appareil");
     println!("Signal JSON :");
     println!("{}", signal.to_json());
@@ -164,8 +165,14 @@ fn example() {
         signal.verify(b"mauvaise-cle")
     );
     println!("Valide à t={now} : {}", signal.validate(now).is_ok());
-    println!("Autorise \"doctor\" : {}", signal.allows("doctor", now));
-    println!("Autorise \"gym\" : {}", signal.allows("gym", now));
+    println!(
+        "Autorise \"doctor\" (clé du lieu vérifiée) : {}",
+        signal.allows_authenticated("doctor", &demo_place_key(), now)
+    );
+    println!(
+        "Autorise \"doctor\" (mot seul, sans clé) : {}",
+        signal.allows("doctor", now)
+    );
     let faces = [Rect {
         x: 1,
         y: 1,
@@ -669,10 +676,7 @@ fn cmd_openxr_sim(opts: &CliOpts) {
         },
         now + 3600,
     );
-    s_doctor.allow.push(AllowEntry {
-        scope: "clinic".to_string(),
-        until: now + 3600,
-    });
+    s_doctor.allow.push(AllowEntry::for_place("clinic", now + 3600, &demo_place_key()));
 
     let ble_hint = BleAdvertisement {
         flags: Flags {
@@ -753,7 +757,7 @@ fn cmd_openxr_sim(opts: &CliOpts) {
             obs.len()
         );
         println!(
-            "  personnes protégées   : {}",
+            "  masques de scène      : {}",
             directive.protected_bystander_count
         );
         println!(
@@ -852,12 +856,15 @@ fn cmd_mesh_sim(opts: &CliOpts) {
         None,
         Pose3D::new(-1.8, 0.85, -1.5),
     ));
-    mesh.register_sensor(MeshSensor::new(
-        "medical-cam-03",
-        SensorKind::MedicalDevice,
-        Some("doctor".to_string()),
-        Pose3D::new(0.4, 1.45, -0.6),
-    ));
+    mesh.register_sensor(
+        MeshSensor::new(
+            "medical-cam-03",
+            SensorKind::MedicalDevice,
+            Some("doctor".to_string()),
+            Pose3D::new(0.4, 1.45, -0.6),
+        )
+        .with_place_key(demo_place_key()),
+    );
 
     let mut patient_sig = Signal::new(
         "ephemeral-mesh-patient",
@@ -870,10 +877,7 @@ fn cmd_mesh_sim(opts: &CliOpts) {
         now + 3600,
     );
     patient_sig.issued_at = Some(now);
-    patient_sig.allow.push(AllowEntry {
-        scope: "doctor".to_string(),
-        until: now + 3600,
-    });
+    patient_sig.allow.push(AllowEntry::for_place("doctor", now + 3600, &demo_place_key()));
     let adv = BleAdvertisement::from_signal(&patient_sig, 0xCAFE_BABE);
     let bystander = MeshBystander {
         ephemeral_id: 0xCAFE_BABE,
@@ -991,10 +995,7 @@ fn cmd_commitment_sim(opts: &CliOpts) {
         now + 3600,
     );
     sig.issued_at = Some(now);
-    sig.allow.push(AllowEntry {
-        scope: "doctor".to_string(),
-        until: now + 3600,
-    });
+    sig.allow.push(AllowEntry::for_place("doctor", now + 3600, &demo_place_key()));
     let sh = signal_hash(&sig);
     let place_id = "cafe-lexemple";
 

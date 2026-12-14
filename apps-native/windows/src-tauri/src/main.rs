@@ -152,7 +152,7 @@ fn perimeter_example() -> String {
 
 #[tauri::command]
 fn perimeter_receipt() -> String {
-    // Reçu local v1 (démo simulée : 2 vues, 2 respectées, 0 stockée).
+    // Reçu local v1 (démo simulée : 2 vues, 2 respectées déclarées, 0 stockée déclarée).
     Receipt::new(2, 2, 0).to_string()
 }
 

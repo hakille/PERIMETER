@@ -1,11 +1,12 @@
 # PERIMETER — Lecture GATT du signal complet (v0.4, brouillon)
 
-**Version :** PERIMETER-2 + GATT (v0.4, 2026-12-07)
+**Version :** PERIMETER-2 + GATT (v0.4, 2026-12-07 ;
+durcissement 2026-12-14 : plafond 770 octets, deux rôles GATT
+distincts, signal de fenêtre seulement)
 **Statut :** brouillon ouvert — en discussion, pas un standard.
-**Base :** SPEC-V2.md §2.5 (« annonce = indice, GATT /
-`.well-known` = preuve »). Ce document précise la partie GATT
-que SPEC-V2 laissait ouverte. Il ne remplace ni SPEC.md ni
-SPEC-V2.md.
+**Base :** SPEC-V2.md §2.5 (« annonce = indice de prudence,
+GATT = signal »). Ce document précise la partie GATT. Il ne
+remplace ni SPEC.md ni SPEC-V2.md.
 
 **Principe inchangé :** petit, local d'abord, aucune donnée
 faciale, aucune base centrale, pas d'appairage. PERIMETER ne
@@ -21,10 +22,11 @@ dans une annonce BLE de 31 octets. L'annonce de 10 octets
 flouter par prudence, insuffisant pour un reçu signé.
 
 La caméra qui veut **vérifier** le signal (et pas seulement
-flouter) doit lire le signal complet signé. Deux moyens :
-`.well-known/perimeter` (quand le lieu le publie) ou la
-lecture GATT directe sur l'appareil de la personne. Ce
-document spécifie le second.
+protéger la scène) lit le signal complet de la fenêtre courante
+par GATT sur l'appareil de la personne. `.well-known/perimeter`
+est réservé aux lieux (SPEC.md §6.2) : une personne ne publie
+jamais son signal à une URL stable. Ce document spécifie la
+lecture GATT.
 
 **Ce que GATT n'est pas :** pas une connexion persistante,
 pas un canal de discussion, pas un moyen de suivre quelqu'un.
@@ -52,11 +54,13 @@ Les trois UUID partagent le même préfixe (ASCII `PERIMETER`
 [2..]   JSON UTF-8 (signal PERIMETER-2 ou reçu v2)
 ```
 
-- **Taille maximale : 512 octets au total** (longueur + JSON).
-  Un signal PERIMETER-2 complet (drapeaux, `allow`, clé
-  publique, signature Ed25519) tient largement dedans
-  (~350 octets). Au-delà : la charge est rejetée, la lecture
-  échoue — jamais tronquée silencieusement.
+- **Taille maximale : 770 octets au total** (2 octets de
+  longueur + JSON ≤ 768 octets, SPEC.md §3.1). Mesuré : la forme
+  complète durcie (`subject` 128 bits, une entrée `allow`
+  authentifiée, clé de fenêtre + signature Ed25519) fait
+  ~580 octets en JSON compact ; l'ancien plafond de 512 la
+  rendait impossible. Au-delà : la charge est rejetée, la
+  lecture échoue — jamais tronquée silencieusement.
 - **Signal** : le JSON exact de `Signal::to_json` (SPEC-V2
   §4.2), avec `sig_alg: "ed25519"`, `public_key` et
   `signature_v2`. La caméra vérifie la signature avec
@@ -72,8 +76,9 @@ Implémentation de référence : `encode_gatt_signal` /
 `decode_gatt_signal` et `encode_gatt_receipt` /
 `decode_gatt_receipt` dans `perimeter-core` (v0.4). Le
 décodage rejette : charge de moins de 2 octets, longueur
-annoncée > 510 octets, longueur annoncée ≠ octets reçus,
-JSON non UTF-8, JSON qui n'est pas un signal / reçu valide.
+annoncée > 768 octets, longueur annoncée ≠ octets reçus,
+JSON non UTF-8, JSON qui n'est pas un signal / reçu valide
+(parse strict, clés dupliquées rejetées).
 
 ### 2.3 Propriétés GATT
 
@@ -86,11 +91,24 @@ Pas de Write, pas d'Indicate, pas de descripteur
 modifiant le comportement. **Aucune écriture de la caméra
 vers l'appareil de la personne, jamais.**
 
+**Deux rôles GATT distincts, jamais confondus :**
+
+- **Rôle personne** (téléphone/badge de l'émetteur) : sert
+  uniquement la caractéristique **signal** (`...0002`), en
+  lecture, pour la fenêtre courante. Il n'expose pas de
+  caractéristique reçu et n'accepte aucune écriture.
+- **Rôle lieu** (caméra/capteur du lieu) : sert uniquement la
+  caractéristique **reçu** (`...0003`), en lecture. La personne
+  lit son reçu sur le lieu, dans une **connexion séparée
+  initiée par la personne** (ou par QR affiché par le lieu) —
+  jamais dans la session où la caméra a lu le signal, et jamais
+  par une écriture sur l'appareil de la personne.
+
 ## 3. Flux de lecture (côté caméra)
 
 ```
 1. Scanner : annonce BLE PERIMETER vue (10 octets, §2.2 SPEC-V2)
-   -> la caméra sait qu'une personne protégée est à proximité.
+   -> la caméra sait qu'une personne ayant émis un signal est à proximité.
 2. Connexion : connexion GATT sans appairage, sans code PIN,
    sans demande d'autorisation à la personne (le signal est
    public par construction : il ne contient ni nom ni visage).
@@ -105,16 +123,26 @@ vers l'appareil de la personne, jamais.**
    par prudence, reçu non signé.
 6. Déconnexion : immédiate après la lecture. Durée totale
    d'une session GATT : 5 secondes maximum.
-7. (Optionnel) Lecture du reçu : si la personne veut son reçu
-   tout de suite, lecture de la caractéristique reçu (...0003)
-   avant la déconnexion — sinon, le reçu est remis par un
-   autre moyen (affichage, QR — voir VERIFY.md).
+7. Fin de session côté caméra. Le reçu n'est **pas** remis dans
+   cette session : la personne le lit ensuite, si elle le veut,
+   sur la caractéristique reçu du **lieu** (...0003) dans une
+   connexion séparée qu'elle initie, ou par QR affiché par le
+   lieu (voir VERIFY.md).
 ```
 
 **Règles :**
 
 - Une seule lecture par annonce vue : pas de relecture en
   boucle du même `ephemeral_id`.
+- **Limite de débit (exigence de conformité, non implémentée
+  dans la référence actuelle — limite assumée) :** l'émetteur
+  devrait accepter au plus **1 connexion GATT par minute** et
+  refuser proprement au-delà ; sans cela, des connexions en
+  boucle épuisent la batterie et transforment le signal en
+  balise sondable. La saturation par faux signaux/lecteurs
+  n'est pas résolue en v1 ; la protection de scène sur la seule
+  annonce (§3 étape 1) ne doit jamais dépendre d'une lecture
+  GATT réussie.
 - Après la déconnexion, la caméra **oublie** l'`ephemeral_id`
   et l'adresse MAC vus (comme pour l'annonce, SPEC-V2 §2.3).
 - Si la personne désactive PERIMETER pendant la session,
@@ -129,17 +157,21 @@ vers l'appareil de la personne, jamais.**
 - Le serveur GATT n'existe **que quand PERIMETER est activé**.
   Désactivé = pas de service, pas de caractéristique, radio
   arrêtée (SPEC-V2 §3).
-- Le serveur ne sert que le signal courant : un seul signal,
-  celui qui correspond à l'annonce en cours (même
-  `ephemeral_id`, mêmes drapeaux, même expiration).
+- Le serveur ne sert que le signal **de la fenêtre courante** :
+  un seul signal, celui qui correspond à l'annonce en cours
+  (même époque de rotation, mêmes drapeaux, expiration arrondie
+  à la fin de fenêtre). Aucun historique, aucun signal futur.
 - Le serveur répond à n'importe quel client BLE proche, sans
-  authentification : le signal est public par construction.
-  Il ne sert **jamais** autre chose que le signal et, pour
-  un lieu, le reçu — pas de fichiers, pas de contacts, pas
-  de données personnelles.
-- Rotation : à chaque rotation de l'`ephemeral_id` (15 min,
-  SPEC-V2 §2.4), le signal servi est régénéré. Une caméra
-  qui a lu l'ancien signal ne peut pas le relier au nouveau.
+  authentification : le signal de fenêtre est lisible sans
+  authentification, mais borné (identifiants ≤ 15 min, signal
+  ≤ 1 h) — c'est ce bornage, pas un secret, qui empêche d'en
+  faire un identifiant stable. Il ne sert **jamais** autre
+  chose que le signal — pas de fichiers, pas de contacts, pas
+  de données personnelles, pas de reçu (rôle lieu, §2.3).
+- Rotation unifiée (15 min, SPEC-V2 §2.4) : MAC, `ephemeral_id`,
+  `subject` et clé présentée tournent ensemble ; le signal
+  servi est régénéré. Une caméra qui a lu l'ancien signal ne
+  peut pas le relier au nouveau par les identifiants.
 
 ## 5. Vie privée — ce que GATT ne doit jamais faire
 
@@ -156,10 +188,12 @@ vers l'appareil de la personne, jamais.**
 - **Pas de lecture à distance.** Portée visée : quelques
   mètres (SPEC-V2 §2.3). Un lecteur à 50 mètres ne devrait
   pas voir l'annonce, donc pas le service.
-- **Le signal servi est le signal public.** Une personne qui
-  ne veut pas être lue en GATT peut diffuser par
-  `.well-known/perimeter` ou QR/NFC à la place (SPEC.md §6)
-  — la caméra doit accepter les trois transports.
+- **Le signal servi est le signal de fenêtre.** Une personne
+  qui ne veut pas être lue en GATT émet l'annonce seule : la
+  caméra protège la scène sur l'annonce (reçu non signé). Il
+  n'existe pas de repli `.well-known`/QR pour un signal de
+  personne (SPEC.md §6.2–6.3) : ces transports sont réservés
+  aux lieux.
 
 ## 6. Compatibilité et limites
 
@@ -168,16 +202,16 @@ vers l'appareil de la personne, jamais.**
   non signé. Rien ne casse.
 - Un émetteur qui ne propose pas de serveur GATT (badge BLE
   simple, ~2 €) reste valide : annonce seule, reçu non signé.
-- La taille de 512 octets suppose un MTU BLE négocié ≥ 515
-  octets (MTU par défaut 23 octets = lectures fragmentées
-  par le système, gérées par la pile BLE de l'OS, pas par
-  PERIMETER). Si le MTU ne peut pas être négocié, la caméra
-  lit par morceaux via la pile BLE — le contenu reste le
-  même.
-- La lecture GATT ne remplace pas `.well-known/perimeter`
-  pour les lieux fixes : un café publie son fichier, une
-  personne mobile diffuse en BLE. Les deux transports
-  servent le même signal.
+- **MTU fragmenté = comportement normal, pas un cas d'erreur.**
+  Le MTU BLE par défaut est de 23 octets (20 octets utiles par
+  paquet ATT) : une charge de 770 octets se lit en ~39 morceaux
+  via la pile BLE de l'OS (lecture longue) ou le découpage ATT
+  de la référence. Négocier un MTU plus grand est une
+  optimisation, jamais une condition. **Non testé sur matériel
+  réel** (§7) : les chiffres sont ceux du codec de référence.
+- `.well-known/perimeter` reste le transport des **lieux**
+  (politique + clé publique) ; GATT/BLE est celui des
+  **personnes**. Ils ne servent pas le même document.
 
 ## 7. Hors scope (explicitement non fait en v0.4)
 
@@ -188,16 +222,21 @@ vers l'appareil de la personne, jamais.**
 - Chiffrement de la lecture GATT : le signal est public par
   construction, le chiffrer n'ajouterait rien et compliquerait
   la vérification par un tiers.
-- Test radio réel : le format est testé en Rust
-  (`encode_gatt_signal` / `decode_gatt_signal`, 31 tests
-  avec le flag Ed25519), mais aucune lecture GATT entre deux
-  appareils réels n'a été faite — à tester sur de vrais
-  téléphones (voir TEST-PHONE.md).
+- Test radio réel : le format est testé en Rust et dans le SDK
+  web (codec + découpage ATT), mais aucune lecture GATT entre
+  deux appareils réels n'a été faite — à tester sur de vrais
+  téléphones (voir TEST-PHONE.md). La limite de débit §3 n'est
+  pas implémentée dans la référence.
 
 ## 8. Historique
 
 - **v0.4 (2026-12-07)** : première version de cette spec.
-  Format de charge (longueur u16 LE + JSON, 512 octets max),
-  UUID des caractéristiques `...0002` (signal) et `...0003`
-  (reçu), flux de lecture en 7 étapes, délai de session
-  5 secondes, implémentation de référence en Rust testée.
+  Format de charge (longueur u16 LE + JSON), UUID des
+  caractéristiques `...0002` (signal) et `...0003` (reçu),
+  flux de lecture, délai de session 5 secondes, implémentation
+  de référence en Rust testée.
+- **Durcissement 2026-12-14** : plafond 770 octets (JSON
+  ≤ 768), deux rôles GATT distincts personne/lieu, reçu lu dans
+  une connexion séparée initiée par la personne, signal de
+  fenêtre seulement, limite de débit 1/min en exigence de
+  conformité non implémentée, MTU fragmenté = normal.

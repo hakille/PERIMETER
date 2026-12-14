@@ -1,5 +1,7 @@
 # PERIMETER — Kit presse (v0.3)
 
+> **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](../vision/DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
+
 **Un dossier, une page, pour un journaliste qui n'a que 5 minutes.**
 En français et en anglais. Aucune couverture de presse inventée,
 aucune citation attribuée à quelqu'un d'autre qu'Amadou.
@@ -10,25 +12,30 @@ aucune citation attribuée à quelqu'un d'autre qu'Amadou.
 
 ### En une phrase
 
-PERIMETER est un petit protocole ouvert : une personne règle une
-fois « ne m'enregistre pas, ne m'identifie pas, ne me retiens
-pas », et les caméras, lunettes et robots qui la croisent la
-floutent en direct et lui donnent un reçu — sans compte, sans
-cloud, sans photo envoyée.
+PERIMETER est un petit protocole ouvert : une personne règle
+une fois « ne m'enregistre pas, ne m'identifie pas, ne me
+retiens pas ». Une caméra, des lunettes ou un robot **configurés
+pour le respecter** devraient alors, en v1, protéger toute la
+scène (mode scène) et émettre un reçu déclarant ce qu'ils ont
+fait. Signal technique volontaire, pas un droit nouveau ;
+aucun fabricant ni lieu ne l'a encore adopté ; la protection
+ciblée par personne est une feuille de route v2+.
 
 ### En 30 secondes
 
 Le monde se remplit de capteurs qui ne nous appartiennent pas :
 lunettes connectées, téléphones, caméras de boutique, robots.
-Aujourd'hui, une personne n'a aucun moyen de dire, dans une
-forme qu'une machine peut obéir, « ne m'enregistre pas ».
-PERIMETER est ce moyen : un signal minuscule, lisible par les
-machines — comme `robots.txt` l'est pour les sites web, mais
-pour les gens. La personne règle une fois ses 4 refus
-(visage, voix, identification, rétention) ; la caméra qui
-reçoit le signal floute en direct, ne stocke rien, et donne
-un reçu vérifiable : « 2 caméras vues, 2 ont respecté,
-0 stockée ».
+Aujourd'hui, il n'existe aucun moyen général, ouvert et
+lisible par les capteurs physiques autour de nous de dire
+« ne m'enregistre pas ». PERIMETER explore ce moyen : un signal
+minuscule, lisible par les machines — comme `robots.txt` pour
+les sites web, mais pour les gens. En v1, sa présence
+déclencherait la protection de toute la scène chez un capteur
+configuré pour le respecter, avec un reçu déclaratif (exemple :
+« 2 caméras vues, 2 ont déclaré avoir respecté, 0 image
+déclarée stockée » ; la signature attribue la déclaration, elle
+ne prouve pas l'honnêteté). La CNIL et le CEPD n'ont ni approuvé
+ni demandé PERIMETER.
 
 ### Ce que c'est / ce que ce n'est pas
 
@@ -54,13 +61,13 @@ un reçu vérifiable : « 2 caméras vues, 2 ont respecté,
 > toujours rien. PERIMETER, c'est ça : un `robots.txt`
 > pour les gens. »
 
-> « Le test, c'est 10 secondes : tu lèves ton téléphone
-> vers une amie, elle est floutée en direct. Elle désactive
-> PERIMETER, elle réapparaît. Aucun compte, aucune photo
-> envoyée. »
+> « La démo simulée, c'est 10 secondes : un signal présent,
+> et la scène entière est masquée (mode scène v1). Signal
+> coupé, la scène réapparaît. C'est une démonstration, pas un
+> produit adopté par un fabricant. »
 
-> « Un reçu, pas une promesse : la caméra dit combien elle
-> a vu, combien elle a respecté, combien elle a stocké —
+> « Un reçu déclaratif, pas une preuve d'honnêteté : la
+> caméra déclare combien elle a vu, respecté, stocké —
 > et n'importe qui peut vérifier le reçu, sans envoyer de
 > données nulle part. »
 
@@ -82,21 +89,25 @@ un reçu vérifiable : « 2 caméras vues, 2 ont respecté,
 ### In one sentence
 
 PERIMETER is a tiny open protocol: a person sets once "don't
-record me, don't identify me, don't retain me", and cameras,
-glasses and robots that meet them blur them live and give them
-a receipt — no account, no cloud, no photo sent.
+record me, don't identify me, don't retain me". A camera,
+glasses or robot **configured to honour it** should then, in
+v1, protect the whole scene (scene mode) and issue a receipt
+declaring what it did. Voluntary technical signal, not a new
+legal right; no manufacturer or venue has adopted it yet;
+per-person targeted protection is a v2+ roadmap item.
 
 ### In 30 seconds
 
 The world is filling up with sensors that don't belong to us:
 smart glasses, phones, shop cameras, robots. Today, a person
-has no way to say, in a form a machine can obey, "don't record
-me". PERIMETER is that way: a tiny machine-readable signal —
-like `robots.txt` is for websites, but for people. A person
-sets four refusals once (face, voice, identification, retention);
-a camera that receives the signal blurs live, stores nothing,
-and gives a verifiable receipt: "2 cameras seen, 2 honoured,
-0 stored".
+has no general, open way to say "don't record me" to the
+physical sensors around us. PERIMETER explores that way: a tiny
+machine-readable signal — like `robots.txt` for websites, but
+for people. In v1, its presence would trigger whole-scene
+protection on a sensor configured to honour it, with a
+declarative receipt (example: "2 cameras seen, 2 declared
+honoured, 0 images declared stored"; a signature attributes the
+declaration, it does not prove honesty).
 
 ### What it is / what it is not
 
@@ -120,13 +131,14 @@ and gives a verifiable receipt: "2 cameras seen, 2 honoured,
 > People still have nothing. PERIMETER is that: a `robots.txt`
 > for people."
 
-> "The test takes 10 seconds: you raise your phone towards a
-> friend, she is blurred live. She turns PERIMETER off, she
-> reappears. No account, no photo sent."
+> "The simulated demo takes 10 seconds: a signal present, and
+> the whole scene is masked (v1 scene mode). Signal off, the
+> scene reappears. A demonstration, not a manufacturer-adopted
+> product."
 
-> "A receipt, not a promise: the camera says how many it saw,
-> how many it honoured, how many it stored — and anyone can
-> verify the receipt without sending data anywhere."
+> "A declarative receipt, not proof of honesty: the camera
+> declares how many it saw, honoured, stored — anyone can
+> verify the declaration's correspondence and origin locally."
 
 ### Links
 

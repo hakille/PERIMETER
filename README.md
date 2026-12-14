@@ -6,13 +6,25 @@ PERIMETER est une couche minuscule, ouverte et locale pour le monde
 physique : une personne règle **une fois** « ne pas enregistrer mon
 visage, ne pas m'identifier, ne pas me retenir, ne pas utiliser ma
 voix », et toute caméra, lunette ou robot qui respecte le protocole
-la floute, ne la stocke pas, ne l'identifie pas — en direct, sur
-l'appareil, et lui donne un reçu.
+protège alors **toute la scène** — en direct, sur l'appareil — et
+lui donne un reçu.
 
-> **En 10 secondes :** tu lèves ton téléphone vers une amie qui a
-> activé PERIMETER — son visage est flouté en direct, avant même
-> la photo. Elle le désactive — il réapparaît. Aucun compte,
-> aucun cloud, aucune photo envoyée.
+> **Sémantique v1 : mode scène (décision du 2026-12-14).** Dès
+> qu'un signal valide est entendu à proximité, l'appareil qui
+> honore PERIMETER floute **tous les visages détectés** de la
+> scène, n'identifie personne et ne retient rien : il ne cherche
+> jamais à savoir qui a émis le signal. Une personne signale,
+> toute la scène est protégée. Flouter seulement la personne qui
+> signale exigerait de l'associer à un visage — donc de
+> l'identifier ; c'est une feuille de route v2+, pas une promesse
+> v1. Raisonnement complet :
+> [`docs/vision/DECISION-SEMANTIQUE.md`](docs/vision/DECISION-SEMANTIQUE.md).
+
+> **En 10 secondes :** tu lèves ton téléphone vers un groupe où une
+> amie a activé PERIMETER — tous les visages détectés sont floutés
+> en direct, avant même la photo, sans que l'appareil sache lequel
+> est le sien. Elle le désactive — la scène redevient nette. Aucun
+> compte, aucun cloud, aucune photo envoyée.
 
 ## Pourquoi maintenant
 
@@ -58,7 +70,7 @@ flowchart LR
 ```
 
 1. **Tu règles une fois.** Sur ton téléphone, dans ton
-   portefeuille d'identité européen (EUDI Wallet), ou sur un
+   portefeuille d'identité européen (EUDI Wallet — piste lointaine, non intégré), ou sur un
    badge BLE à ~2 € : les 4 drapeaux `no-face`, `no-voice`,
    `no-identify`, `no-retain`, plus des exceptions avec
    expiration (`allow: doctor, 1 h`).
@@ -68,11 +80,13 @@ flowchart LR
    juste un identifiant éphémère et pseudonyme.
 3. **La caméra respecte, en direct.** Elle lit le signal complet
    via GATT (≤ 512 octets, ≤ 5 s, ou floute par prudence sur la
-   seule annonce), floute ton visage dans son viseur, supprime les
-   images, refuse la reconnaissance faciale sur toi — sur
-   l'appareil, sans rien envoyer.
+   seule annonce), floute tous les visages détectés de la scène
+   dans son viseur, supprime les images, refuse toute
+   reconnaissance faciale sur les personnes présentes — sur
+   l'appareil, sans rien envoyer, et sans jamais chercher à savoir
+   qui a émis le signal (mode scène, sémantique v1).
 4. **Tu reçois un reçu vérifiable.** « 2 caméras vues, 2 ont
-   respecté, 0 stockée », optionnellement signé par la clé Ed25519
+   respecté, 0 stockée déclarée par l'émetteur », optionnellement signé par la clé Ed25519
    du lieu et chaînable par preuve de Merkle pour un audit local.
 
 La spec complète : [`docs/specs/SPEC.md`](docs/specs/SPEC.md)
@@ -88,8 +102,9 @@ La spec complète : [`docs/specs/SPEC.md`](docs/specs/SPEC.md)
 - **Pas un vérificateur de vérité.** Il ne dit pas si une image
   est vraie ou fausse.
 - **Pas une base de données de visages.** Aucun visage n'est
-  uploadé, l'appariement est local et éphémère, et il n'y a
-  aucun serveur central.
+  uploadé, il n'y a aucun appariement entre un signal et un visage
+  (mode scène : la présence du signal protège toute la scène), et
+  il n'y a aucun serveur central.
 - **Pas un droit légal.** C'est un **signal technique** : une
   demande, pas un droit opposable aux caméras de sécurité /
   CCTV. Le statut juridique d'une diffusion « ne me capte pas »
@@ -130,6 +145,7 @@ pour les gens.
 | [`docs/guides/STORE.md`](docs/guides/STORE.md) | Checklist boutiques (App Store / Play Store / Microsoft Store) — rien publié |
 | [`docs/guides/VIDEO-60S.md`](docs/guides/VIDEO-60S.md) | Script et storyboard de la vidéo 60 secondes (à tourner ; voir aussi [`video/README.md`](video/README.md)) |
 | [`docs/vision/ROADMAP.md`](docs/vision/ROADMAP.md) | Feuille de route vers la v1.0 : 6 éléments de preuve terrain, statut honnête, ordre de travail |
+| [`docs/vision/DECISION-SEMANTIQUE.md`](docs/vision/DECISION-SEMANTIQUE.md) | **Décision du 2026-12-14 : sémantique v1 = mode scène** (signal entendu ⇒ tous les visages détectés floutés, aucune identité retenue) ; protection par personne = feuille de route v2+, jamais promesse v1 |
 | [`docs/vision/VISION.md`](docs/vision/VISION.md) | Vision à 10 ans, 7 lignes rouges, métrique nord (voir aussi [`ANALYSIS.md`](docs/vision/ANALYSIS.md), [`VERSIONS.md`](docs/vision/VERSIONS.md), [`PLAN-LONG-TERME.md`](docs/vision/PLAN-LONG-TERME.md)) |
 | [`docs/vision/PLAN.md`](docs/vision/PLAN.md) | Feuille de route solo de 8 semaines et historique des itérations |
 | [`docs/vision/PROJECT.md`](docs/vision/PROJECT.md) | Suivi du projet : statut, étapes, décisions |
@@ -148,7 +164,7 @@ pour les gens.
 | [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system (`DESIGN.md`) + pont UniFFI (`BRIDGE.md`) — modules BLE câblés, non testés sur matériel physique |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI GitHub Actions (5 jobs parallèles) : Workspace Rust (`fmt`, `clippy`, `test` avec/sans `ed25519`, smoke tests CLI), WebAssembly (`perimeter-wasm`), SDK Web, parité Rust ↔ JS, vérifications specs / liens / Web |
 | [`SECURITY.md`](SECURITY.md) | Modèle de menaces v0.7.0 (incluant bac à sable WASM et zéroïsation du sel d'engagement), durcissements appliqués, risques ouverts, signalement (aucun audit externe) |
-| [`PRIVACY.md`](PRIVACY.md) | Politique de confidentialité : aucune donnée collectée (FR + EN) |
+| [`PRIVACY.md`](PRIVACY.md) | Politique de confidentialité : signal diffusé et limites, en toute honnêteté (FR + EN) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Historique complet des versions v0.1.0 → v0.7.0 |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Comment contribuer : tests Rust / WASM / Web, CI, spec, style, code de conduite |
 | [`.well-known/perimeter`](.well-known/perimeter) | Exemple de signal PERIMETER-1 au format `.well-known/perimeter` |
@@ -211,6 +227,9 @@ La ville choisie pour les premiers lieux est **Paris**
 n'a encore été contacté**, **la vidéo 60 secondes réelle n'est pas
 encore tournée**, et **aucun test BLE/GATT sur deux téléphones réels
 n'a encore été exécuté** (voir [`docs/vision/ROADMAP.md`](docs/vision/ROADMAP.md)).
+
+**Adoption : zéro.** Aucun lieu, aucun fabricant, aucun runtime
+n'honore PERIMETER aujourd'hui ; aucun pilote n'a été réalisé.
 
 **Réel vs simulé en v0.7.0 :**
 

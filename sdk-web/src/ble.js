@@ -10,9 +10,13 @@
  *   [6..10] ephemeral_id (u32 little-endian, random, rotated every 15 min)
  */
 
-import { BLE_ADVERTISEMENT_LEN, BLE_ADVERTISEMENT_VERSION } from './constants.js';
+import {
+  BLE_ADVERTISEMENT_LEN,
+  BLE_ADVERTISEMENT_VERSION,
+  EPHEMERAL_ID_ROTATION_SECS,
+} from './constants.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
-import { toUint8Array } from './crypto.js';
+import { bytesToHex, hkdfSha256, toUint8Array } from './crypto.js';
 import { isPlainObject, isUint32, normalizeNow, parseSignal } from './signal.js';
 
 /**
@@ -168,4 +172,86 @@ export function isBleExpired(adv, now) {
     throw new PerimeterError(ERROR_CODES.INVALID_BLE_FRAME, 'Invalid BLE advertisement object');
   }
   return normalizeNow(now) > adv.expires_at;
+}
+
+/**
+ * Rotation window containing `now` (15 minutes, aligned on Unix epoch):
+ * subject, ephemeral_id, MAC (via OS) and the presented window key all
+ * rotate together at `windowEnd`. A signal issued in the window expires
+ * at `windowEnd` so expiry does not correlate two windows.
+ * @param {number} [now]
+ * @returns {{ epoch: number, windowStart: number, windowEnd: number }}
+ */
+export function rotationWindow(now) {
+  const t = normalizeNow(now);
+  const epoch = Math.floor(t / EPHEMERAL_ID_ROTATION_SECS);
+  return {
+    epoch,
+    windowStart: epoch * EPHEMERAL_ID_ROTATION_SECS,
+    windowEnd: (epoch + 1) * EPHEMERAL_ID_ROTATION_SECS,
+  };
+}
+
+function rotationInfo(now, activationNonce) {
+  const { epoch } = rotationWindow(now);
+  const nonce = activationNonce === undefined ? 0 : activationNonce;
+  if (!Number.isSafeInteger(nonce) || nonce < 0) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      'activationNonce must be a non-negative safe integer'
+    );
+  }
+  const info = new Uint8Array(16);
+  const view = new DataView(info.buffer);
+  view.setBigUint64(0, BigInt(epoch), false);
+  view.setBigUint64(8, BigInt(nonce), false);
+  return info;
+}
+
+/**
+ * Derive the 128-bit ephemeral `subject` (`ephemeral-<32 hex>`) for the
+ * current rotation window from the device seed, byte-for-byte identical to
+ * Rust `EphemeralIdRotator::subject_for_time`. The seed never leaves the
+ * device; subjects from different windows/nonces are unlinkable.
+ * @param {Uint8Array | string} deviceSeed 32 bytes
+ * @param {number} [now]
+ * @param {number} [activationNonce] bump on activation / flag change
+ * @returns {string}
+ */
+export function deriveEphemeralSubject(deviceSeed, now, activationNonce) {
+  const okm = hkdfSha256('PERIMETER-2-SUBJECT', deviceSeed, rotationInfo(now, activationNonce), 16);
+  return `ephemeral-${bytesToHex(okm)}`;
+}
+
+/**
+ * Derive the ephemeral_id for the current rotation window, identical to
+ * Rust `EphemeralIdRotator::id_for_time`.
+ * @param {Uint8Array | string} deviceSeed 32 bytes
+ * @param {number} [now]
+ * @param {number} [activationNonce]
+ * @returns {number} u32
+ */
+export function deriveEphemeralId(deviceSeed, now, activationNonce) {
+  const okm = hkdfSha256(
+    'PERIMETER-2-EPHEMERAL-ID',
+    deviceSeed,
+    rotationInfo(now, activationNonce),
+    4
+  );
+  return (okm[0] | (okm[1] << 8) | (okm[2] << 16) | (okm[3] << 24)) >>> 0;
+}
+
+/**
+ * Derive the Ed25519 WINDOW key seed presented to sensors during the
+ * current 15-minute window, identical to Rust
+ * `EphemeralIdRotator::window_key_for_time`. Destroy it at rotation; the
+ * device master seed is never presented. A window signature proves only
+ * pseudonym continuity within the window.
+ * @param {Uint8Array | string} deviceSeed 32 bytes
+ * @param {number} [now]
+ * @param {number} [activationNonce]
+ * @returns {Uint8Array} 32-byte Ed25519 seed for this window only
+ */
+export function deriveWindowKeySeed(deviceSeed, now, activationNonce) {
+  return hkdfSha256('PERIMETER-3-WINDOW-KEY', deviceSeed, rotationInfo(now, activationNonce), 32);
 }
