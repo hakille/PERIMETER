@@ -107,12 +107,12 @@ object PerimeterBleCodecChecks {
         check(PerimeterBle.decodeGattPayload(framed) == json, "aller-retour GATT")
         check(PerimeterBle.encodeGattPayload("") == null, "rejet GATT vide")
         check(
-            PerimeterBle.encodeGattPayload("x".repeat(511)) == null,
-            "rejet GATT > 512 octets au total"
+            PerimeterBle.encodeGattPayload("x".repeat(769)) == null,
+            "rejet GATT > 770 octets au total"
         )
         check(
-            PerimeterBle.encodeGattPayload("x".repeat(510)) != null,
-            "GATT exactement 512 octets accepté"
+            PerimeterBle.encodeGattPayload("x".repeat(768)) != null,
+            "GATT exactement 770 octets accepté"
         )
         check(PerimeterBle.decodeGattPayload(byteArrayOf(0x05)) == null, "rejet GATT < 2 octets")
         check(
@@ -145,6 +145,41 @@ object PerimeterBleCodecChecks {
             "fusion scène : vue périmée oubliée"
         )
         check(ScenePresence.mergeFlags(null, 0, 0x04, 1000) == 0x04, "fusion scène initiale")
+
+        // --- Indicateur d'honneur : drapeaux frais + effets par drapeau.
+        check(ScenePresence.freshFlags(0x0F, 1000, 1000) == 0x0F, "drapeaux frais présents")
+        check(
+            ScenePresence.freshFlags(0x0F, 1000, 1000 + ScenePresence.WINDOW_SECS) == 0x0F,
+            "drapeaux frais à la limite de fenêtre"
+        )
+        check(
+            ScenePresence.freshFlags(0x0F, 1000, 1001 + ScenePresence.WINDOW_SECS) == null,
+            "drapeaux périmés = aucun signal"
+        )
+        check(ScenePresence.freshFlags(null, 1000, 1000) == null, "aucun signal = null")
+        check(
+            ScenePresence.freshFlags(0, 1000, 1000) == 0,
+            "signal sans drapeau = 0, distinct de l'absence"
+        )
+        check(ScenePresence.honourEffects(0).isEmpty(), "aucun drapeau = aucun effet honoré")
+        check(
+            ScenePresence.honourEffects(0x01).size == 1 &&
+                ScenePresence.honourEffects(0x01)[0].startsWith("no-face"),
+            "effet no-face seul"
+        )
+        check(
+            ScenePresence.honourEffects(0x0F).size == 4,
+            "quatre drapeaux = quatre effets déclarés"
+        )
+        check(
+            ScenePresence.honourEffects(0x0F).map { it.substringBefore(" :") } ==
+                listOf("no-face", "no-voice", "no-identify", "no-retain"),
+            "graduation déclarée dans l'ordre no-face → no-retain"
+        )
+        check(
+            ScenePresence.honourEffects(0x02).none { it.startsWith("no-face") },
+            "sans no-face, aucun flou déclaré"
+        )
 
         return checks
     }

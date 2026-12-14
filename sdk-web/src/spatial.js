@@ -23,7 +23,7 @@ import {
   allowsAuthenticated,
   isPlainObject,
   isUint32,
-  isUnsignedSafeInt,
+  normalizeMaxSkewSecs,
   normalizeNow,
   parseSignal,
 } from './signal.js';
@@ -215,17 +215,23 @@ export function evaluateOpenXrFrame(params) {
       `Invalid OpenXR redaction style: ${String(style)}`
     );
   }
-  const maxSkewSecs = params.maxSkewSecs !== undefined ? params.maxSkewSecs : 0;
-  if (!isUnsignedSafeInt(maxSkewSecs)) {
-    throw new PerimeterError(
-      ERROR_CODES.INVALID_JSON,
-      'maxSkewSecs must be a non-negative safe integer'
-    );
-  }
+  // Default: normative 120 s clock tolerance (I-17), parity Rust
+  // `evaluate_openxr_frame_authenticated`. Explicit stricter values ok.
+  const maxSkewSecs = normalizeMaxSkewSecs(
+    params.maxSkewSecs !== undefined ? { maxSkewSecs: params.maxSkewSecs } : undefined
+  );
 
   const placePublicKey =
     params.placePublicKey !== undefined ? params.placePublicKey : null;
   const frameEffective = {
+    'no-face': false,
+    'no-voice': false,
+    'no-identify': false,
+    'no-retain': false,
+  };
+  // Union requested before exemption: reference for graduated
+  // receipt statuses (parity Rust OpenXrFrameDirective).
+  const frameRequested = {
     'no-face': false,
     'no-voice': false,
     'no-identify': false,
@@ -279,8 +285,13 @@ export function evaluateOpenXrFrame(params) {
       const sig = parseSignal(rawSig);
       if (!spatialIsSignalValidAt(sig, nowUnix, maxSkewSecs)) continue;
       hasSource = true;
+      spatialUnionFlags(frameRequested, sig.flags);
       validSignalCount++;
+      // Exemption requires a VERIFIED Ed25519 signal signature
+      // (obs.signalVerified, set only after allowsAuthenticatedVerified):
+      // the place fingerprint alone is public and injectable.
       const exempted =
+        obs.signalVerified === true &&
         scope !== null &&
         placePublicKey !== null &&
         allowsAuthenticated(sig, scope, placePublicKey, nowUnix);
@@ -298,8 +309,9 @@ export function evaluateOpenXrFrame(params) {
     let advExempted = true;
     if (rawAdv !== undefined && rawAdv !== null) {
       const adv = spatialNormalizeAdvertisement(rawAdv);
-      if (adv !== null && !isBleExpired(adv, nowUnix)) {
+      if (adv !== null && !isBleExpired(adv, nowUnix, { maxSkewSecs })) {
         hasSource = true;
+        spatialUnionFlags(frameRequested, adv.flags);
         if (signalsExempted) {
           if (adv.flags['no-identify']) contribution['no-identify'] = true;
           if (adv.flags['no-retain']) contribution['no-retain'] = true;
@@ -376,6 +388,7 @@ export function evaluateOpenXrFrame(params) {
     blockSceneRecording: frameEffective['no-retain'],
     blockSpatialMeshPersistence: frameEffective['no-retain'],
     passthroughMasks,
+    requestedFlags: frameRequested,
     effectiveFlags: frameEffective,
     exemptedIds,
   };

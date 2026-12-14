@@ -1,13 +1,22 @@
 /**
- * PERIMETER-2 Receipt parsing, serialization, building, Ed25519 place signing,
- * 5+1 check verification, Merkle root computation, and multi-receipt chain audit.
+ * Graduated PERIMETER-3 receipt parsing, serialization, building,
+ * Ed25519 place signing, per-flag verification, Merkle root
+ * computation, and multi-receipt chain audit. Each flag declares
+ * its own status (`flags_honoured`): no global "protected" boolean.
  *
  * Parity with Rust `ReceiptV2` / `ReceiptCheck` (`crates/perimeter-core/src/lib.rs`),
  * `docs/specs/SPEC-V2.md` §5, and `docs/guides/VERIFY.md`.
  */
 
-import { PAIRING_MODE_SCENE, VERSION_V2 } from './constants.js';
-import { parseJsonStrict } from './json.js';
+import { KNOWN_FLAGS, MAX_RECEIPT_JSON_BYTES, PAIRING_MODE_SCENE, RECEIPT_VERSION } from './constants.js';
+import {
+  defaultFlagsHonoured,
+  flagHonourStatusCode,
+  flagsHonouredConsistent,
+  parseFlagsHonoured,
+  requestedFlagsAllHonoured,
+} from './flags.js';
+import { parseJsonStrictDetailed } from './json.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import {
   constantTimeEqual,
@@ -26,25 +35,42 @@ import {
   isPlainObject,
   isUint32,
   isUnsignedSafeInt,
+  allowsAuthenticatedAnyScopeVerified,
+  normalizeMaxSkewSecs,
   normalizeNow,
   oldKeyStillVerifiable,
   parseSignal,
+  rejectFloatLiteral,
   signalHash,
 } from './signal.js';
 import { utf8Bytes } from './crypto.js';
 
 /**
- * Strictly parse and validate a PERIMETER-2 receipt (JSON string or plain object).
+ * Strictly parse and validate a graduated PERIMETER-3 receipt (JSON string or plain object).
+ * The old PERIMETER-2 receipt without `flags_honoured` is rejected
+ * (unsupported version), never read as honoured.
  * Blocks `undefined === undefined`, negative numbers, floats, u32 overflow/wraparound,
  * `null -> 0` timestamp coercion, invalid hex, and canonical delimiter injection.
  * @param {string | Record<string, unknown>} input
  */
 export function parseReceipt(input) {
   let obj;
+  let floatPaths = [];
   if (typeof input === 'string') {
-    obj = parseJsonStrict(input);
+    if (utf8Bytes(input).length > MAX_RECEIPT_JSON_BYTES) {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        `Receipt JSON exceeds ${MAX_RECEIPT_JSON_BYTES} bytes (any transport)`
+      );
+    }
+    const detailed = parseJsonStrictDetailed(input);
+    obj = detailed.value;
+    floatPaths = detailed.floatPaths;
   } else {
     obj = input;
+  }
+  for (const field of ['cameras_seen', 'honoured', 'stored', 'timestamp']) {
+    rejectFloatLiteral(floatPaths, field, field);
   }
   if (!isPlainObject(obj)) {
     throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid receipt: expected JSON object');
@@ -53,7 +79,10 @@ export function parseReceipt(input) {
   if (obj.version === undefined || obj.version === null) {
     throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: version');
   }
-  if (obj.version !== VERSION_V2) {
+  if (typeof obj.version !== 'string') {
+    throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid version: expected string');
+  }
+  if (obj.version !== RECEIPT_VERSION) {
     throw new PerimeterError(
       ERROR_CODES.UNSUPPORTED_VERSION,
       `Unsupported receipt version: ${String(obj.version)}`
@@ -85,6 +114,10 @@ export function parseReceipt(input) {
       );
     }
   }
+
+  // Graduated per-flag declaration: mandatory, exactly 4 flags,
+  // closed statuses, exempted only on no-face/no-voice.
+  const flagsHonoured = parseFlagsHonoured(obj.flags_honoured);
 
   if (obj.timestamp === undefined || obj.timestamp === null) {
     throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: timestamp');
@@ -120,6 +153,30 @@ export function parseReceipt(input) {
     placeId = obj.place_id;
   }
 
+  // I-17 declarations: absent/null (legacy receipt) reads as the honest
+  // defaults clock:"untrusted" / place_key:"unverified" — never silently
+  // trusted/verified. Any other value is rejected, never interpreted.
+  let clock = 'untrusted';
+  if (obj.clock !== undefined && obj.clock !== null) {
+    if (obj.clock !== 'trusted' && obj.clock !== 'untrusted') {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid clock: must be "trusted" or "untrusted"'
+      );
+    }
+    clock = obj.clock;
+  }
+  let placeKey = 'unverified';
+  if (obj.place_key !== undefined && obj.place_key !== null) {
+    if (obj.place_key !== 'verified' && obj.place_key !== 'unverified') {
+      throw new PerimeterError(
+        ERROR_CODES.INVALID_JSON,
+        'Invalid place_key: must be "verified" or "unverified"'
+      );
+    }
+    placeKey = obj.place_key;
+  }
+
   let cameraSignature = null;
   if (obj.camera_signature !== undefined && obj.camera_signature !== null) {
     if (!isHexString(obj.camera_signature, 128)) {
@@ -132,15 +189,18 @@ export function parseReceipt(input) {
   }
 
   return {
-    version: VERSION_V2,
+    version: RECEIPT_VERSION,
     pairing: PAIRING_MODE_SCENE,
     cameras_seen: obj.cameras_seen,
     honoured: obj.honoured,
     stored: obj.stored,
+    flags_honoured: flagsHonoured,
     timestamp: obj.timestamp,
     place_id: placeId,
     signal_hash: obj.signal_hash.toLowerCase(),
     camera_signature: cameraSignature,
+    clock,
+    place_key: placeKey,
   };
 }
 
@@ -160,17 +220,34 @@ export function serializeReceipt(receipt, opts = {}) {
     cameras_seen: r.cameras_seen,
     honoured: r.honoured,
     stored: r.stored,
+    // Always explicit, canonical flag order (parity Rust to_json):
+    // graduation is never omitted, even in compact mode.
+    flags_honoured: {
+      'no-face': r.flags_honoured['no-face'],
+      'no-voice': r.flags_honoured['no-voice'],
+      'no-identify': r.flags_honoured['no-identify'],
+      'no-retain': r.flags_honoured['no-retain'],
+    },
     timestamp: r.timestamp,
   };
   if (!compact || r.place_id !== null) out.place_id = r.place_id;
   out.signal_hash = r.signal_hash;
   if (!compact || r.camera_signature !== null) out.camera_signature = r.camera_signature;
+  // Declarations always explicit (parity Rust `ReceiptV2::to_json`):
+  // a reader must never have to guess whether silence meant trusted.
+  out.clock = r.clock;
+  out.place_key = r.place_key;
   return JSON.stringify(out);
 }
 
 /**
- * Build a strictly validated PERIMETER-2 receipt for a signal.
+ * Build a strictly validated graduated PERIMETER-3 receipt for a signal.
  * Never includes faces, names, locations, MAC addresses, or ephemeral IDs.
+ * `flagsHonoured` defaults to every requested flag `honoured` (the
+ * declaration of a sensor applying the whole request); pass a
+ * partial object to declare individual statuses, e.g.
+ * `{ 'no-retain': 'not-honoured' }` or `{ 'no-face': 'exempted' }`.
+ * Unknown keys/statuses are rejected by strict parsing.
  * @param {string | Record<string, unknown>} signal
  * @param {{
  *   camerasSeen?: number,
@@ -183,19 +260,30 @@ export function serializeReceipt(receipt, opts = {}) {
  *   signalHash?: string,
  *   signal_hash?: string,
  *   cameraSignature?: string | null,
- *   camera_signature?: string | null
+ *   camera_signature?: string | null,
+ *   flagsHonoured?: Record<string, string>,
+ *   flags_honoured?: Record<string, string>,
+ *   clock?: 'trusted' | 'untrusted',
+ *   placeKey?: 'verified' | 'unverified',
+ *   place_key?: 'verified' | 'unverified'
  * }} [opts]
  */
 export function buildReceipt(signal, opts = {}) {
   const s = parseSignal(signal);
   const o = opts || {};
   const rawTimestamp = o.timestamp !== undefined ? o.timestamp : normalizeNow(undefined);
+  const flagsOverride =
+    o.flagsHonoured !== undefined ? o.flagsHonoured : o.flags_honoured;
   const candidate = {
-    version: VERSION_V2,
+    version: RECEIPT_VERSION,
     pairing: PAIRING_MODE_SCENE,
     cameras_seen: o.camerasSeen !== undefined ? o.camerasSeen : (o.cameras_seen !== undefined ? o.cameras_seen : 0),
     honoured: o.honoured !== undefined ? o.honoured : 0,
     stored: o.stored !== undefined ? o.stored : 0,
+    flags_honoured: {
+      ...defaultFlagsHonoured(s.flags),
+      ...(flagsOverride && typeof flagsOverride === 'object' ? flagsOverride : {}),
+    },
     timestamp: typeof rawTimestamp === 'number' && Number.isFinite(rawTimestamp) && rawTimestamp >= 0
       ? Math.floor(rawTimestamp)
       : rawTimestamp,
@@ -204,13 +292,17 @@ export function buildReceipt(signal, opts = {}) {
     camera_signature: o.cameraSignature !== undefined
       ? o.cameraSignature
       : (o.camera_signature !== undefined ? o.camera_signature : null),
+    // Honest defaults: only declare trusted/verified when the caller
+    // actually has a synchronised clock / verified place key.
+    clock: o.clock !== undefined ? o.clock : 'untrusted',
+    place_key: o.placeKey !== undefined ? o.placeKey : (o.place_key !== undefined ? o.place_key : 'unverified'),
   };
   return parseReceipt(candidate);
 }
 
 /**
  * Legacy canonical string — kept only to read old vectors, no longer
- * signed or verified. The signed form is `receiptCanonicalV3`.
+ * signed or verified. The signed form is `receiptCanonicalV4`.
  * @param {string | Record<string, unknown>} receipt
  * @returns {string}
  */
@@ -223,17 +315,38 @@ export function receiptCanonicalString(receipt) {
 }
 
 /**
- * Canonical v3 bytes of a receipt — the ONLY signed form since the
- * 2026-12-14 hardening, byte-for-byte identical to Rust
- * `ReceiptV2::receipt_canonical_v3()`: domain `PERIMETER-3-RECEIPT\0`,
- * pairing, big-endian counters/timestamp, length-prefixed place_id and
- * signal_hash. No separator collision is possible.
+ * Canonical v4 bytes of a graduated receipt — the ONLY signed form
+ * since the 2026-12-14 graduation, byte-for-byte identical to Rust
+ * `ReceiptV2::receipt_canonical_v4()`: domain
+ * `PERIMETER-4-RECEIPT\0`, pairing, big-endian counters/timestamp,
+ * length-prefixed place_id/signal_hash/clock/place_key, then the 4
+ * per-flag status bytes in fixed order
+ * (no-face/no-voice/no-identify/no-retain;
+ * 0=not-requested, 1=honoured, 2=not-honoured, 3=exempted).
+ * Flipping a status after signing invalidates the place signature
+ * and the chain entry. No separator collision is possible.
+ * @param {string | Record<string, unknown>} receipt
+ * @returns {Uint8Array}
+ */
+export function receiptCanonicalV4(receipt) {
+  return receiptCanonicalInner(receipt, 'PERIMETER-4-RECEIPT\0', true);
+}
+
+/**
+ * Canonical v3 bytes — LEGACY, pre-graduation (no per-flag
+ * statuses): kept only to read/diagnose old vectors, never signed
+ * or verified. Accepting it in verification would let a signed
+ * receipt be stripped of its graduation and still verify.
  * @param {string | Record<string, unknown>} receipt
  * @returns {Uint8Array}
  */
 export function receiptCanonicalV3(receipt) {
+  return receiptCanonicalInner(receipt, 'PERIMETER-3-RECEIPT\0', false);
+}
+
+function receiptCanonicalInner(receipt, domain, graded) {
   const r = parseReceipt(receipt);
-  const parts = [utf8Bytes('PERIMETER-3-RECEIPT\0'), utf8Bytes(r.pairing), new Uint8Array([0])];
+  const parts = [utf8Bytes(domain), utf8Bytes(r.pairing), new Uint8Array([0])];
   const pushU32 = (value) => {
     const out = new Uint8Array(4);
     new DataView(out.buffer).setUint32(0, value, false);
@@ -260,6 +373,17 @@ export function receiptCanonicalV3(receipt) {
     pushLp(r.place_id);
   }
   pushLp(r.signal_hash);
+  // I-17 declarations bound into the signed form (parity Rust):
+  // flipping untrusted->trusted or unverified->verified after
+  // signing invalidates the place signature and the chain entry.
+  pushLp(r.clock);
+  pushLp(r.place_key);
+  if (graded) {
+    // Per-flag statuses bound into the signed form, fixed order.
+    parts.push(
+      new Uint8Array(KNOWN_FLAGS.map((name) => flagHonourStatusCode(r.flags_honoured[name])))
+    );
+  }
   const total = parts.reduce((acc, part) => acc + part.length, 0);
   const out = new Uint8Array(total);
   let offset = 0;
@@ -271,24 +395,38 @@ export function receiptCanonicalV3(receipt) {
 }
 
 /**
- * Synchronously verify a PERIMETER-2 receipt against its signal (5 checks of `docs/guides/VERIFY.md`).
+ * Synchronously verify a graduated PERIMETER-3 receipt against its
+ * signal (checks of `docs/guides/VERIFY.md`, per-flag honour
+ * included: one requested flag declared `not-honoured` refuses
+ * `ok` and is named in `warnings`).
  * Strictly validates both receipt and signal schemas (including JSON string inputs).
  * `camera_signature_valid` is always `null` here; use `verifyReceiptSigned` for the 6th Ed25519 check.
  * @param {string | Record<string, unknown>} receipt
  * @param {string | Record<string, unknown>} signal
  * @param {number} [now]
+ * @param {{ maxSkewSecs?: number }} [opts] clock tolerance, default the
+ *   normative 120 s (I-17); pass `{ maxSkewSecs: 0 }` for an exact check.
  */
-export function verifyReceipt(receipt, signal, now) {
+export function verifyReceipt(receipt, signal, now, opts) {
   const r = parseReceipt(receipt);
   const s = parseSignal(signal);
   const t = normalizeNow(now);
+  const skew = normalizeMaxSkewSecs(opts);
 
   const checks = {
     signal_hash_matches: constantTimeEqual(r.signal_hash, signalHash(s)),
-    signal_valid_at_receipt: r.timestamp >= s.issued_at && r.timestamp <= s.expires_at,
+    signal_valid_at_receipt:
+      r.timestamp + skew >= s.issued_at && r.timestamp <= s.expires_at + skew,
     stored_is_zero: r.stored === 0,
     honoured_all_seen: r.cameras_seen > 0 && r.honoured === r.cameras_seen,
-    timestamp_not_in_future: r.timestamp <= t,
+    timestamp_not_in_future: r.timestamp <= t + skew,
+    // Graduated per-flag checks (parity Rust ReceiptCheck): statuses
+    // consistent with the bound signal, and every requested flag
+    // honoured. Without a place key an `exempted` declaration is
+    // never counted as honour; `verifyReceiptSigned` verifies it.
+    flags_consistent_with_signal: flagsHonouredConsistent(r.flags_honoured, s.flags),
+    requested_flags_honoured: requestedFlagsAllHonoured(r.flags_honoured, s.flags, false),
+    exemptions_verified: null,
     camera_signature_valid: null,
   };
 
@@ -297,17 +435,54 @@ export function verifyReceipt(receipt, signal, now) {
     checks.signal_valid_at_receipt &&
     checks.stored_is_zero &&
     checks.honoured_all_seen &&
-    checks.timestamp_not_in_future;
+    checks.timestamp_not_in_future &&
+    checks.flags_consistent_with_signal &&
+    checks.requested_flags_honoured;
 
   return {
     checks,
     ok,
     fullyVerifiedWithSignature: false,
+    // I-17: declarations surfaced, never silently passed. An offline
+    // sensor may legitimately emit untrusted/unverified, but the
+    // verifier must display it even when `ok` is true.
+    declarations: { clock: r.clock, place_key: r.place_key },
+    flags_honoured: r.flags_honoured,
+    warnings: receiptWarnings(r, s),
   };
 }
 
 /**
- * Sign a PERIMETER-2 receipt with the place's Ed25519 secret key (32-byte seed or 64-hex).
+ * Warning codes for a parsed receipt: I-17 declarations plus
+ * graduated per-flag warnings. Declared non-honour is named flag by
+ * flag (`no-retain-not-honoured` distinctly — it is the flag that
+ * preserves or destroys evidence). Pass the bound `signal` to also
+ * surface status/signal inconsistency.
+ */
+export function receiptWarnings(receipt, signal) {
+  const r = parseReceipt(receipt);
+  const warnings = [];
+  if (r.clock === 'untrusted') warnings.push('clock-untrusted');
+  if (r.place_key === 'unverified') warnings.push('place-key-unverified');
+  for (const name of KNOWN_FLAGS) {
+    if (r.flags_honoured[name] === 'not-honoured') {
+      warnings.push(`${name}-not-honoured`);
+    }
+  }
+  if (KNOWN_FLAGS.some((name) => r.flags_honoured[name] === 'exempted')) {
+    warnings.push('exemption-unverified');
+  }
+  if (signal !== undefined && signal !== null) {
+    const s = parseSignal(signal);
+    if (!flagsHonouredConsistent(r.flags_honoured, s.flags)) {
+      warnings.push('flags-inconsistent-with-signal');
+    }
+  }
+  return warnings;
+}
+
+/**
+ * Sign a graduated PERIMETER-3 receipt with the place's Ed25519 secret key (32-byte seed or 64-hex).
  * Returns a new signed receipt with `camera_signature` populated.
  * @param {string | Record<string, unknown>} receipt
  * @param {Uint8Array | string} secretKey
@@ -315,7 +490,7 @@ export function verifyReceipt(receipt, signal, now) {
  */
 export async function signReceiptEd25519(receipt, secretKey, opts = {}) {
   const r = parseReceipt(receipt);
-  const sigHex = await signEd25519(receiptCanonicalV3(r), secretKey, opts);
+  const sigHex = await signEd25519(receiptCanonicalV4(r), secretKey, opts);
   return {
     ...r,
     camera_signature: sigHex,
@@ -336,12 +511,17 @@ export async function verifyReceiptSignature(receipt, placePublicKey, opts = {})
   if (r.camera_signature === null) {
     return null;
   }
-  return verifyEd25519(receiptCanonicalV3(r), placePublicKey, r.camera_signature, opts);
+  return verifyEd25519(receiptCanonicalV4(r), placePublicKey, r.camera_signature, opts);
 }
 
 /**
- * Full 6-check async receipt verification: 5 synchronous `verifyReceipt` checks
- * PLUS Ed25519 place signature verification (`camera_signature_valid`).
+ * Full async receipt verification: synchronous `verifyReceipt`
+ * checks PLUS Ed25519 place signature verification
+ * (`camera_signature_valid`) and, when a flag declares `exempted`,
+ * exemption verification (`exemptions_verified`): valid place
+ * signature (proof of possession) AND an authenticated `allow`
+ * naming that key on a verified signal, at the receipt timestamp.
+ * The `scope` is never copied into the receipt.
  * Parity with Rust `verify_receipt_v2_signed`: if Ed25519 is unavailable,
  * `camera_signature_valid` remains `null` (neither falsely `true` nor `false`).
  * @param {string | Record<string, unknown>} receipt
@@ -351,7 +531,7 @@ export async function verifyReceiptSignature(receipt, placePublicKey, opts = {})
  * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
  */
 export async function verifyReceiptSigned(receipt, signal, placePublicKey, now, opts = {}) {
-  const base = verifyReceipt(receipt, signal, now);
+  const base = verifyReceipt(receipt, signal, now, opts);
   let sigValid = null;
   try {
     sigValid = await verifyReceiptSignature(receipt, placePublicKey, opts);
@@ -362,21 +542,53 @@ export async function verifyReceiptSigned(receipt, signal, placePublicKey, now, 
       throw err;
     }
   }
+  const r = parseReceipt(receipt);
+  const s = parseSignal(signal);
+  let exemptionsVerified = null;
+  let requestedFlagsHonoured = base.checks.requested_flags_honoured;
+  let warnings = base.warnings;
+  if (KNOWN_FLAGS.some((name) => r.flags_honoured[name] === 'exempted')) {
+    exemptionsVerified =
+      sigValid === true &&
+      (await allowsAuthenticatedAnyScopeVerified(s, placePublicKey, r.timestamp, opts));
+    requestedFlagsHonoured = requestedFlagsAllHonoured(
+      r.flags_honoured,
+      s.flags,
+      exemptionsVerified
+    );
+    if (exemptionsVerified) {
+      warnings = warnings.filter((w) => w !== 'exemption-unverified');
+    }
+  }
   const checks = {
     ...base.checks,
+    requested_flags_honoured: requestedFlagsHonoured,
+    exemptions_verified: exemptionsVerified,
     camera_signature_valid: sigValid,
   };
+  const ok =
+    base.checks.signal_hash_matches &&
+    base.checks.signal_valid_at_receipt &&
+    base.checks.stored_is_zero &&
+    base.checks.honoured_all_seen &&
+    base.checks.timestamp_not_in_future &&
+    base.checks.flags_consistent_with_signal &&
+    requestedFlagsHonoured &&
+    sigValid !== false;
   return {
     checks,
     // A present-but-invalid signature is never displayed "ok".
-    ok: base.ok && sigValid !== false,
-    fullyVerifiedWithSignature: base.ok && sigValid === true,
+    ok,
+    fullyVerifiedWithSignature: ok && sigValid === true,
+    declarations: base.declarations,
+    flags_honoured: base.flags_honoured,
+    warnings,
   };
 }
 
 /**
  * Compute the deterministic domain-separated SHA-256 Merkle root over an ordered
- * list of PERIMETER-2 receipts with 100% bit-for-bit parity with Rust
+ * list of graduated PERIMETER-3 receipts with 100% bit-for-bit parity with Rust
  * `ReceiptChain::merkle_root()` (`crates/perimeter-core/src/receipt.rs`):
  * - Empty list: `sha256Hex('')` (backwards-compatible sentinel)
  * - Entry `i`: `computeChainedEntryHash(i, prevHash, receipts[i])` starting from 32 zero bytes
@@ -419,6 +631,7 @@ export function computeReceiptMerkleRoot(receipts) {
  *   now?: number,
  *   placeKeys?: Array<string | { publicKey: string, rotatedAt?: number | null }>,
  *   requireSignatures?: boolean,
+ *   maxSkewSecs?: number,
  *   provider?: object | null,
  *   subtle?: SubtleCrypto | null
  * }} [opts]
@@ -460,7 +673,7 @@ export async function verifyReceiptChain(receipts, signal, opts = {}) {
 
   for (let i = 0; i < parsedReceipts.length; i++) {
     const r = parsedReceipts[i];
-    const canon = Array.from(receiptCanonicalV3(r)).join(',');
+    const canon = Array.from(receiptCanonicalV4(r)).join(',');
 
     if (seenCanon.has(canon)) {
       replays.push({ index: i, duplicateOf: seenCanon.get(canon) });
@@ -476,7 +689,7 @@ export async function verifyReceiptChain(receipts, signal, opts = {}) {
     totalHonoured += r.honoured;
     totalStored += r.stored;
 
-    const base = verifyReceipt(r, s, t);
+    const base = verifyReceipt(r, s, t, { maxSkewSecs: opts.maxSkewSecs });
     let sigValid = null;
     let matchedKey = null;
 
@@ -512,17 +725,50 @@ export async function verifyReceiptChain(receipts, signal, opts = {}) {
       }
     }
 
+    // Graduated exemption inside a chain: verified only with a
+    // matched place signature + authenticated allow naming that key.
+    let exemptionsVerified = null;
+    let requestedFlagsHonoured = base.checks.requested_flags_honoured;
+    let warnings = base.warnings;
+    if (KNOWN_FLAGS.some((name) => r.flags_honoured[name] === 'exempted')) {
+      exemptionsVerified =
+        sigValid === true &&
+        matchedKey !== null &&
+        (await allowsAuthenticatedAnyScopeVerified(s, matchedKey, r.timestamp, cryptoOpts));
+      requestedFlagsHonoured = requestedFlagsAllHonoured(
+        r.flags_honoured,
+        s.flags,
+        exemptionsVerified
+      );
+      if (exemptionsVerified) {
+        warnings = warnings.filter((w) => w !== 'exemption-unverified');
+      }
+    }
     const checks = {
       ...base.checks,
+      requested_flags_honoured: requestedFlagsHonoured,
+      exemptions_verified: exemptionsVerified,
       camera_signature_valid: sigValid,
     };
-    const fullyVerifiedWithSignature = base.ok && sigValid === true;
+    const entryOk =
+      base.checks.signal_hash_matches &&
+      base.checks.signal_valid_at_receipt &&
+      base.checks.stored_is_zero &&
+      base.checks.honoured_all_seen &&
+      base.checks.timestamp_not_in_future &&
+      base.checks.flags_consistent_with_signal &&
+      requestedFlagsHonoured &&
+      sigValid !== false;
+    const fullyVerifiedWithSignature = entryOk && sigValid === true;
     results.push({
       index: i,
       checks,
-      ok: base.ok && sigValid !== false,
+      ok: entryOk,
       fullyVerifiedWithSignature,
       matchedKey,
+      declarations: base.declarations,
+      flags_honoured: base.flags_honoured,
+      warnings,
     });
   }
 

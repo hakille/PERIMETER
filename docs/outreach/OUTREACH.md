@@ -2,6 +2,12 @@
 
 > **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](../vision/DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
 
+> **Mise à jour 2026-12-14 :** l'outreach a été envoyé depuis le
+> 2026-12-07 (lieux parisiens et organisations, voir `README.fr.md`
+> et `ROADMAP.md`) ; **aucun lieu n'a accepté, aucun pilote n'a eu
+> lieu**. Les mentions « personne n'a été contacté » ci-dessous
+> décrivent l'état de préparation au 2026-12-07, pas l'état actuel.
+>
 > **✅ Ville choisie : Paris (2026-12-07).**
 > Les 5 premiers lieux parisiens sont prêts dans `PARIS.md`
 > (salle de sport, coworking, maison de quartier, café,

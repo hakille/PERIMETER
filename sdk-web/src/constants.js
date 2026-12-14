@@ -9,8 +9,16 @@ export const SDK_VERSION = '0.7.0';
 /** PERIMETER-1 signal version string (docs/specs/SPEC.md §3.1). */
 export const VERSION = 'PERIMETER-1';
 
-/** PERIMETER-2 receipt & Ed25519 canonical version string (docs/specs/SPEC-V2.md §4.2, §5). */
+/** PERIMETER-2 Ed25519/BLE version string (docs/specs/SPEC-V2.md §4.2). */
 export const VERSION_V2 = 'PERIMETER-2';
+
+/**
+ * Graduated receipt wire version (docs/specs/SPEC-V2.md §5,
+ * graduation 2026-12-14): mandatory per-flag `flags_honoured`,
+ * canonical v4 signed form. The old PERIMETER-2 receipt without
+ * graduation is rejected, never read as honoured.
+ */
+export const RECEIPT_VERSION = 'PERIMETER-3';
 
 /** Unlinkable salted presence commitment version string (v0.7.0). */
 export const COMMITMENT_VERSION = 'PERIMETER-COMMIT-V1';
@@ -46,6 +54,18 @@ export const WINDOW_KEY_LIFETIME_SECS = 900;
  * issued_at required. Revocation = stop emitting + short expiry. */
 export const MAX_SIGNAL_LIFETIME_SECS = 3600;
 
+/** Normative clock tolerance (spec-hardening I-17): ±120 s, inclusive
+ * bounds, applied symmetrically to the validity window
+ * (`issued_at`/`expires_at`) by honouring devices and receipt
+ * verification by default. Valid iff `now + 120 >= issued_at` and
+ * `now <= expires_at + 120` (±119/±120 s valid, ±121 s invalid).
+ * It never extends the 1 h max lifetime, never widens an `allow`
+ * exemption (`until` stays exact — tolerance widens protection, never
+ * exemption), and never applies to signature validity itself.
+ * Callers may choose stricter (down to 0); more than 120 s is
+ * non-conforming and rejected by the high-level JS options. */
+export const CLOCK_TOLERANCE_SECS = 120;
+
 /** Maximum number of allow entries in a signal. */
 export const MAX_ALLOW_ENTRIES = 8;
 
@@ -71,10 +91,36 @@ export const GATT_MAX_PAYLOAD_BYTES = 770;
 /** Maximum total duration of a single ephemeral GATT session in seconds (docs/specs/SPEC-GATT.md §3). */
 export const GATT_SESSION_TIMEOUT_SECS = 5;
 
+/** Maximum receipt JSON size in bytes, any transport (parity Rust). */
+export const MAX_RECEIPT_JSON_BYTES = 768;
+
+/** GATT rate-limit window in seconds (SPEC-GATT.md §3, issue #15). */
+export const GATT_RATE_LIMIT_WINDOW_SECS = 60;
+/** GATT sessions accepted per peer per window: 1 (SPEC-GATT.md §3). */
+export const GATT_RATE_LIMIT_PER_PEER = 1;
+/** Global GATT session-start ceiling per window, all peers combined:
+ * bounds ephemeral_id-rotation floods (parity Rust `GattRateLimiter`). */
+export const GATT_RATE_LIMIT_GLOBAL = 30;
+/** Maximum peers tracked simultaneously by the rate limiter. */
+export const GATT_RATE_LIMIT_MAX_PEERS = 256;
+
 /** Canonical list of PERIMETER-1 protection flags (docs/specs/SPEC.md §4). */
 export const KNOWN_FLAGS = Object.freeze([
   'no-face',
   'no-voice',
   'no-identify',
   'no-retain',
+]);
+
+/**
+ * Closed set of per-flag honour statuses in a graduated receipt
+ * (docs/specs/SPEC-V2.md §5), in canonical v4 byte order
+ * (0 = not-requested, 1 = honoured, 2 = not-honoured, 3 = exempted).
+ * `exempted` is only possible on no-face/no-voice.
+ */
+export const FLAG_HONOUR_STATUSES = Object.freeze([
+  'not-requested',
+  'honoured',
+  'not-honoured',
+  'exempted',
 ]);

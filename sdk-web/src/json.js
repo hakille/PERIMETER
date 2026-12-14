@@ -19,6 +19,10 @@ import { ERROR_CODES, PerimeterError } from './errors.js';
 /** Maximum JSON nesting depth (parity with Rust `MAX_JSON_DEPTH`). */
 export const MAX_JSON_DEPTH = 32;
 
+/** Maximum JSON document size (parity with Rust `MAX_JSON_BYTES`).
+ * Protocol payloads are far smaller (signal/receipt ≤ 768 bytes). */
+export const MAX_JSON_BYTES = 65536;
+
 function fail(message) {
   throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid JSON: ${message}`);
 }
@@ -30,11 +34,30 @@ function fail(message) {
  * @returns {unknown}
  */
 export function parseJsonStrict(input) {
+  return parseJsonStrictDetailed(input).value;
+}
+
+/**
+ * Strict parse plus metadata: `floatPaths` lists the JSON paths whose
+ * number literal used a fraction or exponent (`1.0`, `1e3`). JS numbers
+ * cannot distinguish `1` from `1.0` after parsing, but the Rust parser
+ * can (`Int` vs `Float`) — without this, `expires_at: 1798762500.0`
+ * was accepted by sdk-web and rejected by perimeter-core, exactly the
+ * parser differential I-04 forbids. Protocol validators reject float
+ * literals in integer fields using these paths.
+ * @param {string} input
+ * @returns {{ value: unknown, floatPaths: string[] }}
+ */
+export function parseJsonStrictDetailed(input) {
   if (typeof input !== 'string') {
     fail('expected a string');
   }
+  if (input.length > MAX_JSON_BYTES) {
+    fail(`document exceeds ${MAX_JSON_BYTES} bytes`);
+  }
   let pos = 0;
   const len = input.length;
+  const floatPaths = [];
 
   function skipWs() {
     while (pos < len) {
@@ -44,18 +67,20 @@ export function parseJsonStrict(input) {
     }
   }
 
-  function parseValue(depth) {
+  function parseValue(depth, path) {
+    // Parity with Rust: at most MAX_JSON_DEPTH nested containers (the
+    // 33rd container, at depth 32, is rejected); scalars are fine.
     if (depth > MAX_JSON_DEPTH) fail(`nesting deeper than ${MAX_JSON_DEPTH}`);
     skipWs();
     if (pos >= len) fail('unexpected end of input');
     const c = input[pos];
-    if (c === '{') return parseObject(depth);
-    if (c === '[') return parseArray(depth);
+    if (c === '{') return parseObject(depth, path);
+    if (c === '[') return parseArray(depth, path);
     if (c === '"') return parseString();
     if (c === 't') return parseLiteral('true', true);
     if (c === 'f') return parseLiteral('false', false);
     if (c === 'n') return parseLiteral('null', null);
-    if (c === '-' || (c >= '0' && c <= '9')) return parseNumber();
+    if (c === '-' || (c >= '0' && c <= '9')) return parseNumber(path);
     fail(`unexpected character ${JSON.stringify(c)} at offset ${pos}`);
   }
 
@@ -67,7 +92,8 @@ export function parseJsonStrict(input) {
     fail(`invalid literal at offset ${pos}`);
   }
 
-  function parseObject(depth) {
+  function parseObject(depth, path) {
+    if (depth >= MAX_JSON_DEPTH) fail(`nesting deeper than ${MAX_JSON_DEPTH}`);
     pos++; // {
     const obj = {};
     const seen = new Set();
@@ -85,7 +111,7 @@ export function parseJsonStrict(input) {
       skipWs();
       if (input[pos] !== ':') fail(`expected ':' at offset ${pos}`);
       pos++;
-      const value = parseValue(depth + 1);
+      const value = parseValue(depth + 1, path ? `${path}.${key}` : key);
       // defineProperty so "__proto__" is a plain data key, never a setter.
       Object.defineProperty(obj, key, {
         value,
@@ -106,7 +132,8 @@ export function parseJsonStrict(input) {
     }
   }
 
-  function parseArray(depth) {
+  function parseArray(depth, path) {
+    if (depth >= MAX_JSON_DEPTH) fail(`nesting deeper than ${MAX_JSON_DEPTH}`);
     pos++; // [
     const arr = [];
     skipWs();
@@ -115,7 +142,7 @@ export function parseJsonStrict(input) {
       return arr;
     }
     for (;;) {
-      arr.push(parseValue(depth + 1));
+      arr.push(parseValue(depth + 1, `${path}.${arr.length}`));
       skipWs();
       if (input[pos] === ',') {
         pos++;
@@ -189,7 +216,7 @@ export function parseJsonStrict(input) {
     }
   }
 
-  function parseNumber() {
+  function parseNumber(path) {
     const start = pos;
     if (input[pos] === '-') pos++;
     if (input[pos] === '0') {
@@ -214,13 +241,22 @@ export function parseJsonStrict(input) {
       }
       while (input[pos] >= '0' && input[pos] <= '9') pos++;
     }
-    const value = Number(input.slice(start, pos));
+    const literal = input.slice(start, pos);
+    // Parity with Rust i128: integer literals beyond 39 digits are
+    // rejected, never silently rounded to a float approximation.
+    if (!/[.eE]/.test(literal) && literal.replace('-', '').length > 39) {
+      fail(`integer out of range at offset ${start}`);
+    }
+    if (literal.includes('.') || literal.includes('e') || literal.includes('E')) {
+      floatPaths.push(path);
+    }
+    const value = Number(literal);
     if (!Number.isFinite(value)) fail(`number out of range at offset ${start}`);
     return value;
   }
 
-  const value = parseValue(0);
+  const value = parseValue(0, '');
   skipWs();
   if (pos !== len) fail(`trailing characters at offset ${pos}`);
-  return value;
+  return { value, floatPaths };
 }

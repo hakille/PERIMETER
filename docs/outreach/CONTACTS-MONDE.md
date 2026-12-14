@@ -3,11 +3,11 @@
 > **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](../vision/DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
 
 **Date :** 2026-12-07
-**Statut :** 🟡 **prêt à envoyer, en attente de validation d'Amadou**
+**Statut au 2026-12-07 :** 🟡 prêt à envoyer, en attente de validation d'Amadou. **Mise à jour 2026-12-14 :** la première vague a été envoyée depuis le 2026-12-07 et a reçu des réponses partielles (voir `README.fr.md` et `ROADMAP.md`) ; les mentions « rien n'a été envoyé » ci-dessous décrivent l'état de préparation daté, pas l'état actuel.
 **Projet :** PERIMETER — https://github.com/hakille/PERIMETER
 **Spec :** https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md
 
-> ⚠️ **Rien n'a été envoyé.** Aucun e-mail, formulaire, message ni post
+> ⚠️ **Au 2026-12-07, rien n'avait été envoyé.** Aucun e-mail, formulaire, message ni post
 > n'a été soumis. Ce fichier prépare tout ; Amadou valide le premier
 > lot avant tout envoi.
 >

@@ -89,8 +89,10 @@
     "placeSeedByte": 9,
     "placePublicKey": "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618",
     "receiptCanonical": "PERIMETER-2-RECEIPT|2|2|0|1798761600|cafe-lexemple|30180bb7fea190b8dde1e12db1136a97a16b740f7b0ac3bea8184e98fdc12bfa",
-    "receiptSignature": "6456198fb15b74064b13c7d9632e2bce6ad27d7e2c0b8ce0413d6974ef1f0fbd3656ff6bbfd3baebff6128be8ac46069c7ca54853e63b530d5d54e87148fa807",
-    "signalHash": "30180bb7fea190b8dde1e12db1136a97a16b740f7b0ac3bea8184e98fdc12bfa"
+    "receiptSignature": "40d4f212c1ad83758eff4ddf59b73469a678a4e6e6bb34efafc824249b422f672cf1d6f8f68a18479c57adceea13484fb10b5d9fffa767a52d26c8ef7e7a430d",
+    "signalHash": "30180bb7fea190b8dde1e12db1136a97a16b740f7b0ac3bea8184e98fdc12bfa",
+    "receiptDeclarations": "clock=untrusted, place_key=unverified (I-17 defaults) + flags_honoured all honoured (graduation), bound into canonical v4",
+    "receiptCanonicalV4Hex": "504552494d455445522d342d52454345495054007363656e6500000000020000000200000000000000006b36ec80010000000d636166652d6c6578656d706c65000000403330313830626237666561313930623864646531653132646231313336613937613136623734306637623061633362656138313834653938666463313262666100000009756e747275737465640000000a756e766572696669656401010101"
   },
   "ble": {
     "serviceUuid": "50455249-4D45-5445-5200-000000000001",
@@ -136,33 +138,51 @@
     "signalHash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
     "receipts": [
       {
-        "version": "PERIMETER-2",
+        "version": "PERIMETER-3",
         "pairing": "scene",
         "cameras_seen": 2,
         "honoured": 2,
         "stored": 0,
+        "flags_honoured": {
+          "no-face": "honoured",
+          "no-voice": "honoured",
+          "no-identify": "honoured",
+          "no-retain": "honoured"
+        },
         "timestamp": 1798761600,
         "place_id": "cafe-zone-1",
         "signal_hash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
         "camera_signature": null
       },
       {
-        "version": "PERIMETER-2",
+        "version": "PERIMETER-3",
         "pairing": "scene",
         "cameras_seen": 2,
         "honoured": 2,
         "stored": 0,
+        "flags_honoured": {
+          "no-face": "honoured",
+          "no-voice": "honoured",
+          "no-identify": "honoured",
+          "no-retain": "honoured"
+        },
         "timestamp": 1798761660,
         "place_id": "cafe-zone-2",
         "signal_hash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
         "camera_signature": null
       },
       {
-        "version": "PERIMETER-2",
+        "version": "PERIMETER-3",
         "pairing": "scene",
         "cameras_seen": 2,
         "honoured": 2,
         "stored": 0,
+        "flags_honoured": {
+          "no-face": "honoured",
+          "no-voice": "honoured",
+          "no-identify": "honoured",
+          "no-retain": "honoured"
+        },
         "timestamp": 1798761720,
         "place_id": "cafe-zone-3",
         "signal_hash": "c9053fa49fde438e4f714e0aa470d57bc42ab85b2f9529ed22191d21f0cb25cc",
@@ -170,11 +190,11 @@
       }
     ],
     "entryHashes": [
-      "53aebd68dcab98f0f7d502d9c025a1c0607ad895af106eff08dce1cc7b5ca72c",
-      "c10aedd1e57ba564e0b956f4eec88174d7ac93afe296b86215fc1d4dc6cbb3d9",
-      "b8ba3cb9cb9623b820b8f529810c6ce36b2a9459d225c20ee69887ebdfb43493"
+      "b29caaa5bb4c70f1f7fcc3296414ac5f8c7f30b52869b9ce7a09c59c7726ac63",
+      "4feca28b17ddcf271c98b92057a347a7a51eff31b2840256e7517beffbb4d8b6",
+      "14a1be5fa6c91b5230719274ac2fbefddc82a162fb28db90141b2108c7dc1f42"
     ],
-    "merkleRootHex": "632f1597c5464b94ca41b55aae4a9625f29914430b9e48861aa171a5fa2f0d3f"
+    "merkleRootHex": "c6f75284980417ed13a589803c1d1f97c6d9534e322f76b10ba095c42a795ee2"
   },
   "commitment": {
     "saltHex": "1111111111111111111111111111111111111111111111111111111111111111",

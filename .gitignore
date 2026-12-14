@@ -8,6 +8,7 @@ node_modules/
 
 # Android / Gradle
 apps-native/android/.gradle/
+apps-native/android/.kotlin/
 apps-native/android/build/
 apps-native/android/app/build/
 apps-native/android/local.properties
@@ -28,3 +29,4 @@ Thumbs.db
 *.swo
 .idea/
 .vscode/
+.local-signing/

@@ -229,3 +229,26 @@ SECURITY.md plutôt qu'être découverts par un tiers :
 4. Toute exception (`allow`) non authentifiée est une porte ouverte ;
    toute exception authentifiée crée une identité. Il n'y a pas de
    troisième voie gratuite.
+
+## 9. Addendum passe d'attaque 2026-12-14
+
+Rapport complet : `security/ATTACK-PASS-2026-12-14.md`. Par rapport
+aux lignes ci-dessus (état pré-durcissement) :
+
+- **Rejeu / relais** : durée bornée ≤ 1 h, `issued_at` lié dans la
+  canonique v3, annonce rejetée si expiration > now + 1 h. Reste :
+  rejeu/relais possible dans la fenêtre (pas de challenge-réponse),
+  au pire floutage — un `allow` rejoué/injecté sans signature Ed25519
+  vérifiée ne lève plus rien.
+- **`allow` revendiqué par un tiers** : lié à l'empreinte de la clé
+  du lieu **et** à une signature Ed25519 de fenêtre vérifiée du
+  signal ; ne lève que `no-face`/`no-voice`, scène entière seulement
+  si toutes les sources actives exemptent.
+- **DoS / faux signaux** : rate-limit GATT implémenté dans la
+  référence (1/min/pair + 30/min global) ; faux signal anonyme =
+  déni visuel assumé, borné par portée + expiration.
+- **Latence** : coût CPU parse+vérification mesuré localement
+  (bench, chiffres dans le rapport) ; aucun budget bout-en-bout
+  sans matériel réel — I-08 reste ouvert sur ce point.
+- **Énumération/présence** : inchangé et assumé — signal public,
+  lecture GATT sans appairage, corrélation intra-fenêtre 15 min.

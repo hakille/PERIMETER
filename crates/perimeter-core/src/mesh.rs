@@ -362,7 +362,17 @@ impl SpatialMeshCoordinator {
                 }
             }
 
-            let mut receipt = ReceiptV2::new(1, 1, 0, now_unix, frame_sig_hash.clone());
+            // Reçu gradué : statuts depuis la directive de scène
+            // (demandé vs effectif, exemption authentifiée éventuelle).
+            let scope_exempted = scope_exempted_signals > 0
+                && !directive.effective_flags.no_face
+                && directive.requested_flags.no_face;
+            let mut receipt = ReceiptV2::new(1, 1, 0, now_unix, frame_sig_hash.clone())
+                .with_flags_honoured(crate::receipt::FlagsHonoured::from_policy(
+                    directive.requested_flags,
+                    directive.effective_flags,
+                    scope_exempted,
+                ));
             receipt.place_id = Some(self.place_id.clone());
 
             if let Some(sk) = place_secret {
@@ -570,6 +580,9 @@ mod tests {
         let place_key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
         s.allow
             .push(AllowEntry::for_place("doctor", NOW + 3600, &place_key));
+        #[cfg(feature = "ed25519")]
+        s.sign_ed25519_with(&Ed25519SecretKey::from_bytes([7u8; 32]))
+            .unwrap();
         s
     }
 
@@ -642,14 +655,18 @@ mod tests {
             assert!(e.directive.mute_microphone);
         }
 
-        // MedicalDevice avec scope "doctor" honore allow: doctor (pas de flou visage)
+        // MedicalDevice avec scope "doctor" honore allow: doctor si la
+        // signature Ed25519 du signal est vérifiable ; sinon fail-safe.
         let med = &evals[3];
         assert_eq!(med.kind, SensorKind::MedicalDevice);
-        assert_eq!(med.faces_blurred, 0);
-        assert_eq!(med.scope_exempted_signals, 1);
+        assert_eq!(med.faces_blurred, usize::from(!cfg!(feature = "ed25519")));
+        assert_eq!(
+            med.scope_exempted_signals,
+            usize::from(cfg!(feature = "ed25519"))
+        );
         // allow authentifié lève face/voix, jamais identify/retain (SPEC §5).
         assert!(med.directive.disable_face_recognition);
-        assert!(!med.directive.mute_microphone);
+        assert_eq!(med.directive.mute_microphone, !cfg!(feature = "ed25519"));
         assert!(med.directive.block_scene_recording);
 
         let bundle = mesh.build_audit_bundle();

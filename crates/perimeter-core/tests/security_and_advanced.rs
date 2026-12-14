@@ -44,6 +44,9 @@ fn full_signal() -> Signal {
     let place_key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
     s.allow
         .push(AllowEntry::for_place("doctor", NOW + 3600, &place_key));
+    #[cfg(feature = "ed25519")]
+    s.sign_ed25519_with(&Ed25519SecretKey::from_bytes([7u8; 32]))
+        .unwrap();
     s
 }
 
@@ -122,7 +125,7 @@ fn receipt_u32_wraparound_and_vacuous_zero_cameras_are_blocked() {
     let h = signal_hash(&s);
     // 2^32 == 4294967296 ne doit JAMAIS devenir stored == 0 !
     let wrapped = format!(
-        r#"{{"version":"PERIMETER-2","cameras_seen":1,"honoured":1,"stored":4294967296,"timestamp":{NOW},"place_id":null,"signal_hash":"{h}","camera_signature":null}}"#
+        r#"{{"version":"PERIMETER-3","cameras_seen":1,"honoured":1,"stored":4294967296,"flags_honoured":{{"no-face":"honoured","no-voice":"honoured","no-identify":"honoured","no-retain":"honoured"}},"timestamp":{NOW},"place_id":null,"signal_hash":"{h}","camera_signature":null}}"#
     );
     assert!(ReceiptV2::from_json(&wrapped).is_err());
 
@@ -133,13 +136,16 @@ fn receipt_u32_wraparound_and_vacuous_zero_cameras_are_blocked() {
     assert!(!check.ok());
 
     // Hash en majuscules accepté (comparaison hex insensible à la casse + temps constant)
-    let upper = ReceiptV2::new(2, 2, 0, NOW, h.to_uppercase());
+    let mut upper = ReceiptV2::for_signal(&s, 2, 2, 0, NOW);
+    upper.signal_hash = h.to_uppercase();
     assert!(verify_receipt_v2(&upper, &s, NOW).ok());
 
-    // timestamp < issued_at rejeté sans skew, accepté avec skew suffisant
-    let early = ReceiptV2::new(2, 2, 0, NOW - 5, h);
-    assert!(!verify_receipt_v2(&early, &s, NOW).ok());
+    // timestamp < issued_at : rejeté en contrôle exact (skew 0), accepté
+    // avec skew suffisant et par défaut (tolérance normative 120 s, I-17).
+    let early = ReceiptV2::for_signal(&s, 2, 2, 0, NOW - 5);
+    assert!(!verify_receipt_v2_with_skew(&early, &s, NOW, 0).ok());
     assert!(verify_receipt_v2_with_skew(&early, &s, NOW, 5).ok());
+    assert!(verify_receipt_v2(&early, &s, NOW).ok());
 }
 
 #[test]
@@ -437,10 +443,14 @@ fn policy_openxr_and_overflow_safe_redaction() {
         w: 4,
         h: 4,
     }];
-    // Scope prononcé sans clé : floutage de scène ; allow authentifié : levé.
+    // Scope prononcé sans clé : floutage de scène ; allow authentifié +
+    // signature Ed25519 vérifiée : levé (fail-safe sans le feature).
     assert_eq!(honour_with_scope(&s, Some("doctor"), NOW, &faces), faces);
     let place_key = Ed25519PublicKey::from_hex(&"aa".repeat(32)).unwrap();
-    assert!(honour_with_authenticated_scope(&s, Some("doctor"), &place_key, NOW, &faces).is_empty());
+    assert_eq!(
+        honour_with_authenticated_scope(&s, Some("doctor"), &place_key, NOW, &faces).is_empty(),
+        cfg!(feature = "ed25519")
+    );
 
     let engine = PolicyEngine::new(Some("mall".to_string()));
     assert_eq!(
@@ -625,8 +635,11 @@ fn spatial_mesh_coordinator_and_venue_bundle_end_to_end() {
     assert_eq!(evals[0].faces_blurred, 1);
     assert_eq!(evals[1].faces_blurred, 1);
     assert_eq!(evals[2].faces_blurred, 1);
-    assert_eq!(evals[3].faces_blurred, 0);
-    assert_eq!(evals[3].scope_exempted_signals, 1);
+    assert_eq!(evals[3].faces_blurred, usize::from(!cfg!(feature = "ed25519")));
+    assert_eq!(
+        evals[3].scope_exempted_signals,
+        usize::from(cfg!(feature = "ed25519"))
+    );
 
     let bundle = mesh.build_audit_bundle();
     let verdict = verify_venue_bundle(&bundle, NOW, pk_opt.as_ref());

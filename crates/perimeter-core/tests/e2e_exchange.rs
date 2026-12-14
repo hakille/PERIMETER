@@ -79,7 +79,7 @@ fn exchange_happy_path_person_to_camera_to_receipt() {
     assert_eq!(regions, faces.to_vec());
 
     // 5. Le lieu émet un reçu v2 (non signé sans le flag Ed25519).
-    let mut receipt = ReceiptV2::new(1, 1, 0, NOW, signal_hash(&signal));
+    let mut receipt = ReceiptV2::for_signal(&signal, 1, 1, 0, NOW);
     receipt.place_id = Some("cafe-lexemple".to_string());
     let receipt_json = receipt.to_json();
     let receipt_back = ReceiptV2::from_json(&receipt_json).expect("parse du reçu");
@@ -110,7 +110,7 @@ fn exchange_expired_signal_gets_no_blur_and_receipt_fails() {
     }];
     assert!(honour(&signal, NOW, &faces).is_empty());
 
-    let receipt = ReceiptV2::new(1, 1, 0, NOW, signal_hash(&signal));
+    let receipt = ReceiptV2::for_signal(&signal, 1, 1, 0, NOW);
     let check = verify_receipt_v2(&receipt, &signal, NOW);
     assert!(!check.ok());
     assert!(!check.signal_valid_at_receipt);
@@ -154,7 +154,7 @@ fn exchange_place_signed_receipt_end_to_end() {
     // 5. Le lieu signe le reçu avec sa clé (v0.4).
     let place_secret = Ed25519SecretKey::from_bytes([12u8; 32]);
     let place_key = place_secret.public_key().expect("clé publique du lieu");
-    let mut receipt = ReceiptV2::new(1, 1, 0, NOW, signal_hash(&signal));
+    let mut receipt = ReceiptV2::for_signal(&signal, 1, 1, 0, NOW);
     receipt.place_id = Some("cafe-lexemple".to_string());
     let returned_key = receipt
         .sign_with_place_key(&place_secret)

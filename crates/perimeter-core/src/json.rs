@@ -16,6 +16,12 @@ use std::collections::BTreeMap;
 /// Profondeur maximale d'imbrication acceptée pour les objets et tableaux JSON.
 pub const MAX_JSON_DEPTH: usize = 32;
 
+/// Taille maximale d'un document JSON parsé (octets). Les charges du
+/// protocole sont bien plus petites (signal ≤ 768, reçu ≤ 768, GATT ≤ 770) ;
+/// ce plafond borne l'allocation quand `parse_json` reçoit une entrée
+/// radio/réseau non fiable sans borne propre (passe d'attaque 2026-12-14).
+pub const MAX_JSON_BYTES: usize = 65_536;
+
 /// Valeur JSON RFC 8259.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
@@ -101,6 +107,12 @@ impl JsonValue {
 
 /// Parse un document JSON RFC 8259 complet.
 pub fn parse_json(input: &str) -> Result<JsonValue> {
+    if input.len() > MAX_JSON_BYTES {
+        return Err(Error::InvalidJson(format!(
+            "document JSON de {} octets, maximum {MAX_JSON_BYTES}",
+            input.len()
+        )));
+    }
     let mut parser = Parser::new(input);
     parser.skip_ws();
     let value = parser.parse_value(0)?;

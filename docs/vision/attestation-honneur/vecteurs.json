@@ -1,0 +1,34 @@
+{
+  "note": "Vecteur de test deterministe. Graine publique (32 octets a 0x07) : jamais une vraie cle de lieu. Defi : 16 octets a 0x03.",
+  "venue_public_key_raw": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+  "policy": {
+    "place": "lieu-exemple",
+    "honour": "scene",
+    "zones": [
+      "salle"
+    ],
+    "warn_only": false
+  },
+  "challenge_hex": "03030303030303030303030303030303",
+  "bundle": {
+    "attestation": {
+      "version": "PERIMETER-HONOUR-ATTESTATION-0",
+      "pairing": "scene",
+      "epoch": 1900000,
+      "place_key_fingerprint": "2bfa1a946e0172d11e2c05ca7415da57da9fa050f8ee8908edd50d5d6b6b1ed5",
+      "policy_hash": "ffb1e4e06b7376a635a4d4f3c10460ab1769a9ad2138d210535a97c5400bff02",
+      "flags": {
+        "no-face": "honoured",
+        "no-voice": "honoured",
+        "no-identify": "honoured",
+        "no-retain": "honoured"
+      },
+      "stored": 0,
+      "cameras_seen": 1,
+      "cameras_honoured": 1,
+      "non_honour_reason": null,
+      "challenge_hash": "8d2eb5caabefe5aa7e6d582254a828f4e7e63089c44336259d60a63ab4a8be63"
+    },
+    "signature": "39dd4cba2ed7d04e1fb53a0960d6f2c7ac73551564a3637d2d3c7cd7425ab5007091877f9c56ae3e5f999a2def6a130e8d0d28acb9a6c00caf90ba8530dea201"
+  }
+}

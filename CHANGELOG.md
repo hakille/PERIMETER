@@ -7,6 +7,17 @@ qui reste à tester sur matériel physique — pas de marketing.
 
 ## Non publié — arbre unifié et durcissement (2026-12-14)
 
+**Passe d'attaque sécurité (2026-12-14, rapport
+[`security/ATTACK-PASS-2026-12-14.md`](security/ATTACK-PASS-2026-12-14.md)) :**
+`allow` forgé corrigé (exemption = signature Ed25519 vérifiée +
+empreinte du lieu), annonce BLE expirant en 2106 rejetée, liaison
+annonce ↔ signal et reçu ↔ signal en GATT, différentiels de parseur
+Rust/JS alignés, rate-limit GATT implémenté (1/min/pair + 30/min
+global), fuzzing rejouable déterministe (200 000 itérations release
+sans panic), coût CPU parse+vérification mesuré localement. Restent
+assumés : faux signal = déni visuel borné, relais/rejeu dans la
+fenêtre, énumération de présence à portée radio. Aucun audit externe.
+
 **Réel :**
 
 - **Fusion des deux arbres divergents** en un arbre unifié : base
@@ -37,11 +48,15 @@ qui reste à tester sur matériel physique — pas de marketing.
   `apps-native/BRIDGE.md` restent hors contrat) ; `validate_signal`
   ne rend que `Ok(true)` ou lève `PerimeterError`, jamais `Ok(false)`.
 - **Android BLE branché** : annonce de 31 octets conforme (charge
-  utile 10 octets), 117 vérifications JVM vertes. **Aucun APK, aucun
-  test téléphone/BLE réel.**
-- **Tests : `cargo test --workspace` = 88 verts** au 2026-12-14 ;
-  SDK web : 14 checks + 24 tests verts, parité Rust/JS épinglée par
-  vecteurs d'or.
+  utile 10 octets), 117 vérifications JVM vertes et rejouables
+  (wrapper Gradle 8.9) ; APK debug/release construits et vérifiés
+  hors appareil le 2026-12-14 (debug 9 512 767 o, reproductible
+  bit à bit), **jamais installés, aucun test téléphone/BLE réel.**
+- **Tests : `cargo test --workspace` = 104 verts** au 2026-12-14
+  (passe d'attaque + vecteurs parseur + tolérance horloge ±120 s) ;
+  SDK web : 14 checks + 32 tests verts, parité Rust/JS épinglée par
+  vecteurs d'or ; exemples SDK exécutés par la suite de tests ;
+  type-check TypeScript strict disponible (`npm run typecheck`).
 - **Documentation contributeur (anglais)** : README, CONTRIBUTING,
   CODE_OF_CONDUCT, SECURITY, ROADMAP, architecture, guide build/test,
   templates d'issues et de PR ; le README français est conservé en
@@ -117,7 +132,7 @@ lieu pilote (zéro adoptant), boutiques, audit de sécurité externe.
     vérifiables localement.
   - Machine à états GATT sans-I/O (`GattSession`, repli floutage par
     prudence) + découpage/réassemblage ATT MTU.
-  - Moteur de politique OpenXR (`OpenXrPolicyEngine`) implémentant la
+  - Moteur de politique OpenXR (`evaluate_openxr_frame`) implémentant la
     logique de `SPEC-OPENXR.md` en Rust.
   - Vecteurs d'or inter-langages et déclarations `[Throws]` complétées
     dans `perimeter.udl`.

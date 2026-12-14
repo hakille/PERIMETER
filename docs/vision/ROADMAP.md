@@ -43,14 +43,14 @@ projet :
 
 ## 1. Ce que la v1.0 exige (6 éléments)
 
-| # | Élément v1.0 | Statut (2026-12-08) | Ce qui manque |
+| # | Élément v1.0 | Statut (2026-12-08, mis à jour 2026-12-14 ; référence actuelle : [`ROADMAP.md`](../../ROADMAP.md) à la racine) | Ce qui manque |
 |---|---|---|---|
 | 1 | **Test BLE réel entre 2 téléphones** : annonce de 10 octets reçue à 2–3 m, rotation de l'`ephemeral_id` toutes les 15 min, floutage de toute la scène (tous les visages détectés) déclenché par l'annonce | 🔴 Non fait | 2 téléphones + les apps natives (`apps-native/`, modules BLE corrigés en v0.6, jamais testés sur matériel). À faire par Amadou (voir [`../guides/TEST-PHONE.md`](../guides/TEST-PHONE.md)). |
 | 2 | **Lecture GATT réelle entre 2 téléphones** : signal complet signé lu en ≤ 5 s, vérification Ed25519 côté caméra, déconnexion immédiate | 🔴 Non fait | Même chose : 2 téléphones + apps natives. Format, `GattSession` et découpage ATT MTU testés en Rust seulement (v0.6). |
-| 3 | **Premier lieu qui respecte PERIMETER** : un lieu réel affiche le panneau, publie `.well-known/perimeter`, émet des reçus pendant 1 jour (kit pilote [`../guides/PILOT.md`](../guides/PILOT.md)) | 🔴 Non fait | Ville choisie (**Paris**, 5 lieux vérifiés dans [`../outreach/PARIS.md`](../outreach/PARIS.md)), mais **aucun lieu encore contacté** et aucun pilote 1 jour réalisé. |
-| 4 | **Pont UniFFI généré** : liaisons Swift + Kotlin générées depuis `perimeter.udl`, intégrées dans les apps iOS et Android, tests de parité en CI (même vecteur vérifié par la CLI Rust, iOS et Android) | 🟡 UDL validé (`uniffi 0.28.3`), liaisons non générées | `perimeter.udl` parse OK (commit `e6a6a55`) et enrichi `[Throws]` en v0.6, mais il reste à générer les liaisons Swift/Kotlin, intégrer le XCFramework / les `.so`, et tester sur appareils réels (voir [`../../apps-native/BRIDGE.md`](../../apps-native/BRIDGE.md) §6). |
+| 3 | **Premier lieu qui respecte PERIMETER** : un lieu réel affiche le panneau, publie `.well-known/perimeter`, émet des reçus pendant 1 jour (kit pilote [`../guides/PILOT.md`](../guides/PILOT.md)) | 🔴 Non fait | Ville choisie (**Paris**, 5 lieux vérifiés dans [`../outreach/PARIS.md`](../outreach/PARIS.md)), outreach envoyé depuis le 2026-12-07, mais **aucun lieu n'a accepté** et aucun pilote 1 jour réalisé. |
+| 4 | **Pont UniFFI généré** : liaisons Swift + Kotlin générées depuis `perimeter.udl`, intégrées dans les apps iOS et Android, tests de parité en CI (même vecteur vérifié par la CLI Rust, iOS et Android) | 🟡 Pont intégré et testé côté Rust (2026-12-14), liaisons Swift/Kotlin **générées mais non compilées côté natif** | Contrat canonique `crates/perimeter-uniffi/src/perimeter.udl` (23 fonctions, 17 erreurs) ; il reste à compiler/intégrer les liaisons (XCFramework / `.so`), les tests de parité en CI et les tests sur appareils réels (voir [`../../apps-native/BRIDGE.md`](../../apps-native/BRIDGE.md)). |
 | 5 | **Soumissions aux boutiques** : apps iOS et Android soumises (TestFlight / bêta fermée d'abord), avec la politique `PRIVACY.md` au périmètre honnête ([`../../PRIVACY.md`](../../PRIVACY.md)) | 🔴 Non fait | Comptes développeurs (Apple 99 $/an, Google Play 25 $ une fois — non créés), captures d'écran en français, tests sur appareils réels. Voir [`../guides/STORE.md`](../guides/STORE.md). |
-| 6 | **Vague 1 de l'outreach mondial : réponses** : au moins une réponse, un commentaire ou un aiguillage de la CNIL, du CEPD, du W3C ou de l'IETF — pas un oui/non, mais une discussion engagée | 🔴 Non fait | Validation d'Amadou pour envoyer le premier lot ([`../outreach/CONTACTS-MONDE.md`](../outreach/CONTACTS-MONDE.md), vague 1). À noter : un fil de discussion OpenXR a été ouvert séparément (`KhronosGroup/OpenXR-Docs` #216, [`../specs/SPEC-OPENXR.md`](../specs/SPEC-OPENXR.md)), mais la vague 1 régulateurs/W3C/IETF n'est pas envoyée. |
+| 6 | **Vague 1 de l'outreach mondial : réponses** : au moins une réponse, un commentaire ou un aiguillage de la CNIL, du CEPD, du W3C ou de l'IETF — pas un oui/non, mais une discussion engagée | 🟡 Discussion engagée, pas de revue substantielle | Vague 1 envoyée depuis le 2026-12-07 ; réponses partielles reçues et fil OpenXR ouvert (`KhronosGroup/OpenXR-Docs` #216, [`../specs/SPEC-OPENXR.md`](../specs/SPEC-OPENXR.md)). Manque : un retour technique substantiel ou une revue, pas seulement des accusés de réception (voir [`ROADMAP.md`](../../ROADMAP.md) racine, critère 6). |
 
 **Règle :** la v1.0 n'est déclarée que quand les 6 éléments
 sont cochés. Un seul élément manquant = pas de v1.0. Aucun
@@ -65,7 +65,7 @@ accepté — voir [`PLAN.md`](PLAN.md), critères d'arrêt.
 - Cœur Rust 0.6.0 : architecture modulaire, durcissements sécurité
   (parseur JSON RFC 8259, anti-injection de délimiteurs, `verify_strict`
   Ed25519 + zéroïsation, `KeyRing`, `ReceiptChain` / Merkle,
-  `GattSession` + ATT MTU, `OpenXrPolicyEngine`, vecteurs d'or,
+  `GattSession` + ATT MTU, `evaluate_openxr_frame`, vecteurs d'or,
   `perimeter.udl` validé avec `uniffi 0.28.3`).
 - SDK Web v0.6.0 (`sdk-web/`) : UMD + ESM + TypeScript, BLE/GATT/
   Ed25519/rédaction, parité vérifiée en CI contre `perimeter-core` —

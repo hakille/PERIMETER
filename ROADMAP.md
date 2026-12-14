@@ -12,7 +12,7 @@ below that is "done" is code tested locally/in CI and documentation.
 
 | # | Criterion | Status | What is missing |
 |---|---|---|---|
-| 1 | Real BLE test, 2 phones: advertisement received at 2–3 m, 15-min rotation, scene blurring triggered | 🔴 Not done | Two phones + native apps. Android BLE code is wired (117 JVM checks), no APK, no radio test. |
+| 1 | Real BLE test, 2 phones: advertisement received at 2–3 m, 15-min rotation, scene blurring triggered | 🔴 Not done | Two phones + native apps. Android BLE code is wired (117 JVM checks, Gradle wrapper, APKs built/verified off-device 2026-12-14, never installed), no radio test. |
 | 2 | Real GATT read, 2 phones: full signed signal in ≤ 5 s, Ed25519 verified camera-side, immediate disconnect | 🔴 Not done | Same hardware. Format, session state machine and ATT MTU chunking are Rust-tested only. |
 | 3 | First honouring venue: sign posted, `.well-known/perimeter` published, receipts issued for one day | 🔴 Not done | Paris chosen; outreach sent, no venue has agreed, no pilot day run. |
 | 4 | UniFFI bridge integrated: Swift + Kotlin bindings compiled into iOS/Android apps, parity tests in CI | 🟡 Bindings generated (23 functions), not compiled natively | Xcode/Android builds, XCFramework / `.so`, on-device parity. |
@@ -44,6 +44,8 @@ v1.0 is declared only when all six are checked. No shortcuts.
 
 ## Explicitly not before v1.0
 
-Per-person blurring, EUDI Wallet integration (design note only),
+Per-person blurring (research note only, no promise, no date:
+[`docs/vision/RECHERCHE-V2-PROTECTION-PAR-PERSONNE.md`](docs/vision/RECHERCHE-V2-PROTECTION-PAR-PERSONNE.md)),
+EUDI Wallet integration (design note only),
 centralised revocation, assistant/chat/payments/truth scores, a central
 face database — the last five are not "later", they are never.

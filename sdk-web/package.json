@@ -72,10 +72,16 @@
       "types": "./index.d.ts",
       "import": "./src/wasm-bridge.js"
     },
-    "./honour.js": "./honour.js"
+    "./honour.js": "./honour.js",
+    "./flags": {
+      "types": "./index.d.ts",
+      "import": "./src/flags.js"
+    }
   },
   "files": [
     "src/",
+    "examples/",
+    "test-vectors/",
     "honour.js",
     "honour.cjs",
     "index.d.ts",
@@ -84,7 +90,8 @@
   "scripts": {
     "build:umd": "node scripts/build-umd.mjs",
     "test": "node honour.test.js && node --test test/sdk.test.mjs",
-    "check": "node --check honour.js && node --check honour.cjs && node --check src/index.js && node --check src/merkle.js && node --check src/commitment.js && node --check src/spatial.js && node --check src/wasm-bridge.js"
+    "check": "node --check honour.js && node --check honour.cjs && node --check src/index.js && node --check src/merkle.js && node --check src/commitment.js && node --check src/spatial.js && node --check src/wasm-bridge.js",
+    "typecheck": "tsc --noEmit --strict -p test/types/tsconfig.json"
   },
   "engines": {
     "node": ">=18.0.0"
@@ -103,5 +110,8 @@
     "redaction",
     "web-bluetooth",
     "zero-dependency"
-  ]
+  ],
+  "devDependencies": {
+    "typescript": "6.0.2"
+  }
 }

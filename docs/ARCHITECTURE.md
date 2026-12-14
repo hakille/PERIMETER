@@ -13,7 +13,7 @@ everything else is a reference implementation or a demo of it.
                                          │ ids rotate every 15 min
                                          ▼
    SENSOR (honourer)     ┌────────────────────────────────────────────┐
-   camera / glasses /    │  GATT read: full signed signal ≤512 B, ≤5 s│
+   camera / glasses /    │  GATT read: full signed signal ≤770 B, ≤5 s│
    robot / venue         │  verify (HMAC and/or Ed25519) ── doubt? ──►│ blur anyway
                          │  policy: SCENE MODE                        │
                          │    blur ALL detected faces, identify none, │
@@ -31,9 +31,9 @@ everything else is a reference implementation or a demo of it.
 | `crates/perimeter-core/` | Rust reference implementation + CLI (`example`, `exchange`, `audit`, `vectors`, `*-sim`, `verify`) | Tested, 88 workspace tests green; zero-dependency by default, `ed25519-dalek` behind `--features ed25519`; `forbid(unsafe_code)` |
 | `crates/perimeter-wasm/` | Same core compiled to `wasm32-unknown-unknown`, raw linear-memory ABI, no `wasm-bindgen` | Tested under Node; no BLE access (by design of WASM) |
 | `crates/perimeter-uniffi/` | UniFFI bridge, 23 functions; UDL in `src/perimeter.udl` is the single source of truth | Bindings generated in `apps-native/bindings/`, **not compiled natively** |
-| `sdk-web/` | Zero-dependency JS SDK for cameras (UMD + ESM + TS types) | Golden-vector parity with Rust; 14 checks + 24 tests |
+| `sdk-web/` | Zero-dependency JS SDK for cameras (UMD + ESM + TS types) | Golden-vector parity with Rust; 14 checks + 32 tests |
 | `apps/demo/`, `apps/site/` | PWA demo (blurring simulated; optional local camera) and static site | No build step; not validated as a real sensor |
-| `apps-native/` | Android / iOS / macOS / Windows app code | Android BLE wired (117 JVM checks), **no APK**; others never compiled here; no real-device radio test anywhere |
+| `apps-native/` | Android / iOS / macOS / Windows app code | Android BLE wired (117 JVM checks, Gradle wrapper; APKs built/verified off-device 2026-12-14, never installed; GATT codec cap resynced to 770 B); others never compiled here; no real-device radio test anywhere |
 
 ## Invariants (breaking these breaks the protocol)
 

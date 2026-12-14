@@ -13,7 +13,8 @@
 
 use crate::ble::BleAdvertisement;
 use crate::crypto::Ed25519PublicKey;
-use crate::signal::{Flags, Signal};
+use crate::receipt::FlagsHonoured;
+use crate::signal::{Flags, Signal, CLOCK_TOLERANCE_SECS};
 
 /// Mode d'appariement déclaré par une décision ou un reçu.
 ///
@@ -68,7 +69,8 @@ pub enum RedactionStyle {
 /// l'émetteur, que PERIMETER ne sait pas identifier (SPEC.md §7.1).
 /// Signal invalide/expiré ou sans `no-face` : aucune région.
 pub fn honour(signal: &Signal, now_unix: u64, face_regions: &[Rect]) -> Vec<Rect> {
-    if signal.validate(now_unix).is_err() {
+    // Appareil qui honore : tolérance d'horloge normative ±120 s (I-17).
+    if signal.validate_with_clock_tolerance(now_unix).is_err() {
         return Vec::new();
     }
     if !signal.flags.no_face {
@@ -104,7 +106,7 @@ pub fn honour_with_authenticated_scope(
     now_unix: u64,
     face_regions: &[Rect],
 ) -> Vec<Rect> {
-    if signal.validate(now_unix).is_err() || !signal.flags.no_face {
+    if signal.validate_with_clock_tolerance(now_unix).is_err() || !signal.flags.no_face {
         return Vec::new();
     }
     if let Some(sc) = scope {
@@ -120,6 +122,9 @@ pub fn honour_with_authenticated_scope(
 pub struct PolicyDecision {
     /// Toujours [`PairingMode::Scene`] en v1.
     pub pairing: PairingMode,
+    /// Union des drapeaux demandés par les signaux actifs, avant
+    /// exemption éventuelle : la référence des statuts gradués du reçu.
+    pub requested_flags: Flags,
     pub effective_flags: Flags,
     pub blur_faces: bool,
     pub mute_voice: bool,
@@ -140,6 +145,9 @@ pub struct PolicyEngine {
     /// Clé publique du lieu : sans elle, aucune exemption `allow` n'est
     /// honorée (un `scope` prononcé ne prouve rien).
     pub place_public_key: Option<Ed25519PublicKey>,
+    /// Tolérance d'horloge appliquée à la fenêtre de validité des signaux.
+    /// Défaut : [`CLOCK_TOLERANCE_SECS`] (120 s, I-17) ; `with_skew`
+    /// permet plus strict. L'exemption `allow` reste exacte.
     pub max_skew_secs: u64,
     pub default_style: RedactionStyle,
 }
@@ -155,7 +163,7 @@ impl PolicyEngine {
         Self {
             place_scope,
             place_public_key: None,
-            max_skew_secs: 0,
+            max_skew_secs: CLOCK_TOLERANCE_SECS,
             default_style: RedactionStyle::Blur,
         }
     }
@@ -181,6 +189,7 @@ impl PolicyEngine {
     /// Évalue tous les signaux valides à `now_unix` et consolide les directives.
     pub fn evaluate(&self, signals: &[Signal], now_unix: u64) -> PolicyDecision {
         let mut active_signal_count = 0usize;
+        let mut requested = Flags::default();
         let mut effective = Flags::default();
         let mut any_exempted = false;
         let mut all_exempted = true;
@@ -190,6 +199,7 @@ impl PolicyEngine {
                 continue;
             }
             active_signal_count += 1;
+            requested = requested.union(sig.flags);
             let exempted = match (self.place_scope.as_deref(), &self.place_public_key) {
                 (Some(sc), Some(key)) => sig.allows_authenticated(sc, key, now_unix),
                 _ => false,
@@ -211,6 +221,7 @@ impl PolicyEngine {
         let scope_exempted = active_signal_count > 0 && any_exempted && all_exempted;
         PolicyDecision {
             pairing: PairingMode::Scene,
+            requested_flags: requested,
             effective_flags: effective,
             blur_faces: effective.no_face,
             mute_voice: effective.no_voice,
@@ -219,6 +230,21 @@ impl PolicyEngine {
             active_signal_count,
             scope_exempted,
         }
+    }
+
+    /// Statuts gradués à déclarer dans un reçu pour cette décision
+    /// (SPEC-V2.md §5) : demandé+effectif = `honoured`, levé par
+    /// l'exemption de scène authentifiée = `exempted`
+    /// (no-face/no-voice seulement), sinon `not-honoured` /
+    /// `not-requested`. Le reçu reste lié à un signal par
+    /// `signal_hash` ; pour un reçu par signal, recalculer la
+    /// cohérence contre ce signal (voir SPEC-V2.md §5).
+    pub fn declared_flags_honoured(&self, decision: &PolicyDecision) -> FlagsHonoured {
+        FlagsHonoured::from_policy(
+            decision.requested_flags,
+            decision.effective_flags,
+            decision.scope_exempted,
+        )
     }
 
     /// Retourne les régions de visages à masquer selon la décision multi-signaux.
@@ -319,6 +345,11 @@ pub struct OpenXrFrameDirective {
     pub pairing: PairingMode,
     /// `true` si au moins un signal/annonce valide protège la scène.
     pub scene_protected: bool,
+    /// Union des drapeaux demandés par les sources actives, avant
+    /// exemption : référence des statuts gradués du reçu.
+    pub requested_flags: Flags,
+    /// Union effectivement appliquée après exemption éventuelle.
+    pub effective_flags: Flags,
     pub passthrough_masks: Vec<PassthroughMask>,
     pub block_scene_recording: bool,
     pub block_spatial_mesh_persistence: bool,
@@ -359,17 +390,20 @@ pub fn evaluate_openxr_frame_authenticated(
     now_unix: u64,
     style: RedactionStyle,
 ) -> OpenXrFrameDirective {
+    let mut requested = Flags::default();
     let mut effective = Flags::default();
     let mut scene_protected = false;
 
     for obs in observations {
+        // Tolérance normative ±120 s (I-17), signal et annonce alike ;
+        // l'exemption `allow` ci-dessous reste à borne exacte.
         let valid_signal = obs
             .signal
             .as_ref()
-            .filter(|sig| sig.validate(now_unix).is_ok());
-        let live_adv = obs
-            .advertisement
-            .filter(|adv| !adv.is_expired(now_unix));
+            .filter(|sig| sig.validate_with_clock_tolerance(now_unix).is_ok());
+        let live_adv = obs.advertisement.filter(|adv| {
+            now_unix <= adv.expires_at.saturating_add(CLOCK_TOLERANCE_SECS)
+        });
 
         let exempted = match (valid_signal, place_scope, place_key) {
             (Some(sig), Some(sc), Some(key)) => sig.allows_authenticated(sc, key, now_unix),
@@ -378,6 +412,12 @@ pub fn evaluate_openxr_frame_authenticated(
 
         let mut contribution = Flags::default();
         let mut has_source = false;
+        if let Some(sig) = valid_signal {
+            requested = requested.union(sig.flags);
+        }
+        if let Some(adv) = live_adv {
+            requested = requested.union(adv.flags);
+        }
         if let Some(sig) = valid_signal {
             has_source = true;
             if exempted {
@@ -435,6 +475,8 @@ pub fn evaluate_openxr_frame_authenticated(
     OpenXrFrameDirective {
         pairing: PairingMode::Scene,
         scene_protected,
+        requested_flags: requested,
+        effective_flags: effective,
         passthrough_masks,
         block_scene_recording: effective.no_retain,
         block_spatial_mesh_persistence: effective.no_retain,
@@ -650,6 +692,11 @@ mod tests {
         );
         s.allow
             .push(AllowEntry::for_place("doctor", NOW + 3600, &place_key()));
+        // Exemption allow = signal signé Ed25519 vérifié + clé du lieu.
+        // Sans le feature, le signal reste non signé et rien n'est levé.
+        #[cfg(feature = "ed25519")]
+        s.sign_ed25519_with(&crate::crypto::Ed25519SecretKey::from_bytes([7u8; 32]))
+            .unwrap();
         s
     }
 
@@ -670,15 +717,14 @@ mod tests {
             honour_with_scope(&s, Some("doctor"), NOW, &faces),
             faces.to_vec()
         );
-        // Allow authentifié + bonne clé du lieu -> pas de floutage.
-        assert!(honour_with_authenticated_scope(
-            &s,
-            Some("doctor"),
-            &place_key(),
-            NOW,
-            &faces
-        )
-        .is_empty());
+        // Allow authentifié + bonne clé du lieu + signature Ed25519
+        // vérifiée -> pas de floutage. Sans le feature ed25519 (signal non
+        // signé), fail-safe : floutage maintenu.
+        assert_eq!(
+            honour_with_authenticated_scope(&s, Some("doctor"), &place_key(), NOW, &faces)
+                .is_empty(),
+            cfg!(feature = "ed25519")
+        );
         // Mauvaise clé -> floutage de scène.
         let other = Ed25519PublicKey::from_hex(&"bb".repeat(32)).unwrap();
         assert_eq!(
@@ -703,10 +749,11 @@ mod tests {
         );
 
         let engine = PolicyEngine::new(Some("doctor".to_string())).with_place_key(place_key());
-        // Seul s_allows_doc -> exempté de blur_faces
+        // Seul s_allows_doc -> exempté de blur_faces si sa signature
+        // Ed25519 est vérifiable (feature ed25519), sinon fail-safe.
         let d1 = engine.evaluate(std::slice::from_ref(&s_allows_doc), NOW);
-        assert!(d1.scope_exempted);
-        assert!(!d1.blur_faces);
+        assert_eq!(d1.scope_exempted, cfg!(feature = "ed25519"));
+        assert_eq!(d1.blur_faces, !cfg!(feature = "ed25519"));
         assert_eq!(d1.pairing, PairingMode::Scene);
         // allow ne lève jamais no-identify / no-retain.
         assert!(d1.block_identification);

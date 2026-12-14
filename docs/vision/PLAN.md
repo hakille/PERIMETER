@@ -246,7 +246,7 @@ centralisée.
 - [x] Brouillon de mapping PERIMETER × OpenXR
       (commit `932c20c`, [`../specs/SPEC-OPENXR.md`](../specs/SPEC-OPENXR.md),
       discussion `KhronosGroup/OpenXR-Docs` #216 — aucun accord
-      fabricant) + moteur de politique `OpenXrPolicyEngine` en Rust.
+      fabricant) + moteur de politique `evaluate_openxr_frame` en Rust.
 - [x] Restructuration `docs/{specs,guides,vision,outreach}/` +
       hub [`../README.md`](../README.md), diagramme Mermaid et
       nettoyage des chemins locaux.

@@ -74,7 +74,7 @@ stable — `.well-known/perimeter` est réservé aux lieux, §6.2) :
 | Champ | Type | Obligatoire | Rôle |
 |---|---|---|---|
 | `version` | chaîne | oui | Doit valoir exactement `"PERIMETER-1"`. Toute autre version est rejetée. |
-| `subject` | chaîne | oui | Pseudonyme **éphémère de fenêtre** : `ephemeral-` + 128 bits hex, tourné toutes les 15 min avec l'annonce BLE et la clé présentée (SPEC-V2 §2.4). Jeu de caractères fermé `^[a-z0-9][a-z0-9-]{0,63}$`. Jamais un nom, jamais une photo, jamais stable. |
+| `subject` | chaîne | oui | Pseudonyme **éphémère de fenêtre** : un émetteur conforme génère `ephemeral-` + 128 bits hex, tourné toutes les 15 min avec l'annonce BLE et la clé présentée (SPEC-V2 §2.4). Le parseur de référence n'impose que le jeu de caractères fermé `^[a-z0-9][a-z0-9-]{0,63}$` (les fixtures de test à `subject` court parsent donc, sans être des émetteurs conformes). Jamais un nom, jamais une photo, jamais stable. |
 | `flags` | objet | oui | Les 4 drapeaux (§4). Drapeau absent = `false` ; l'objet `flags` lui-même est obligatoire. |
 | `allow` | tableau | non | Exceptions authentifiées avec expiration (§5), 8 entrées maximum. Défaut : `[]`. |
 | `issued_at` | entier Unix (s) | **oui** | Émission. Obligatoire : sans lui, la durée de vie ne peut pas être bornée. |
@@ -98,14 +98,24 @@ web, parseur JSON strict RFC 8259 des deux côtés) :
   chaîne) ; `expires_at > 2^32−1` rejeté, jamais tronqué ;
 - un signal expiré (`now > expires_at`) ou pas encore valide
   (`now < issued_at`) est **ignoré** par la politique, pas une
-  erreur de parse.
+  erreur de parse. **Tolérance d'horloge (I-17, 2026-12-14)** :
+  la politique applique par défaut une tolérance de **±120 s,
+  bornes incluses** (±120 valide, ±121 ignoré) à `issued_at` et
+  `expires_at`, pour absorber les horloges d'appareils décalées.
+  Elle n'élargit jamais la durée de vie maximale (1 h), jamais
+  l'exemption `allow` (`until` exact) et jamais la vérification
+  de signature ; un appelant peut exiger l'exactitude
+  (`maxSkewSecs: 0` / `validate_at(now, 0)`), et aucune tolérance
+  supérieure à 120 s n'est acceptée.
 
 ### 3.2 Forme canonique signée (v3)
 
 Depuis le durcissement du 2026-12-14, **seule la forme canonique
 v3 est signée et vérifiée** (HMAC comme Ed25519) : encodage
 binaire sans ambiguïté, domaines séparés, chaînes préfixées par
-leur longueur (u32 BE), entiers u64 BE, drapeaux 1 octet chacun.
+leur longueur (u32 BE), entiers u64 BE, drapeaux en 1 octet
+bitmask (bit0 `no-face`, bit1 `no-voice`, bit2 `no-identify`,
+bit3 `no-retain`).
 Elle lie `version`, `subject`, les 4 drapeaux, `issued_at`,
 `expires_at`, l'algorithme effectif, la clé publique présentée
 (ou son absence) et les entrées `allow` triées par
@@ -138,6 +148,15 @@ pas enregistrer. Un drapeau inconnu à `true` est traité comme
 `false` ne déclenche rien). L'extension de la règle aux valeurs
 inconnues des autres champs n'est pas spécifiée en v1 : les
 champs inconnus sont ignorés au parse (§3.1), limite assumée.
+
+**Graduation par drapeau (doctrine anti-abus, 2026-12-14) :**
+les drapeaux n'ont pas le même statut — `no-face` est un flou
+réversible, `no-retain` détruit de la preuve potentielle,
+`no-identify` est absolu, `no-voice` suspend l'audio — et le
+reçu le déclare drapeau par drapeau (`flags_honoured`, SPEC-V2
+§5), jamais par un booléen global « protégé ». Borner l'effet,
+jamais l'émetteur : aucun statut ne nomme ni n'identifie qui a
+émis le signal.
 
 Sémantique des dérivés : les drapeaux portent sur la **scène**,
 donc sur tout dérivé de la scène protégée (transcription,
@@ -188,6 +207,17 @@ publique du lieu :
   une clé ; le lieu prouve qu'il détient le secret en signant le
   reçu avec cette clé (SPEC-V2 §5). Un capteur qui présente la
   clé publique sans le secret ne peut pas produire ce reçu.
+- **Signal signé obligatoire pour exempter** (passe d'attaque
+  2026-12-14) : `place_key_hash` est l'empreinte d'une clé
+  *publique*, donc publique — sans signature du signal, n'importe
+  quel relais peut injecter une entrée `allow` nommant le lieu
+  (ou dégrader un signal signé en signal non signé augmenté d'un
+  `allow`) et lever le floutage. Une exemption n'est donc honorée
+  que si le signal porte une **signature Ed25519 de fenêtre
+  vérifiée** (canonique v3, §3.2) en plus de l'empreinte du lieu.
+  Signal non signé ou signé HMAC (invérifiable par un tiers) :
+  protection honorée, exemption jamais. Une implémentation sans
+  Ed25519 n'accorde aucune exemption (fail-safe : flouter).
 - 8 entrées maximum, doublons interdits ; en pratique la forme
   signée complète tient moins d'entrées authentifiées sous le
   plafond de 768 octets (§3.1), limite effective assumée.
@@ -382,23 +412,32 @@ visages n'est pas dans cette crate.
 
 ## 9. Le reçu
 
-Exemple de reçu **déclaré par l'émetteur** :
+Exemple de reçu **déclaré par l'émetteur**, gradué par drapeau :
 
 ```
 2 caméra(s) vue(s), 2 ont déclaré avoir respecté,
-0 image déclarée stockée
+0 image déclarée stockée ;
+no-face honoré, no-voice honoré, no-identify honoré,
+no-retain NON honoré (déclaré)
 ```
 
-Champs : `pairing` (`"scene"`, §7.1), `cameras_seen`,
-`honoured`, `stored` (déclarés), `timestamp`, `place_id`,
-`signal_hash`, signature du lieu optionnelle. Définitions et
-canonique v3 du reçu : SPEC-V2 §5. Un reçu vérifié prouve la
-correspondance avec un signal et, s'il est signé, l'origine et
-l'intégrité de la déclaration. Il ne prouve pas qu'une caméra
-cachée, non compatible ou malhonnête n'a rien enregistré. Le
-reçu est local ; `signal_hash` est un enregistrement de
-présence : ne pas le journaliser ni le publier brut
-(SPEC-TRANSPARENCY.md).
+Champs : `version` (`"PERIMETER-3"`), `pairing` (`"scene"`,
+§7.1), `cameras_seen`, `honoured`, `stored` (déclarés),
+`flags_honoured` (statut de chaque drapeau : `"honoured"`,
+`"not-honoured"`, `"not-requested"` ou `"exempted"` authentifié
+pour `no-face`/`no-voice` seulement), `timestamp`, `place_id`,
+`signal_hash`, `clock`, `place_key`, signature du lieu
+optionnelle. Définitions, cohérence avec le signal lié et
+canonique v4 du reçu : SPEC-V2 §5 et §5.1. Un seul drapeau
+demandé déclaré non honoré suffit à refuser le verdict
+« respecté », et le vérificateur nomme le drapeau — `no-retain`
+distinctement, car c'est lui qui préserve ou détruit la preuve.
+Un reçu vérifié prouve la correspondance avec un signal et,
+s'il est signé, l'origine et l'intégrité de la déclaration,
+statuts compris. Il ne prouve pas qu'une caméra cachée, non
+compatible ou malhonnête n'a rien enregistré. Le reçu est
+local ; `signal_hash` est un enregistrement de présence : ne
+pas le journaliser ni le publier brut (SPEC-TRANSPARENCY.md).
 
 ## 10. Badge « Lieu qui respecte PERIMETER »
 
@@ -427,6 +466,11 @@ l'entrée — pas besoin d'attendre Meta, Google ou Apple.
   empreinte de clé du lieu, parse JSON strict des deux côtés,
   `.well-known` réservé aux lieux, QR/NFC sans signal de
   personne, révocation par expiration courte (§8.8).
+- **Graduation par drapeau 2026-12-14** : reçu `PERIMETER-3`
+  avec `flags_honoured` obligatoire et canonique de reçu v4
+  (SPEC-V2 §5) ; rupture assumée des reçus `PERIMETER-2` et des
+  signatures de reçu antérieures, avant tout pilote. Le signal
+  PERIMETER-1 ne change pas.
 
 ## Sources (chiffres utilisés dans ce projet)
 
@@ -449,3 +493,8 @@ l'entrée — pas besoin d'attendre Meta, Google ou Apple.
   l'utilisateur. EUDI non intégré à PERIMETER.
 - `robots.txt` : proposé par Martijn Koster, février 1994 ;
   standard de fait en juin 1994 ; RFC 9309 en 2022.
+
+
+## Politique de lieu, non-honneur déclaré, allow durci
+
+Voir `SPEC-PLACE-POLICY.md` (2026-12-14) : politique de lieu signée `PERIMETER-PLACE-1` avec plancher protocolaire (warn-only n'est pas honorer), révocation signée, déclaration de non-honneur `PERIMETER-NON-HONOUR-1`, scopes `allow` opaques et portée minimale. Doctrine : `docs/vision/abus/04-DOCTRINE-ANTI-ABUS.md`.

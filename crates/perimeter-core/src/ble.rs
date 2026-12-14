@@ -5,7 +5,7 @@
 
 use crate::crypto::{hex_encode, hkdf_sha256, zeroize_bytes, Ed25519SecretKey};
 use crate::error::{Error, Result};
-use crate::signal::{Flags, Signal};
+use crate::signal::{Flags, Signal, MAX_CLOCK_SKEW_SECS, MAX_SIGNAL_LIFETIME_SECS};
 use std::fmt;
 
 /// UUID de service BLE PERIMETER-2 (`../../docs/specs/SPEC-V2.md` §2.1).
@@ -101,10 +101,30 @@ impl BleAdvertisement {
     /// (avec tolérance d'horloge `max_skew_secs`).
     pub fn decode_at(bytes: &[u8], now_unix: u64, max_skew_secs: u64) -> Result<Self> {
         let adv = Self::decode(bytes)?;
-        if now_unix > adv.expires_at.saturating_add(max_skew_secs) {
+        adv.validate_at(now_unix, max_skew_secs)?;
+        Ok(adv)
+    }
+
+    /// Vérifie la fenêtre temporelle d'une annonce à `now_unix` : pas
+    /// expirée, et expiration au plus [`MAX_SIGNAL_LIFETIME_SECS`] dans le
+    /// futur. Sans cette borne haute, une annonce forgée expirant en 2106
+    /// (u32 max) était acceptée et pouvait maintenir un floutage de scène
+    /// indéfiniment chez un capteur qui la met en cache (déni visuel
+    /// persistant, passe d'attaque 2026-12-14). La tolérance d'horloge est
+    /// plafonnée à [`MAX_CLOCK_SKEW_SECS`].
+    pub fn validate_at(&self, now_unix: u64, max_skew_secs: u64) -> Result<()> {
+        let skew = max_skew_secs.min(MAX_CLOCK_SKEW_SECS);
+        if now_unix > self.expires_at.saturating_add(skew) {
             return Err(Error::Expired);
         }
-        Ok(adv)
+        if self.expires_at > now_unix.saturating_add(MAX_SIGNAL_LIFETIME_SECS + skew) {
+            return Err(Error::InvalidBleFrame(format!(
+                "annonce BLE : expires_at {} trop loin dans le futur (max now + {} s)",
+                self.expires_at,
+                MAX_SIGNAL_LIFETIME_SECS + skew
+            )));
+        }
+        Ok(())
     }
 
     pub fn is_expired(&self, now_unix: u64) -> bool {

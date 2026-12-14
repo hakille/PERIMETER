@@ -45,7 +45,7 @@ object PerimeterBle {
     /** Taille exacte de la charge utile BLE (SPEC-V2.md §2.2). */
     const val PAYLOAD_LENGTH = 10
     /** Taille maximale d'une charge GATT (2 octets u16 LE + JSON UTF-8). */
-    const val GATT_MAX_PAYLOAD_BYTES = 512
+    const val GATT_MAX_PAYLOAD_BYTES = 770
     /** Durée maximale d'une session GATT en secondes (SPEC-GATT.md §3). */
     const val GATT_SESSION_TIMEOUT_SECS = 5L
     /** Durée de rotation de l'`ephemeral_id` en secondes (15 minutes). */
@@ -125,7 +125,7 @@ object PerimeterBle {
 
     /**
      * Encode un JSON (signal ou reçu) au format GATT (SPEC-GATT.md §2.2) :
-     * `[0..2]` longueur u16 petit-boutiste + `[2..]` JSON UTF-8, max 512 octets.
+     * `[0..2]` longueur u16 petit-boutiste + `[2..]` JSON UTF-8, max 770 octets.
      * Retourne `null` si vide ou > `GATT_MAX_PAYLOAD_BYTES`.
      */
     fun encodeGattPayload(json: String): ByteArray? {
@@ -140,7 +140,7 @@ object PerimeterBle {
 
     /**
      * Décode une charge GATT `[u16 LE len][UTF-8 JSON]`.
-     * Rejette les charges < 2 octets, > 512 octets ou tronquées.
+     * Rejette les charges < 2 octets, > 770 octets ou tronquées.
      */
     fun decodeGattPayload(bytes: ByteArray): String? {
         if (bytes.size < 2) return null
@@ -156,17 +156,25 @@ object PerimeterBle {
 }
 
 /**
- * Mode scène v1 — protection par présence.
+ * Mode scène v1 — protection par présence, jamais par personne.
  *
- * Sémantique décidée pour la v1 : le récepteur ne cherche pas *qui* est
- * protégé dans la scène ; dès qu'un signal PERIMETER valide et non expiré
- * est présent à proximité, la protection s'applique à la scène (floutage).
- * L'`ephemeral_id` vu n'est ni stocké ni journalisé : seuls les drapeaux
- * agrégés et l'instant de dernière vue vivent en mémoire, le temps de la
- * fenêtre de présence.
+ * Sémantique décidée pour la v1 (doctrine anti-abus du 2026-12-14) : le
+ * récepteur ne cherche pas *qui* émet dans la scène ; dès qu'un signal
+ * PERIMETER valide et non expiré est présent à proximité, l'effet
+ * s'applique à la scène entière (tous les visages détectés sont floutés,
+ * y compris ceux de personnes consentantes). On borne l'effet (portée,
+ * durée, réversibilité, déclaration), jamais l'émetteur : aucun compte,
+ * aucune identité, aucun quorum. L'`ephemeral_id` vu n'est ni stocké ni
+ * journalisé : seuls les drapeaux agrégés et l'instant de dernière vue
+ * vivent en mémoire, le temps de la fenêtre de présence.
+ *
+ * Transparence : un récepteur qui honore le déclare — [honourEffects]
+ * dit, drapeau par drapeau, ce qui serait honoré et pourquoi, pour que
+ * l'app affiche sobrement qu'elle floute la scène (ou non) et pour quel
+ * drapeau. Jamais un vague « protégé ».
  */
 object ScenePresence {
-    /** Fenêtre de présence : au-delà sans nouvelle annonce, la scène n'est plus protégée. */
+    /** Fenêtre de présence : au-delà sans nouvelle annonce, le signal n'est plus présent. */
     const val WINDOW_SECS = 15L
 
     /**
@@ -185,9 +193,40 @@ object ScenePresence {
             newFlags
         }
 
-    /** `true` si une présence protégée « no-face » est encore fraîche. */
+    /** `true` si un signal « no-face » frais demande le flou de la scène. */
     fun isSceneProtected(flags: Int?, lastSeenAtUnix: Long, nowUnix: Long): Boolean =
         flags != null &&
             (flags and PerimeterBle.FLAG_NO_FACE) != 0 &&
             nowUnix - lastSeenAtUnix in 0..WINDOW_SECS
+
+    /**
+     * Drapeaux agrégés encore frais, ou `null` si aucun signal n'est
+     * présent dans la fenêtre. Un signal frais sans aucun drapeau rend
+     * `0` (présent, mais rien n'est demandé) — à ne pas confondre avec
+     * l'absence de signal.
+     */
+    fun freshFlags(flags: Int?, lastSeenAtUnix: Long, nowUnix: Long): Int? =
+        if (flags != null && nowUnix - lastSeenAtUnix in 0..WINDOW_SECS) flags else null
+
+    /**
+     * Effets honorés, un par drapeau présent, dans l'ordre de graduation
+     * de la doctrine : `no-face` réversible, `no-voice`, `no-identify`
+     * absolu, `no-retain` le plus fort (il peut empêcher une preuve
+     * d'exister). Sert à l'indicateur d'honneur : l'app déclare ce
+     * qu'elle ferait, drapeau par drapeau, sans savoir qui émet.
+     */
+    fun honourEffects(flags: Int): List<String> = buildList {
+        if (flags and PerimeterBle.FLAG_NO_FACE != 0) {
+            add("no-face : flouter tous les visages de la scène (réversible)")
+        }
+        if (flags and PerimeterBle.FLAG_NO_VOICE != 0) {
+            add("no-voice : ne pas utiliser les voix de la scène")
+        }
+        if (flags and PerimeterBle.FLAG_NO_IDENTIFY != 0) {
+            add("no-identify : n'identifier personne (absolu)")
+        }
+        if (flags and PerimeterBle.FLAG_NO_RETAIN != 0) {
+            add("no-retain : ne rien stocker (le plus fort : peut empêcher une preuve)")
+        }
+    }
 }

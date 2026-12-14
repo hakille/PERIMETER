@@ -32,11 +32,10 @@ import androidx.core.content.ContextCompat
  * Radio BLE Android PERIMETER-2 : émission, scan « mode scène » et serveur
  * GATT signal. Le codec pur vit dans `PerimeterBleCodec.kt`.
  *
- * État honnête : **jamais testé sur un téléphone physique.** Le câblage
- * (cycle de vie, permissions runtime Android 12+, paquet ≤ 31 octets,
- * rotation, arrêt) est codé et compile-vérifié hors appareil ; la radio
- * réelle, la portée et la lecture GATT restent à mesurer sur le Pixel 9
- * (voir `pilot-paris/BLE-TEST-PROTOCOL.md`, partie C).
+ * État honnête : l'émission de l'APK debug a été vérifiée sur le
+ * Pixel 9 d'Amadou le 2026-12-14 (capture). La détection entre deux
+ * appareils (scan mode scène), la portée et la lecture GATT restent
+ * non testées (voir `pilot-paris/BLE-TEST-PROTOCOL.md`, partie C).
  *
  * Format émis (voir `PerimeterBleCodec.kt` pour le détail octet par octet) :
  * paquet primaire de 31 octets exacts (drapeaux Android 3 o + service data
@@ -46,7 +45,9 @@ import androidx.core.content.ContextCompat
  * Rôles, tous optionnels selon les permissions accordées :
  * - `BLUETOOTH_ADVERTISE` : émission de l'annonce (le rôle principal).
  * - `BLUETOOTH_SCAN` : scan filtré PERIMETER → réaction mode scène
- *   (protection par présence, `ScenePresence`).
+ *   (flou de la scène entière, jamais d'une personne, `ScenePresence`)
+ *   et indicateur d'honneur : l'app déclare qu'elle flouterait la
+ *   scène et pour quel drapeau.
  * - `BLUETOOTH_CONNECT` : serveur GATT lecture seule `...0002` servant le
  *   signal JSON courant (SPEC-GATT.md §2–4), sans appairage. La
  *   caractéristique reçu `...0003` n'est **pas** servie en v1.

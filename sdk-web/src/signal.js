@@ -8,16 +8,18 @@
  */
 
 import {
+  CLOCK_TOLERANCE_SECS,
   ED25519_GRACE_SECS,
   ED25519_KEY_LIFETIME_SECS,
   KNOWN_FLAGS,
   MAX_ALLOW_ENTRIES,
   MAX_SIGNAL_JSON_BYTES,
   MAX_SIGNAL_LIFETIME_SECS,
+  PAIRING_MODE_SCENE,
   VERSION,
   VERSION_V2,
 } from './constants.js';
-import { parseJsonStrict } from './json.js';
+import { parseJsonStrictDetailed } from './json.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import {
   bytesToHex,
@@ -82,6 +84,30 @@ export function normalizeNow(now) {
 }
 
 /**
+ * Resolve a `maxSkewSecs` option: default is the normative
+ * `CLOCK_TOLERANCE_SECS` (120 s, I-17). Stricter values (0..=120) are
+ * honoured; more than the normative tolerance is non-conforming and
+ * rejected rather than silently applied.
+ * @param {{ maxSkewSecs?: number } | number | undefined | null} opts
+ * @returns {number}
+ */
+export function normalizeMaxSkewSecs(opts) {
+  const value =
+    typeof opts === 'number'
+      ? opts
+      : opts && opts.maxSkewSecs !== undefined
+        ? opts.maxSkewSecs
+        : CLOCK_TOLERANCE_SECS;
+  if (!isUnsignedSafeInt(value) || value > CLOCK_TOLERANCE_SECS) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      `maxSkewSecs must be an integer in 0..=${CLOCK_TOLERANCE_SECS} (normative clock tolerance)`
+    );
+  }
+  return value;
+}
+
+/**
  * Compare two strings lexicographically by UTF-8 byte order (matching Rust `str::cmp`).
  * @param {string} a
  * @param {string} b
@@ -98,12 +124,19 @@ export function compareUtf8(a, b) {
 }
 
 function parseJsonObject(input, label) {
+  return parseJsonObjectDetailed(input, label).obj;
+}
+
+function parseJsonObjectDetailed(input, label) {
   let obj;
+  let floatPaths = [];
   if (typeof input === 'string') {
     // Strict RFC 8259 parser (duplicate keys rejected): JSON.parse would
     // silently keep the last duplicate — a parser differential (I-04).
     try {
-      obj = parseJsonStrict(input);
+      const detailed = parseJsonStrictDetailed(input);
+      obj = detailed.value;
+      floatPaths = detailed.floatPaths;
     } catch (e) {
       if (e instanceof PerimeterError) throw e;
       throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid ${label} JSON: ${e.message}`);
@@ -114,7 +147,20 @@ function parseJsonObject(input, label) {
   if (!isPlainObject(obj)) {
     throw new PerimeterError(ERROR_CODES.INVALID_JSON, `Invalid ${label}: expected JSON object`);
   }
-  return obj;
+  return { obj, floatPaths };
+}
+
+/**
+ * Reject a float literal (`1.0`, `1e3`) in an integer field: Rust reads
+ * it as `Float` and rejects, JS numbers alone cannot tell (I-04).
+ */
+export function rejectFloatLiteral(floatPaths, path, label) {
+  if (floatPaths.includes(path)) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      `Invalid ${label}: expected integer literal, not a float/exponent literal`
+    );
+  }
 }
 
 /**
@@ -128,15 +174,33 @@ export function parseSignal(input) {
       `Signal JSON exceeds ${MAX_SIGNAL_JSON_BYTES} bytes (any transport)`
     );
   }
-  const obj = parseJsonObject(input, 'signal');
+  const { obj, floatPaths } = parseJsonObjectDetailed(input, 'signal');
+  rejectFloatLiteral(floatPaths, 'expires_at', 'expires_at');
+  rejectFloatLiteral(floatPaths, 'issued_at', 'issued_at');
 
   if (obj.version === undefined || obj.version === null) {
     throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: version');
+  }
+  if (typeof obj.version !== 'string') {
+    throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid version: expected string');
   }
   if (obj.version !== VERSION) {
     throw new PerimeterError(
       ERROR_CODES.UNSUPPORTED_VERSION,
       `Unsupported signal version: ${String(obj.version)}`
+    );
+  }
+  // `pairing` is not a v1 signal field (scene mode by construction), but
+  // an explicit claim of another mode — "person" — is never silently
+  // ignored (parity with Rust `Signal::from_json`).
+  if (
+    obj.pairing !== undefined &&
+    obj.pairing !== null &&
+    obj.pairing !== PAIRING_MODE_SCENE
+  ) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      'Invalid pairing: must be "scene" in v1 (no per-person mode)'
     );
   }
 
@@ -156,10 +220,16 @@ export function parseSignal(input) {
   if (obj.expires_at === undefined || obj.expires_at === null) {
     throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: expires_at');
   }
-  if (!isUnsignedSafeInt(obj.expires_at) || obj.expires_at > 0xffffffff) {
+  if (!isUnsignedSafeInt(obj.expires_at)) {
     throw new PerimeterError(
       ERROR_CODES.INVALID_JSON,
-      'Invalid expires_at: expected unsigned 32-bit integer (rejected, never truncated)'
+      'Invalid expires_at: expected non-negative safe integer'
+    );
+  }
+  if (obj.expires_at > 0xffffffff) {
+    throw new PerimeterError(
+      ERROR_CODES.TIMESTAMP_OUT_OF_RANGE,
+      'Invalid expires_at: exceeds unsigned 32-bit range (rejected, never truncated)'
     );
   }
 
@@ -187,7 +257,7 @@ export function parseSignal(input) {
 
   // Flags: reject non-object; enforce strict booleans on known flags;
   // Golden Rule (SPEC.md §4): any unknown truthy flag sets `no-retain = true`.
-  if (obj.flags === undefined || obj.flags === null) {
+  if (obj.flags === undefined) {
     throw new PerimeterError(ERROR_CODES.MISSING_FIELD, 'Missing required field: flags');
   }
   let rawFlags = {};
@@ -254,6 +324,7 @@ export function parseSignal(input) {
           `Missing required field: allow[${i}].until`
         );
       }
+      rejectFloatLiteral(floatPaths, `allow.${i}.until`, `allow[${i}].until`);
       if (!isUnsignedSafeInt(entry.until)) {
         throw new PerimeterError(
           ERROR_CODES.INVALID_JSON,
@@ -409,13 +480,64 @@ export function serializeSignal(signal, opts = {}) {
 
 /**
  * Returns `true` if `signal` is expired at `now` (Unix seconds, floored).
+ * Exact by default (`now == expires_at` is still valid); pass
+ * `{ maxSkewSecs }` to apply a clock tolerance explicitly. Honouring
+ * decisions (`decide`, `mergeSignals`) apply the normative 120 s
+ * tolerance by default — see `CLOCK_TOLERANCE_SECS`.
  * @param {string | Record<string, unknown>} signal
  * @param {number} [now]
+ * @param {{ maxSkewSecs?: number }} [opts]
  * @returns {boolean}
  */
-export function isExpired(signal, now) {
+export function isExpired(signal, now, opts) {
   const s = parseSignal(signal);
-  return normalizeNow(now) > s.expires_at;
+  const skew = opts === undefined ? 0 : normalizeMaxSkewSecs(opts);
+  return normalizeNow(now) > s.expires_at + skew;
+}
+
+/**
+ * Validate a signal's validity window at `now` with clock tolerance
+ * (I-17, parity with Rust `Signal::validate_at` /
+ * `validate_with_clock_tolerance`). Default tolerance is the normative
+ * ±120 s inclusive: valid iff `now + skew >= issued_at` and
+ * `now <= expires_at + skew`. Throws `NOT_YET_VALID` / `EXPIRED`
+ * outside the window; returns the parsed signal inside it. Tolerance
+ * never extends the 1 h lifetime bound (checked at parse) and never
+ * widens an `allow` exemption.
+ * @param {string | Record<string, unknown>} signal
+ * @param {number} [now]
+ * @param {{ maxSkewSecs?: number }} [opts]
+ */
+export function validateSignalAt(signal, now, opts) {
+  const s = parseSignal(signal);
+  const t = normalizeNow(now);
+  const skew = normalizeMaxSkewSecs(opts);
+  if (t + skew < s.issued_at) {
+    throw new PerimeterError(
+      ERROR_CODES.NOT_YET_VALID,
+      'Signal not yet valid (issued_at is in the future beyond clock tolerance)'
+    );
+  }
+  if (t > s.expires_at + skew) {
+    throw new PerimeterError(ERROR_CODES.EXPIRED, 'Signal expired');
+  }
+  return s;
+}
+
+/** Boolean form of `validateSignalAt` (structural parse errors still throw). */
+export function isSignalValidAt(signal, now, opts) {
+  try {
+    validateSignalAt(signal, now, opts);
+    return true;
+  } catch (e) {
+    if (
+      e instanceof PerimeterError &&
+      (e.code === ERROR_CODES.EXPIRED || e.code === ERROR_CODES.NOT_YET_VALID)
+    ) {
+      return false;
+    }
+    throw e;
+  }
 }
 
 /**
@@ -455,11 +577,17 @@ export function placeKeyHash(placePublicKey) {
 }
 
 /**
- * Returns `true` if an authenticated `allow` entry authorizes `scope` for
- * the place holding `placePublicKey`, within its window. The sensor must
- * additionally prove possession of the secret via a signed receipt the
- * person can verify; this checks the fingerprint binding, not possession.
- * An entry without `place_key_hash` is never honoured.
+ * Binding check ONLY: returns `true` if an `allow` entry names `scope`
+ * and the fingerprint of `placePublicKey`, within its window.
+ *
+ * ⚠️ This is NOT sufficient to lift blurring (attack pass 2026-12-14):
+ * `place_key_hash` is the fingerprint of a PUBLIC key, hence public —
+ * any relay can inject such an entry into an unsigned signal. Exemption
+ * requires a verified Ed25519 window signature on the signal itself:
+ * use `allowsAuthenticatedVerified` (async), or `decideVerified`.
+ * `decide()` therefore only exempts with `opts.signalVerified === true`.
+ * Clock tolerance never widens this exemption: `now` must lie in
+ * `[issued_at, until]` exactly, even when honoured within ±120 s.
  * @param {string | Record<string, unknown>} signal
  * @param {string} scope
  * @param {string | Uint8Array} placePublicKey
@@ -479,6 +607,75 @@ export function allowsAuthenticated(signal, scope, placePublicKey, now) {
       a.place_key_hash !== null &&
       constantTimeEqual(a.place_key_hash, expected)
   );
+}
+
+/**
+ * Full exemption check (parity Rust `Signal::allows_authenticated`):
+ * binding (`allowsAuthenticated`) AND a verified Ed25519 window
+ * signature on the signal. Unsigned or HMAC-only signals never exempt —
+ * HMAC is unverifiable by a third-party sensor. Async because WebCrypto
+ * Ed25519 verification is async.
+ * @param {string | Record<string, unknown>} signal
+ * @param {string} scope
+ * @param {string | Uint8Array} placePublicKey
+ * @param {number} [now]
+ * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+ * @returns {Promise<boolean>}
+ */
+export async function allowsAuthenticatedVerified(signal, scope, placePublicKey, now, opts = {}) {
+  const s = parseSignal(signal);
+  if (!allowsAuthenticated(s, scope, placePublicKey, now)) return false;
+  try {
+    return (await verifySignalEd25519(s, opts)) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Scope-less binding check, for verifying an exemption declared in a
+ * graduated receipt (docs/specs/SPEC-V2.md §5): the receipt does not
+ * copy the `scope` (it can reveal a context, e.g. health), so the
+ * exemption is bound to the place KEY — an authenticated `allow`
+ * entry naming this key's fingerprint, inside its exact window.
+ * Binding only, like `allowsAuthenticated`: use
+ * `allowsAuthenticatedAnyScopeVerified` for the full check.
+ * @param {string | Record<string, unknown>} signal
+ * @param {string | Uint8Array} placePublicKey
+ * @param {number} [now]
+ * @returns {boolean}
+ */
+export function allowsAuthenticatedAnyScope(signal, placePublicKey, now) {
+  const s = parseSignal(signal);
+  const t = normalizeNow(now);
+  if (t < s.issued_at || t > s.expires_at) return false;
+  const expected = placeKeyHash(placePublicKey);
+  return s.allow.some(
+    (a) =>
+      t <= a.until &&
+      a.place_key_hash !== null &&
+      constantTimeEqual(a.place_key_hash, expected)
+  );
+}
+
+/**
+ * Full scope-less exemption check (parity Rust
+ * `Signal::allows_authenticated_any_scope`): binding to the place
+ * key AND a verified Ed25519 window signature on the signal.
+ * @param {string | Record<string, unknown>} signal
+ * @param {string | Uint8Array} placePublicKey
+ * @param {number} [now]
+ * @param {{ provider?: object | null, subtle?: SubtleCrypto | null }} [opts]
+ * @returns {Promise<boolean>}
+ */
+export async function allowsAuthenticatedAnyScopeVerified(signal, placePublicKey, now, opts = {}) {
+  const s = parseSignal(signal);
+  if (!allowsAuthenticatedAnyScope(s, placePublicKey, now)) return false;
+  try {
+    return (await verifySignalEd25519(s, opts)) === true;
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -12,8 +12,9 @@
  *   (odd levels duplicate the trailing node, matching `ReceiptChain::merkle_root`).
  */
 
-import { PAIRING_MODE_SCENE, VERSION_V2 } from './constants.js';
-import { parseJsonStrict } from './json.js';
+import { KNOWN_FLAGS, PAIRING_MODE_SCENE, RECEIPT_VERSION } from './constants.js';
+import { flagHonourStatusCode, parseFlagsHonoured } from './flags.js';
+import { parseJsonStrictDetailed } from './json.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import {
   bytesToHex,
@@ -29,6 +30,7 @@ import {
   isPlainObject,
   isUint32,
   isUnsignedSafeInt,
+  rejectFloatLiteral,
 } from './signal.js';
 
 const MERKLE_LEAF_DOMAIN = utf8Bytes('PERIMETER-MERKLE-LEAF\0');
@@ -88,20 +90,27 @@ function merkleWriteU64Be(buf, offset, value) {
 }
 
 /**
- * Normalize a ReceiptV2 input (object or JSON string) into its canonical string
- * and optional 64-byte Ed25519 signature bytes, matching `crates/perimeter-core/src/receipt.rs`.
+ * Normalize a graduated PERIMETER-3 receipt input (object or JSON
+ * string) into its canonical v4 bytes and optional 64-byte Ed25519
+ * signature bytes, matching `crates/perimeter-core/src/receipt.rs`.
  */
 function merkleExtractReceiptFields(receipt) {
   let obj;
+  let floatPaths = [];
   if (typeof receipt === 'string') {
-    obj = parseJsonStrict(receipt);
+    const detailed = parseJsonStrictDetailed(receipt);
+    obj = detailed.value;
+    floatPaths = detailed.floatPaths;
   } else {
     obj = receipt;
+  }
+  for (const field of ['cameras_seen', 'honoured', 'stored', 'timestamp']) {
+    rejectFloatLiteral(floatPaths, field, field);
   }
   if (!isPlainObject(obj)) {
     throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid receipt: expected JSON object');
   }
-  if (obj.version !== VERSION_V2) {
+  if (obj.version !== RECEIPT_VERSION) {
     throw new PerimeterError(
       obj.version === undefined || obj.version === null
         ? ERROR_CODES.MISSING_FIELD
@@ -168,10 +177,12 @@ function merkleExtractReceiptFields(receipt) {
     }
     sigBytes = hexToBytes(obj.camera_signature, 64, ERROR_CODES.BAD_SIGNATURE);
   }
-  // Canonical v3 bytes (the signed form), parity with Rust
-  // ReceiptV2::receipt_canonical_v3 — no separator collisions.
+  // Graduated per-flag declaration, strict (parity parseReceipt).
+  const flagsHonoured = parseFlagsHonoured(obj.flags_honoured);
+  // Canonical v4 bytes (the signed form), parity with Rust
+  // ReceiptV2::receipt_canonical_v4 — no separator collisions.
   const parts = [
-    utf8Bytes('PERIMETER-3-RECEIPT\0'),
+    utf8Bytes('PERIMETER-4-RECEIPT\0'),
     utf8Bytes(PAIRING_MODE_SCENE),
     new Uint8Array([0]),
   ];
@@ -201,6 +212,28 @@ function merkleExtractReceiptFields(receipt) {
     pushLp(placeId);
   }
   pushLp(obj.signal_hash.toLowerCase());
+  // I-17 declarations bound into the signed canonical form (parity Rust
+  // `ReceiptV2::receipt_canonical_v4` / sdk-web `receiptCanonicalV4`):
+  // absent reads as the honest defaults, anything else is rejected.
+  const clock = obj.clock === undefined || obj.clock === null ? 'untrusted' : obj.clock;
+  if (clock !== 'trusted' && clock !== 'untrusted') {
+    throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'Invalid clock: must be "trusted" or "untrusted"');
+  }
+  const placeKey =
+    obj.place_key === undefined || obj.place_key === null ? 'unverified' : obj.place_key;
+  if (placeKey !== 'verified' && placeKey !== 'unverified') {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_JSON,
+      'Invalid place_key: must be "verified" or "unverified"'
+    );
+  }
+  pushLp(clock);
+  pushLp(placeKey);
+  // Per-flag statuses bound into the chain entry, fixed order:
+  // flipping no-retain not-honoured -> honoured breaks the chain.
+  parts.push(
+    new Uint8Array(KNOWN_FLAGS.map((name) => flagHonourStatusCode(flagsHonoured[name])))
+  );
   const canonicalBytes = new Uint8Array(parts.reduce((acc, part) => acc + part.length, 0));
   let offset = 0;
   for (const part of parts) {
@@ -245,15 +278,15 @@ export function merkleNodeHash(left32, right32) {
 }
 
 /**
- * Compute the domain-separated hash-chained entry digest for a `ReceiptV2` at `seq`.
+ * Compute the domain-separated hash-chained entry digest for a graduated receipt at `seq`.
  * Bit-for-bit identical to Rust `compute_chain_entry_hash` (`crates/perimeter-core/src/receipt.rs`):
  *
  *   SHA-256(
  *     "PERIMETER-CHAIN-ENTRY\0"
  *     || u64_be(seq)
  *     || prev_hash_32
- *     || u32_be(canon_v3.length)
- *     || canon_v3
+ *     || u32_be(canon_v4.length)
+ *     || canon_v4
  *     || (sig ? [1, ...sig_64] : [0])
  *   )
  *

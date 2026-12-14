@@ -3,7 +3,11 @@
 > **Sémantique v1 — mode scène (décision du 2026-12-14) :** signal valide entendu à proximité ⇒ toute la scène est protégée, tous les visages détectés sont floutés, aucune identité n'est retenue. La protection par personne est une feuille de route v2+, jamais une promesse v1. Référence : [`DECISION-SEMANTIQUE.md`](../vision/DECISION-SEMANTIQUE.md). Les sections historiques ci-dessous se lisent sous cette règle ; adoption actuelle : zéro, aucun test BLE entre appareils réels, aucun pilote réalisé.
 
 **Date :** 2026-12-07 — **Ville d'Amadou : Paris.**
-**Statut : personne n'a été contacté.** Aucun e-mail, formulaire,
+**Statut au 2026-12-07 : personne n'avait été contacté.** Mise à
+jour 2026-12-14 : l'outreach parisien a été envoyé depuis, aucun
+lieu n'a accepté et aucun pilote n'a eu lieu (voir `README.fr.md`
+et `ROADMAP.md`) ; le suivi ci-dessous reste l'état de préparation
+daté. Aucun e-mail, formulaire,
 message ni appel envoyé ; aucun lieu n'a accepté quoi que ce soit.
 Ce fichier prépare les contacts — Amadou choisit les 3 premiers,
 et seulement ensuite on envoie.

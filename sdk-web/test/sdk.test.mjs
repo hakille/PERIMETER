@@ -241,7 +241,7 @@ test('Signal enforces strict unsigned integers, issued_at <= expires_at, non-coe
   for (const badFlags of [null, [], 'no-face', 123, true]) {
     assert.throws(
       () => SDK.parseSignal({ version: 'PERIMETER-1', subject: 'x', issued_at: 0, expires_at: 100, flags: badFlags }),
-      { code: badFlags === null ? 'MISSING_FIELD' : 'INVALID_FLAG' }
+      { code: 'INVALID_FLAG' }
     );
   }
   // Non-boolean known flag rejected
@@ -426,12 +426,16 @@ test('GATT framing enforces <= 770 bytes, fatal UTF-8, exact length, signal/rece
 // 5. ReceiptV2 Strict Validation, Signed Verification, Chain Audit & Merkle Root
 // ============================================================================
 
-test('ReceiptV2 rejects delimiter injection in place_id, u32 overflow, negative/float counters, null timestamp, bad hex', () => {
+test('Graduated receipt rejects delimiter injection in place_id, u32 overflow, negative/float counters, null timestamp, bad hex', () => {
   const base = {
-    version: 'PERIMETER-2',
+    version: 'PERIMETER-3',
     cameras_seen: 2,
     honoured: 2,
     stored: 0,
+    flags_honoured: {
+      'no-face': 'honoured', 'no-voice': 'honoured',
+      'no-identify': 'honoured', 'no-retain': 'honoured',
+    },
     timestamp: NOW,
     place_id: 'cafe-lexemple',
     signal_hash: vectors.signal.signalHash,
@@ -745,9 +749,10 @@ test('Hardening: scene mode, authenticated allow, bounded lifetime, rotation', (
   // Scene: every face blurred; scope word alone lifts nothing.
   assert.equal(SDK.decide(patient, NOW, faces).regions.length, 2);
   assert.equal(SDK.decide(patient, NOW, faces, { scope: 'doctor' }).blur, true);
+  // Unsigned allow naming the (public) place fingerprint lifts nothing.
   assert.equal(
     SDK.decide(patient, NOW, faces, { scope: 'doctor', placePublicKey: placeKey }).blur,
-    false
+    true
   );
   assert.equal(SDK.allows(patient, 'doctor', NOW), false);
   assert.equal(SDK.allowsAuthenticated(patient, 'doctor', placeKey, NOW), true);
@@ -806,4 +811,377 @@ test('Hardening: scene mode, authenticated allow, bounded lifetime, rotation', (
     () => SDK.parseReceipt({ ...receipt, pairing: 'person' }),
     { code: 'INVALID_JSON' }
   );
+});
+
+// ============================================================================
+// 11. Normative parser vectors (shared Rust/JS, issue #10) + clock
+//     tolerance & receipt declarations (I-17, issue #12) + examples (#5)
+// ============================================================================
+
+test('Parser vectors: sdk-web passes every shared normative vector', () => {
+  const doc = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'test-vectors', 'parser-vectors.json'), 'utf8')
+  );
+  assert.ok(doc.signal_vectors.length + doc.receipt_vectors.length >= 30);
+  for (const [kind, parse] of [['signal', SDK.parseSignal], ['receipt', SDK.parseReceipt]]) {
+    for (const v of doc[`${kind}_vectors`]) {
+      if (v.expect.accept) {
+        const out = parse(v.input);
+        if (v.expect.subject) assert.equal(out.subject, v.expect.subject, v.id);
+        if (v.expect.flags) assert.deepEqual(out.flags, v.expect.flags, v.id);
+        if (v.expect.allow_count !== undefined) assert.equal(out.allow.length, v.expect.allow_count, v.id);
+        if (v.expect.sig_alg) assert.equal(out.sig_alg, v.expect.sig_alg, v.id);
+        if (v.expect.public_key) assert.equal(out.public_key, v.expect.public_key, v.id);
+        if (v.expect.clock) assert.equal(out.clock, v.expect.clock, v.id);
+        if (v.expect.place_key) assert.equal(out.place_key, v.expect.place_key, v.id);
+      } else {
+        assert.throws(
+          () => parse(v.input),
+          (e) => e instanceof SDK.PerimeterError && e.code === v.expect.js_code,
+          `${v.id}: expected ${v.expect.js_code} (${v.expect.error_class})`
+        );
+      }
+    }
+  }
+});
+
+test('Clock tolerance ±120 s inclusive at both bounds (I-17)', () => {
+  assert.equal(SDK.CLOCK_TOLERANCE_SECS, 120);
+  const s = SDK.parseSignal({
+    version: 'PERIMETER-1', subject: 'ephemeral-clock-01',
+    flags: { 'no-face': true }, allow: [],
+    issued_at: NOW, expires_at: NOW + 900,
+  });
+  // issued_at bound: 119/120 s early valid, 121 s early not yet valid.
+  for (const early of [119, 120]) assert.equal(SDK.isSignalValidAt(s, NOW - early), true, `-${early}`);
+  assert.equal(SDK.isSignalValidAt(s, NOW - 121), false);
+  assert.throws(() => SDK.validateSignalAt(s, NOW - 121), { code: 'NOT_YET_VALID' });
+  // expires_at bound: 119/120 s late valid, 121 s late expired.
+  for (const late of [119, 120]) assert.equal(SDK.isSignalValidAt(s, NOW + 900 + late), true, `+${late}`);
+  assert.equal(SDK.isSignalValidAt(s, NOW + 900 + 121), false);
+  assert.throws(() => SDK.validateSignalAt(s, NOW + 900 + 121), { code: 'EXPIRED' });
+  // Exact check opt-in, and >120 s is non-conforming.
+  assert.equal(SDK.isSignalValidAt(s, NOW + 901, { maxSkewSecs: 0 }), false);
+  assert.throws(() => SDK.validateSignalAt(s, NOW, { maxSkewSecs: 121 }), { code: 'INVALID_JSON' });
+  // decide() blurs within tolerance; mergeSignals keeps the signal active.
+  const faces = [{ x: 0, y: 0, w: 4, h: 4 }];
+  assert.equal(SDK.decide(s, NOW - 120, faces).blur, true);
+  assert.equal(SDK.decide(s, NOW - 121, faces).blur, false);
+  assert.equal(SDK.decide(s, NOW + 900 + 120, faces).blur, true);
+  assert.equal(SDK.decide(s, NOW + 900 + 121, faces).blur, false);
+  assert.equal(SDK.mergeSignals([s], NOW + 900 + 120).active_count, 1);
+  assert.equal(SDK.mergeSignals([s], NOW + 900 + 121).active_count, 0);
+  // BLE advertisement expiry with tolerance.
+  const frame = SDK.encodeBleAdvertisement(SDK.bleFromSignal(s, 42));
+  assert.equal(SDK.decodeBleAdvertisementAt(frame, NOW + 900 + 120).ephemeral_id, 42);
+  assert.throws(() => SDK.decodeBleAdvertisementAt(frame, NOW + 900 + 121), { code: 'EXPIRED' });
+});
+
+test('Clock tolerance never widens an allow exemption', () => {
+  const placeKey = 'aa'.repeat(32);
+  const s = SDK.parseSignal({
+    version: 'PERIMETER-1', subject: 'ephemeral-clock-02',
+    flags: { 'no-face': true, 'no-identify': true, 'no-retain': true },
+    allow: [{ scope: 'doctor', until: NOW + 900, place_key_hash: SDK.placeKeyHash(placeKey) }],
+    issued_at: NOW, expires_at: NOW + 900,
+  });
+  const faces = [{ x: 0, y: 0, w: 4, h: 4 }];
+  // Inside the exact window, a verified signal's allow waives no-face…
+  assert.equal(SDK.decide(s, NOW + 900, faces, { scope: 'doctor', placePublicKey: placeKey, signalVerified: true }).blur, false);
+  // …but 1 s past `until`, inside clock tolerance, protection is back.
+  assert.equal(SDK.decide(s, NOW + 901, faces, { scope: 'doctor', placePublicKey: placeKey }).blur, true);
+  assert.equal(SDK.allowsAuthenticated(s, 'doctor', placeKey, NOW - 1), false);
+});
+
+test('Receipt declarations: honest defaults, warnings surfaced, bound into signature', async () => {
+  const s = SDK.parseSignal(vectors.signal.sample);
+  const legacy = SDK.parseReceipt({
+    version: 'PERIMETER-3', cameras_seen: 1, honoured: 1, stored: 0,
+    flags_honoured: SDK.defaultFlagsHonoured(s.flags),
+    timestamp: NOW, place_id: 'cafe-lexemple', signal_hash: SDK.signalHash(s),
+  });
+  assert.equal(legacy.clock, 'untrusted');
+  assert.equal(legacy.place_key, 'unverified');
+  const check = SDK.verifyReceipt(legacy, s, NOW);
+  assert.equal(check.ok, true);
+  assert.deepEqual(check.declarations, { clock: 'untrusted', place_key: 'unverified' });
+  assert.deepEqual(check.warnings, ['clock-untrusted', 'place-key-unverified']);
+  assert.deepEqual(SDK.receiptWarnings(legacy), check.warnings);
+
+  const declared = SDK.buildReceipt(s, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW,
+    placeId: 'cafe-lexemple', clock: 'trusted', placeKey: 'verified',
+  });
+  assert.deepEqual(SDK.verifyReceipt(declared, s, NOW).warnings, []);
+  assert.throws(() => SDK.buildReceipt(s, { clock: 'ntp' }), { code: 'INVALID_JSON' });
+
+  // Flipping a declaration after signing invalidates the place signature.
+  const seed = new Uint8Array(32).fill(9);
+  const pub = await SDK.deriveEd25519PublicKey(seed);
+  const signed = await SDK.signReceiptEd25519(legacy, seed);
+  assert.equal(await SDK.verifyReceiptSignature(signed, pub), true);
+  const flipped = { ...signed, clock: 'trusted', place_key: 'verified' };
+  assert.equal(await SDK.verifyReceiptSignature(flipped, pub), false);
+
+  // Receipt clock tolerance: timestamp 120 s past expiry / in the future
+  // verifies by default, 121 s does not; exact with maxSkewSecs 0.
+  const late = SDK.buildReceipt(s, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW + 3600 + 120,
+  });
+  assert.equal(SDK.verifyReceipt(late, s, NOW + 3600 + 120).ok, true);
+  const tooLate = SDK.buildReceipt(s, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW + 3600 + 121,
+  });
+  assert.equal(SDK.verifyReceipt(tooLate, s, NOW + 3600 + 121).ok, false);
+  assert.equal(SDK.verifyReceipt(late, s, NOW + 3600 + 120, { maxSkewSecs: 0 }).ok, false);
+});
+
+test('Examples run with plain node and exit 0 (issue #5)', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const examplesDir = path.join(__dirname, '..', 'examples');
+  const expected = {
+    '01-parse-and-decide.mjs': ['pairing=scene blur=true', 'authenticated allow: blur=false'],
+    '02-receipt.mjs': ['verifyReceipt: ok=true', 'FAILED (expected'],
+    '03-ble-and-gatt.mjs': ['BLE advertisement (10 bytes)', 'round-trip signal'],
+  };
+  for (const [file, needles] of Object.entries(expected)) {
+    const out = execFileSync(process.execPath, [path.join(examplesDir, file)], {
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    for (const needle of needles) assert.ok(out.includes(needle), `${file} missing: ${needle}`);
+  }
+});
+
+// ============================================================================
+// Attack pass 2026-12-14: forged allow, far-future advertisement, parser
+// differentials, GATT rate limit (issue #15). Full report:
+// security/ATTACK-PASS-2026-12-14.md
+// ============================================================================
+
+test('Attack: forged unsigned allow lifts nothing; verified signed allow does', async () => {
+  const placeKey = 'aa'.repeat(32);
+  const faces = [{ x: 0, y: 0, w: 4, h: 4 }];
+  const forged = {
+    version: 'PERIMETER-1', subject: 'ephemeral-attacker',
+    flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+    allow: [{ scope: 'doctor', until: NOW + 900, place_key_hash: SDK.placeKeyHash(placeKey) }],
+    issued_at: NOW, expires_at: NOW + 900,
+  };
+  // Binding check alone is true (fingerprint is public)…
+  assert.equal(SDK.allowsAuthenticated(forged, 'doctor', placeKey, NOW), true);
+  // …but no exemption without a verified Ed25519 signal signature.
+  assert.equal(await SDK.allowsAuthenticatedVerified(forged, 'doctor', placeKey, NOW), false);
+  assert.equal((await SDK.decideVerified(forged, NOW, faces, { scope: 'doctor', placePublicKey: placeKey })).blur, true);
+  assert.equal(SDK.decide(forged, NOW, faces, { scope: 'doctor', placePublicKey: placeKey }).blur, true);
+  // Merge drops allow from unsigned signals.
+  assert.equal(SDK.mergeSignals([forged], NOW).allow.length, 0);
+
+  const signed = await SDK.signSignalEd25519(forged, new Uint8Array(32).fill(7));
+  assert.equal(await SDK.allowsAuthenticatedVerified(signed, 'doctor', placeKey, NOW), true);
+  assert.equal((await SDK.decideVerified(signed, NOW, faces, { scope: 'doctor', placePublicKey: placeKey })).blur, false);
+  // Tampering with the allow after signing breaks the exemption.
+  const tampered = { ...signed, allow: [{ ...signed.allow[0], until: NOW + 1800 }], expires_at: NOW + 1800 };
+  assert.equal(await SDK.allowsAuthenticatedVerified(tampered, 'doctor', placeKey, NOW), false);
+});
+
+test('Attack: BLE advertisement expiring in 2106 is rejected; rate limiter bounds flood', () => {
+  const adv2106 = SDK.encodeBleAdvertisement({
+    flags: { 'no-face': true }, expires_at: 4294967295, ephemeral_id: 1,
+  });
+  assert.throws(() => SDK.decodeBleAdvertisementAt(adv2106, NOW, { maxSkewSecs: 0 }));
+  assert.throws(() => SDK.validateBleAdvertisementAt(SDK.decodeBleAdvertisement(adv2106), NOW, { maxSkewSecs: 0 }));
+
+  const limiter = SDK.createGattRateLimiter();
+  assert.equal(limiter.tryAcquire(42, NOW).ok, true);
+  assert.equal(limiter.tryAcquire(42, NOW + 10).ok, false);
+  assert.equal(limiter.tryAcquire(42, NOW + 61).ok, true);
+  assert.equal(limiter.trackedPeers(NOW + 200), 0);
+  const flood = SDK.createGattRateLimiter();
+  let accepted = 0;
+  for (let i = 0; i < 10000; i++) if (flood.tryAcquire(i, NOW).ok) accepted++;
+  assert.equal(accepted, SDK.GATT_RATE_LIMIT_GLOBAL);
+});
+
+test('Attack: parser differentials (depth, duplicate unicode key, giant int, size)', () => {
+  assert.ok(SDK.parseJsonStrict('['.repeat(32) + ']'.repeat(32)));
+  assert.throws(() => SDK.parseJsonStrict('['.repeat(33) + ']'.repeat(33)));
+  assert.throws(() => SDK.parseJsonStrict('{"a":1,"\\u0061":2}'));
+  assert.throws(() => SDK.parseJsonStrict('9'.repeat(100)));
+  assert.throws(() => SDK.parseJsonStrict('1e999'));
+  assert.throws(() => SDK.parseJsonStrict('"' + 'x'.repeat(SDK.MAX_JSON_BYTES) + '"'));
+  // Receipt size cap on any transport.
+  assert.throws(() => SDK.parseReceipt('{"pad":"' + 'x'.repeat(800) + '"}'));
+});
+
+// ============================================================================
+// Graduated per-flag receipts (SPEC-V2.md §5, doctrine anti-abus §3.3)
+// ============================================================================
+
+test('Graduated receipt: partial honour is named per flag and never ok', async () => {
+  const s = SDK.parseSignal(vectors.signal.sample);
+  const receipt = SDK.buildReceipt(s, {
+    camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW,
+    placeId: 'cafe-lexemple',
+    flagsHonoured: { 'no-retain': 'not-honoured' },
+  });
+  assert.equal(receipt.version, 'PERIMETER-3');
+  assert.equal(receipt.flags_honoured['no-face'], 'honoured');
+  assert.equal(receipt.flags_honoured['no-retain'], 'not-honoured');
+  const check = SDK.verifyReceipt(receipt, s, NOW);
+  assert.equal(check.ok, false);
+  assert.equal(check.checks.flags_consistent_with_signal, true);
+  assert.equal(check.checks.requested_flags_honoured, false);
+  assert.ok(check.warnings.includes('no-retain-not-honoured'));
+  assert.deepEqual(check.flags_honoured, receipt.flags_honoured);
+  // Round-trip + canonical v4 parity with the golden vector.
+  const back = SDK.parseReceipt(SDK.serializeReceipt(receipt));
+  assert.deepEqual(back.flags_honoured, receipt.flags_honoured);
+  // Golden canonical v4 is for the Ed25519-signed sample signal.
+  const signedSample = await SDK.signSignalEd25519(s, new Uint8Array(32).fill(7));
+  const full = SDK.buildReceipt(signedSample, {
+    camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple',
+  });
+  assert.equal(SDK.bytesToHex(SDK.receiptCanonicalV4(full)), vectors.ed25519.receiptCanonicalV4Hex);
+  assert.equal(SDK.verifyReceipt(full, signedSample, NOW).ok, true);
+});
+
+test('Graduated receipt: inconsistent statuses and strict parse', () => {
+  const s = SDK.parseSignal(vectors.signal.sample);
+  // Hiding a request as not-requested.
+  const hidden = SDK.buildReceipt(s, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW,
+    flagsHonoured: { 'no-identify': 'not-requested' },
+  });
+  const check = SDK.verifyReceipt(hidden, s, NOW);
+  assert.equal(check.ok, false);
+  assert.equal(check.checks.flags_consistent_with_signal, false);
+  assert.ok(check.warnings.includes('flags-inconsistent-with-signal'));
+  // Inflating an unrequested honour.
+  const partial = SDK.parseSignal({ ...vectors.signal.sample, flags: { 'no-face': true } });
+  const inflated = SDK.buildReceipt(partial, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW,
+    flagsHonoured: { 'no-voice': 'honoured' },
+  });
+  assert.equal(SDK.verifyReceipt(inflated, partial, NOW).ok, false);
+  const honest = SDK.buildReceipt(partial, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW,
+  });
+  assert.equal(honest.flags_honoured['no-voice'], 'not-requested');
+  assert.equal(SDK.verifyReceipt(honest, partial, NOW).ok, true);
+  // Strict parse: missing/unknown/exempted-on-absolute rejected.
+  const good = SDK.buildReceipt(s, { camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW });
+  const { flags_honoured, ...noFlags } = good;
+  assert.throws(() => SDK.parseReceipt(noFlags), { code: 'MISSING_FIELD' });
+  assert.throws(
+    () => SDK.parseReceipt({ ...good, flags_honoured: { ...flags_honoured, 'no-retain': 'exempted' } }),
+    { code: 'INVALID_JSON' }
+  );
+  assert.throws(
+    () => SDK.parseReceipt({ ...good, flags_honoured: { ...flags_honoured, 'no-identify': 'exempted' } }),
+    { code: 'INVALID_JSON' }
+  );
+  assert.throws(
+    () => SDK.parseReceipt({ ...good, flags_honoured: { ...flags_honoured, 'no-face': 'blurred' } }),
+    { code: 'INVALID_JSON' }
+  );
+  assert.throws(() => SDK.buildReceipt(s, { flagsHonoured: { 'no-gps': 'honoured' } }), {
+    code: 'INVALID_JSON',
+  });
+  // Legacy ungraded receipt rejected, never read as honoured.
+  assert.throws(
+    () => SDK.parseReceipt({ ...good, version: 'PERIMETER-2' }),
+    { code: 'UNSUPPORTED_VERSION' }
+  );
+});
+
+test('Graduated receipt: exemption verified only signed + authenticated allow', async () => {
+  const placeSeed = new Uint8Array(32).fill(9);
+  const placePub = await SDK.deriveEd25519PublicKey(placeSeed);
+  const personSeed = new Uint8Array(32).fill(7);
+  const unsignedSignal = {
+    version: 'PERIMETER-1', subject: 'ephemeral-graded-01',
+    flags: { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true },
+    allow: [{ scope: 'doctor', until: NOW + 3600, place_key_hash: SDK.placeKeyHash(placePub) }],
+    issued_at: NOW, expires_at: NOW + 3600,
+  };
+  const s = await SDK.signSignalEd25519(unsignedSignal, personSeed);
+  const receipt = SDK.buildReceipt(s, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW, placeId: 'cabinet',
+    flagsHonoured: { 'no-face': 'exempted', 'no-voice': 'exempted' },
+  });
+  // Unsigned: exemption declared, never counted ok.
+  const unsignedCheck = SDK.verifyReceipt(receipt, s, NOW);
+  assert.equal(unsignedCheck.ok, false);
+  assert.equal(unsignedCheck.checks.exemptions_verified, null);
+  assert.ok(unsignedCheck.warnings.includes('exemption-unverified'));
+  // Signed by the named place: exemption verified, ok, warning gone.
+  const signed = await SDK.signReceiptEd25519(receipt, placeSeed);
+  const check = await SDK.verifyReceiptSigned(signed, s, placePub, NOW);
+  assert.equal(check.checks.exemptions_verified, true);
+  assert.equal(check.checks.requested_flags_honoured, true);
+  assert.equal(check.ok, true);
+  assert.equal(check.fullyVerifiedWithSignature, true);
+  assert.ok(!check.warnings.includes('exemption-unverified'));
+  // Wrong place key: signature invalid, exemption unproven.
+  const otherPub = await SDK.deriveEd25519PublicKey(new Uint8Array(32).fill(10));
+  const wrong = await SDK.verifyReceiptSigned(signed, s, otherPub, NOW);
+  assert.equal(wrong.checks.exemptions_verified, false);
+  assert.equal(wrong.ok, false);
+  // Forged exemption: signal without allow for this key.
+  const forgedSignal = await SDK.signSignalEd25519(
+    { ...unsignedSignal, allow: [] }, personSeed
+  );
+  const forgedReceipt = await SDK.signReceiptEd25519(
+    SDK.buildReceipt(forgedSignal, {
+      camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW,
+      flagsHonoured: { 'no-face': 'exempted' },
+    }),
+    placeSeed
+  );
+  const forged = await SDK.verifyReceiptSigned(forgedReceipt, forgedSignal, placePub, NOW);
+  assert.equal(forged.checks.exemptions_verified, false);
+  assert.equal(forged.ok, false);
+  // Flipping a status after signing breaks the signature (canonical v4).
+  const tampered = {
+    ...signed,
+    flags_honoured: { ...signed.flags_honoured, 'no-retain': 'not-honoured' },
+  };
+  assert.equal(await SDK.verifyReceiptSignature(tampered, placePub), false);
+  const tamperedCheck = await SDK.verifyReceiptSigned(tampered, s, placePub, NOW);
+  assert.equal(tamperedCheck.ok, false);
+  assert.ok(tamperedCheck.warnings.includes('no-retain-not-honoured'));
+});
+
+test('Graduated receipt: policy derivation and worst-case size bound', () => {
+  const requested = { 'no-face': true, 'no-voice': true, 'no-identify': true, 'no-retain': true };
+  const effective = { 'no-face': false, 'no-voice': false, 'no-identify': true, 'no-retain': true };
+  assert.deepEqual(SDK.flagsHonouredFromPolicy(requested, effective, true), {
+    'no-face': 'exempted', 'no-voice': 'exempted',
+    'no-identify': 'honoured', 'no-retain': 'honoured',
+  });
+  assert.deepEqual(SDK.flagsHonouredFromPolicy(requested, effective, false), {
+    'no-face': 'not-honoured', 'no-voice': 'not-honoured',
+    'no-identify': 'honoured', 'no-retain': 'honoured',
+  });
+  // identify/retain are never exempted by policy derivation.
+  const noneEffective = { 'no-face': false, 'no-voice': false, 'no-identify': false, 'no-retain': false };
+  const derived = SDK.flagsHonouredFromPolicy(requested, noneEffective, true);
+  assert.equal(derived['no-identify'], 'not-honoured');
+  assert.equal(derived['no-retain'], 'not-honoured');
+  // Worst case fits the 768-byte receipt cap (hence GATT 770 framed).
+  const s = SDK.parseSignal(vectors.signal.sample);
+  const worst = SDK.buildReceipt(s, {
+    camerasSeen: 1, honoured: 1, stored: 0, timestamp: NOW,
+    placeId: 'a'.repeat(64),
+    cameraSignature: 'ab'.repeat(64),
+    flagsHonoured: {
+      'no-face': 'not-requested', 'no-voice': 'not-requested',
+      'no-identify': 'not-requested', 'no-retain': 'not-requested',
+    },
+  });
+  const json = SDK.serializeReceipt(worst);
+  assert.ok(new TextEncoder().encode(json).length <= SDK.MAX_RECEIPT_JSON_BYTES);
+  assert.equal(SDK.parseReceipt(json).place_id.length, 64);
+  assert.equal(SDK.encodeGattReceipt(worst).length <= SDK.GATT_MAX_PAYLOAD_BYTES, true);
 });

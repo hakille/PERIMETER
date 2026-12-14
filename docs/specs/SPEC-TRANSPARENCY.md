@@ -10,7 +10,7 @@
 
 ## 1. Objectif et modèle de sécurité
 
-Un reçu individuel signé par un lieu (`ReceiptV2`, [`SPEC-V2.md`](SPEC-V2.md) §5.1) prouve qu'un lieu a émis un reçu pour un `signal_hash` donné, mais ne suffit pas à détecter :
+Un reçu gradué individuel signé par un lieu (`ReceiptV2`, format de fil `PERIMETER-3`, [`SPEC-V2.md`](SPEC-V2.md) §5–§5.1) prouve qu'un lieu a émis un reçu pour un `signal_hash` donné, mais ne suffit pas à détecter :
 
 1. **La suppression ou la réécriture rétroactive** d'une partie de l'historique d'audit d'un lieu ;
 2. **L'inclusion vérifiable** d'un reçu précis dans le journal publié d'un lieu multi-caméras sans télécharger tout l'historique ;
@@ -33,13 +33,13 @@ flowchart LR
 
 ### 2.1 Structure d'un maillon (`ChainedReceipt`)
 
-Chaque reçu v2 accepté dans le journal d'audit d'une session ou d'un lieu est scellé dans un maillon séquentiel :
+Chaque reçu gradué accepté dans le journal d'audit d'une session ou d'un lieu est scellé dans un maillon séquentiel :
 
 | Champ | Type | Rôle |
 |---|---|---|
 | `seq` | `u64` | Indice strictement croissant à partir de `0` (`0, 1, 2, ...`) |
 | `prev_hash` | `[u8; 32]` | Empreinte `entry_hash` du maillon précédent (`0x00 * 32` pour `seq = 0`, constante `GENESIS_PREV_HASH`) |
-| `receipt` | `ReceiptV2` | Reçu v2 complet (`pairing: "scene"`, `cameras_seen`, `honoured`, `stored`, `timestamp`, `place_id`, `signal_hash`, `camera_signature`) |
+| `receipt` | `ReceiptV2` | Reçu gradué complet (`version: "PERIMETER-3"`, `pairing: "scene"`, `cameras_seen`, `honoured`, `stored`, `flags_honoured` par drapeau, `timestamp`, `place_id`, `signal_hash`, `camera_signature`, `clock`, `place_key`) |
 | `entry_hash` | `[u8; 32]` | Empreinte SHA-256 à séparation de domaine de ce maillon |
 
 ### 2.2 Calcul canonique de `entry_hash`
@@ -51,8 +51,8 @@ entry_hash = SHA-256(
     "PERIMETER-CHAIN-ENTRY\0"
     || be64(seq)
     || prev_hash                    // 32 octets
-    || be32(len(canon_v3))
-    || canon_v3                     // ReceiptV2::receipt_canonical_v3() (SPEC-V2 §5.1)
+    || be32(len(canon_v4))
+    || canon_v4                     // ReceiptV2::receipt_canonical_v4() (SPEC-V2 §5.1)
     || sig_tag                      // 0x01 si camera_signature présent, 0x00 sinon
     || [camera_signature_64_bytes]  // présent uniquement si sig_tag == 0x01
 )
@@ -67,7 +67,7 @@ Une chaîne `ReceiptChain` n'est valide que si **toutes** les conditions suivant
 3. Monotonie des horodatages : `entry.receipt.timestamp >= entries[i - 1].receipt.timestamp`.
 4. Intégrité du hachage : `ct_eq(entry.entry_hash, compute_chain_entry_hash(...))`.
 
-Toute suppression, insertion, permutation ou altération d'un reçu (y compris d'un seul bit de `stored` ou de `camera_signature`) invalide immédiatement le maillon et tous les maillons suivants.
+Toute suppression, insertion, permutation ou altération d'un reçu (y compris d'un seul statut de `flags_honoured`, de `stored` ou de `camera_signature`) invalide immédiatement le maillon et tous les maillons suivants.
 
 ---
 

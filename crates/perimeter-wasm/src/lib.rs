@@ -211,9 +211,14 @@ pub fn verify_receipt_json(
         Some(false) => "false",
         None => "null",
     };
+    let exemptions_json = match check.exemptions_verified {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "null",
+    };
 
     format!(
-        "{{\"ok\":{},\"fully_verified_with_signature\":{},\"signal_hash\":\"{}\",\"signal_hash_matches\":{},\"signal_valid_at_receipt\":{},\"stored_is_zero\":{},\"honoured_all_seen\":{},\"timestamp_not_in_future\":{},\"camera_signature_valid\":{sig_valid_json}}}",
+        "{{\"ok\":{},\"fully_verified_with_signature\":{},\"signal_hash\":\"{}\",\"signal_hash_matches\":{},\"signal_valid_at_receipt\":{},\"stored_is_zero\":{},\"honoured_all_seen\":{},\"timestamp_not_in_future\":{},\"flags_honoured\":{},\"flags_consistent_with_signal\":{},\"requested_flags_honoured\":{},\"exemptions_verified\":{exemptions_json},\"camera_signature_valid\":{sig_valid_json}}}",
         check.ok(),
         check.fully_verified_with_signature(),
         signal_hash(&signal),
@@ -222,6 +227,9 @@ pub fn verify_receipt_json(
         check.stored_is_zero,
         check.honoured_all_seen,
         check.timestamp_not_in_future,
+        check.flags_honoured.to_json(),
+        check.flags_consistent_with_signal,
+        check.requested_flags_honoured,
     )
 }
 
@@ -683,7 +691,7 @@ mod tests {
         let vs = parse_json(&verify_signal_json(&sig_json, GOLDEN_NOW_UNIX, 0)).unwrap();
         assert_eq!(vs.get("ok").and_then(JsonValue::as_bool), Some(true));
 
-        let mut rcpt = ReceiptV2::new(2, 2, 0, GOLDEN_NOW_UNIX, signal_hash(&sig));
+        let mut rcpt = ReceiptV2::for_signal(&sig, 2, 2, 0, GOLDEN_NOW_UNIX);
         rcpt.place_id = Some("cafe-lexemple".to_string());
         let vr = parse_json(&verify_receipt_json(
             &rcpt.to_json(),

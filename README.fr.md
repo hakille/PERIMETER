@@ -68,7 +68,7 @@ pas comme preuve.
 ```mermaid
 flowchart LR
     P["Personne (4 drapeaux + allow)"] --> BLE["Annonce BLE (10 octets, rotation 15 min)"]
-    BLE --> GATT["Lecture GATT (≤ 512 octets, ≤ 5 s, sans appairage)"]
+    BLE --> GATT["Lecture GATT (≤ 770 octets, ≤ 5 s, sans appairage)"]
     GATT --> POL["Politique locale / Runtime OpenXR (floutage par prudence)"]
     POL --> RED["Rédaction sur l'appareil (floutage visage, 0 stockage)"]
     RED --> REC["Reçu v2 signé Ed25519 + chaîne de reçus / Merkle"]
@@ -85,7 +85,7 @@ flowchart LR
    Le signal ne contient ni nom, ni photo, ni empreinte faciale —
    juste un identifiant éphémère et pseudonyme.
 3. **La caméra respecte, en direct.** Elle lit le signal complet
-   via GATT (≤ 512 octets, ≤ 5 s, ou floute par prudence sur la
+   via GATT (≤ 770 octets, ≤ 5 s, ou floute par prudence sur la
    seule annonce), floute tous les visages détectés de la scène
    dans son viseur, supprime les images, refuse toute
    reconnaissance faciale sur les personnes présentes — sur
@@ -138,7 +138,7 @@ pour les gens.
 | [`docs/README.md`](docs/README.md) | Index central de toute la documentation (specs, guides, vision, outreach) |
 | [`docs/specs/SPEC.md`](docs/specs/SPEC.md) | Spec PERIMETER-1 : transports, drapeaux, signature HMAC-SHA-256, limites |
 | [`docs/specs/SPEC-V2.md`](docs/specs/SPEC-V2.md) | Spec PERIMETER-2 : annonce BLE exacte (10 octets), Ed25519 en option, rotation des clés, reçu v2 et signature du lieu (§5.1) |
-| [`docs/specs/SPEC-GATT.md`](docs/specs/SPEC-GATT.md) | Lecture GATT du signal complet : service et caractéristiques, charge de 512 octets max, flux en 7 étapes, délai de session 5 s |
+| [`docs/specs/SPEC-GATT.md`](docs/specs/SPEC-GATT.md) | Lecture GATT du signal complet : service et caractéristiques, charge de 770 octets max (JSON ≤ 768), flux en 7 étapes, délai de session 5 s |
 | [`docs/specs/SPEC-OPENXR.md`](docs/specs/SPEC-OPENXR.md) | Brouillon de mapping PERIMETER × OpenXR (EN, KhronosGroup/OpenXR-Docs #216 — discussion, aucun accord fabricant) |
 | [`docs/specs/SPEC-WASM.md`](docs/specs/SPEC-WASM.md) | Interface binaire WebAssembly (`perimeter-wasm` v0.7) : ABI mémoire linéaire brute sans `wasm-bindgen`, 11 exports, bac à sable déterministe sans horloge ambiante |
 | [`docs/specs/SPEC-TRANSPARENCY.md`](docs/specs/SPEC-TRANSPARENCY.md) | Couche de transparence cryptographique sans PII (v0.7) : `ReceiptChain`, arbre de Merkle SHA-256, engagements de présence salés + nullifiers 15 min, `VenueAuditBundle` |
@@ -162,9 +162,9 @@ pour les gens.
 
 | Dossier / fichier | Quoi |
 |---|---|
-| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence **v0.7.0** (parseur JSON strict RFC 8259, HMAC-SHA-256, Ed25519 réel `verify_strict` + zéroïsation derrière `--features ed25519`, `KeyRing` & rotation, `ReceiptChain` + preuves Merkle $O(\log N)$, engagements de présence salés + nullifiers 15 min + `VenueAuditBundle`, session GATT sans-I/O & découpage ATT MTU, moteur de politique OpenXR, vecteurs d'or, CLI complète dont `mesh-sim` et `commitment-sim`, `perimeter.udl` enrichi `[Throws]`) |
+| [`crates/perimeter-core/`](crates/perimeter-core/) | Crate Rust de référence **v0.7.0** (parseur JSON strict RFC 8259, HMAC-SHA-256, Ed25519 réel `verify_strict` + zéroïsation derrière `--features ed25519`, `KeyRing` & rotation, `ReceiptChain` + preuves Merkle $O(\log N)$, engagements de présence salés + nullifiers 15 min + `VenueAuditBundle`, session GATT sans-I/O & découpage ATT MTU, moteur de politique OpenXR, vecteurs d'or, CLI complète dont `mesh-sim` et `commitment-sim` ; contrat UniFFI canonique dans `crates/perimeter-uniffi/src/perimeter.udl`, enrichi `[Throws]`) |
 | [`crates/perimeter-wasm/`](crates/perimeter-wasm/) | Module WebAssembly **v0.7.0** (`wasm32-unknown-unknown`, zéro `wasm-bindgen`, ABI mémoire linéaire brute `(ptr << 32) \| len` UTF-8 JSON) : exécute le vrai cœur Rust + Ed25519 en navigateur, Node.js et Edge ([`SPEC-WASM.md`](docs/specs/SPEC-WASM.md)) |
-| [`sdk-web/`](sdk-web/) | SDK Web **v0.7.0** pour caméras : `honour.js` zéro-dépendance (UMD) + modules ESM & définitions TypeScript (parse, BLE, GATT, Ed25519, rédaction, Web Bluetooth, vérification, Merkle & engagements de présence) & parité Rust vérifiée en CI |
+| [`sdk-web/`](sdk-web/) | SDK Web **v0.7.0** pour caméras : `honour.js` zéro-dépendance (UMD) + modules ESM & définitions TypeScript (parse, BLE, GATT, Ed25519, rédaction, Web Bluetooth, vérification, Merkle & engagements de présence) & parité Rust/JS épinglée par vecteurs d'or (script CI `check_parity.mjs` à resynchroniser, voir `docs/BUILD-AND-TEST.md`) |
 | [`apps/demo/`](apps/demo/) | Démo PWA deux téléphones : floutage en direct **simulé** (mode caméra réelle locale optionnel + FaceDetector si supporté), vérificateur de reçu local, icônes PWA et Service Worker |
 | [`apps/site/`](apps/site/) | Site vitrine statique FR / EN (`index.html`), **Laboratoire Spatial 3D AR** ([`spatial.html`](apps/site/spatial.html)), Simulateur de terrain interactif, page lieu (`place.html`), kit pilote imprimable (`pilot.html`) avec QR SVG hors-ligne |
 | [`apps-native/`](apps-native/) | Apps natives iOS / Android / macOS / Windows + design system (`DESIGN.md`) + pont UniFFI (`BRIDGE.md`) — modules BLE câblés, non testés sur matériel physique |
@@ -173,7 +173,7 @@ pour les gens.
 | [`PRIVACY.md`](PRIVACY.md) | Politique de confidentialité : signal diffusé et limites, en toute honnêteté (FR + EN) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Historique complet des versions v0.1.0 → v0.7.0 |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Comment contribuer : tests Rust / WASM / Web, CI, spec, style, code de conduite |
-| [`.well-known/perimeter`](.well-known/perimeter) | Exemple de signal PERIMETER-1 au format `.well-known/perimeter` |
+| [`.well-known/perimeter`](.well-known/perimeter) | Fixture historique de test pour la CLI `verify` (signal de personne d'exemple, `allow` non authentifié donc jamais honoré) — **pas** un manifeste de lieu : `.well-known/perimeter` est réservé aux lieux (SPEC.md §6.2) et les parseurs de référence rejettent un document `.well-known` contenant un `subject` |
 
 ## Démarrer en 2 minutes
 
@@ -251,7 +251,9 @@ n'honore PERIMETER aujourd'hui ; aucun pilote n'a été réalisé.
   états `GattSession` sans-I/O + découpage ATT MTU, moteur de politique
   OpenXR en Rust, vecteurs d'or et parité Rust ↔ SDK Web (`sdk-web`),
   détection de visage `FaceDetector` quand le navigateur la propose
-  (locale, sans modèle téléchargé), `perimeter.udl` validé par `uniffi`.
+  (locale, sans modèle téléchargé), `perimeter.udl` canonique
+  (`crates/perimeter-uniffi/src/`) validé par `uniffi`, liaisons
+  Swift/Kotlin générées mais non compilées côté natif.
 - **Simulé / câblé non testé sur matériel physique :** Laboratoire
   Spatial 3D AR (`apps/site/spatial.html` : rendu 3D navigateur avec
   primitives protocole/WASM réelles, sans lunettes AR/XR physiques),

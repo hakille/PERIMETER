@@ -6,7 +6,7 @@
 **Base :** PERIMETER-1 (`SPEC.md`). Ce document ne remplace pas
 PERIMETER-1 : il ajoute ce qui manquait pour une vraie diffusion
 radio (BLE), une signature vérifiable par un tiers (Ed25519) et
-un reçu vérifiable (reçu v2). Un signal PERIMETER-1 reste valide ;
+un reçu vérifiable (reçu gradué par drapeau, §5). Un signal PERIMETER-1 reste valide ;
 un signal PERIMETER-2 est un signal PERIMETER-1 + les champs §4.
 
 **Principe inchangé :** petit, lisible par une personne,
@@ -23,7 +23,7 @@ technique (voir SPEC.md §8, qui reste applicable en entier).
 |---|---|---|
 | Diffusion BLE | « annonce courte », non spécifiée | Format exact §2, 10 octets, UUID de service §2.1 |
 | Signature | HMAC-SHA-256, secret d'appareil | Ed25519 en option (§4) ; HMAC reste accepté, affiché « vérifiable par l'appareil seulement » |
-| Reçu | `cameras_seen / honoured / stored` | Reçu v2 (§5) : horodatage, `place_id`, hash du signal, signature optionnelle de la caméra — toujours sans donnée faciale |
+| Reçu | `cameras_seen / honoured / stored` | Reçu gradué (§5, version de fil `PERIMETER-3` depuis le 2026-12-14) : horodatage, `place_id`, hash du signal, statut de chaque drapeau (`flags_honoured`), signature optionnelle de la caméra — toujours sans donnée faciale |
 | Identifiant éphémère | « change régulièrement » | Rotation unifiée toutes les 15 minutes : MAC, `ephemeral_id`, `subject` 128 bits, clé présentée (§2.4) |
 | Clés | secret unique, jamais tourné | Clé maîtresse 30 jours jamais présentée ; clé de fenêtre 15 minutes présentée (§4.3) |
 
@@ -33,7 +33,12 @@ durée ≤ 1 h, canonique v3 seule signée (§4.2), `allow`
 authentifié par empreinte de clé du lieu (SPEC.md §5),
 `.well-known` réservé aux lieux, parse JSON strict. Les
 signatures antérieures au durcissement sont invalides (rupture
-assumée avant tout pilote, §6).
+assumée avant tout pilote, §6). Le même jour, la **graduation
+par drapeau** (doctrine anti-abus §3.3) fait passer le reçu en
+version de fil `PERIMETER-3` et sa forme canonique signée en
+**v4** (§5–§5.1) : le signal, lui, reste `PERIMETER-1` /
+canonique v3 — les numéros de version du signal, du reçu et des
+formes canoniques sont des axes distincts.
 
 ## 2. Diffusion BLE — format exact
 
@@ -206,7 +211,8 @@ signée, en Ed25519 comme en HMAC, depuis le durcissement du
 "PERIMETER-3\0"
 || len32be(version) || version
 || len32be(subject) || subject
-|| flags[4]                      (1 octet 0/1 par drapeau)
+|| flags_bitmask                 (1 octet : bit0 no-face, bit1 no-voice,
+||                               bit2 no-identify, bit3 no-retain)
 || u64be(issued_at) || u64be(expires_at)
 || len32be(alg) || alg           ("ed25519" | "hmac-sha256" | "none")
 || presence_octet(public_key)    (0 absent ; 1 + 32 octets si présente)
@@ -217,7 +223,7 @@ signée, en Ed25519 comme en HMAC, depuis le durcissement du
 ```
 
 Domaines séparés (`PERIMETER-3\0` signal,
-`PERIMETER-3-RECEIPT\0` reçu §5.1,
+`PERIMETER-4-RECEIPT\0` reçu §5.1,
 `PERIMETER-3-SIGNAL-HASH\0` hash §5), longueurs préfixées :
 aucune collision par séparateur, `issued_at` lié, tri des
 `allow` total et spécifié, algorithme et clé présentée liés
@@ -305,43 +311,129 @@ v0.3 branche la dépendance auditée, au lieu de code maison.
   HMAC ou un hash et l'appeler Ed25519. C'est la ligne rouge
   de cette spec.
 
-## 5. Reçu v2
+## 5. Reçu gradué par drapeau (`PERIMETER-3`)
 
 Le reçu v0.1 (`cameras_seen / honoured / stored`, compteurs
-déclarés par l'émetteur) reste valable. Le reçu v2 ajoute de
-quoi vérifier la correspondance et l'origine de la déclaration.
+déclarés par l'émetteur) et le reçu `PERIMETER-2` (horodatage,
+`place_id`, hash du signal, signature optionnelle) déclaraient un
+respect **global**. La doctrine anti-abus
+(`../vision/abus/04-DOCTRINE-ANTI-ABUS.md` §3.3) exige mieux :
+les drapeaux n'ont pas le même statut — `no-face` est un flou
+**réversible**, `no-retain` est **destructeur de preuve
+potentielle**, `no-identify` est **absolu**, `no-voice` suspend
+l'audio de la scène — donc le reçu déclare, **drapeau par
+drapeau**, ce qui a été honoré ou non. Un booléen global
+« protégé » est non conforme : un capteur qui floute mais
+retient, ou qui ne retient rien mais identifie, ne doit pas
+pouvoir se déclarer simplement « respecté ».
+
+Depuis le 2026-12-14, le reçu porte donc la version de fil
+**`PERIMETER-3`** et un champ obligatoire `flags_honoured`.
 Attention : `place_id` + horodatage peuvent révéler une
 présence ; ils restent locaux et ne doivent pas être publiés en
 série :
 
 ```json
 {
-  "version": "PERIMETER-2",
+  "version": "PERIMETER-3",
   "pairing": "scene",
   "cameras_seen": 2,
   "honoured": 2,
   "stored": 0,
+  "flags_honoured": {
+    "no-face": "honoured",
+    "no-voice": "honoured",
+    "no-identify": "honoured",
+    "no-retain": "not-honoured"
+  },
   "timestamp": 1798761600,
   "place_id": "cafe-lexemple",
   "signal_hash": "9f86d081… (SHA-256 hex, domaine + canonique v3 du signal)",
-  "camera_signature": null
+  "camera_signature": null,
+  "clock": "untrusted",
+  "place_key": "unverified"
 }
 ```
 
 | Champ | Type | Rôle |
 |---|---|---|
-| `version` | `"PERIMETER-2"` | Format du reçu. |
-| `pairing` | `"scene"` | Sémantique v1 (SPEC.md §7.1). Absent = `"scene"` (reçu ancien) ; toute autre valeur, dont `"person"`, est rejetée. |
+| `version` | `"PERIMETER-3"` | Format du reçu gradué. Toute autre version — dont l'ancien `"PERIMETER-2"` sans graduation — est rejetée par les parseurs à jour (rupture pré-pilote, §6). |
+| `pairing` | `"scene"` | Sémantique v1 (SPEC.md §7.1). Absent = `"scene"` ; toute autre valeur, dont `"person"`, est rejetée. |
 | `cameras_seen` | entier | Nombre de caméras/capteurs de la scène que l'émetteur du reçu déclare avoir comptés. Déclaré, pas mesuré par un tiers. |
-| `honoured` | entier | Parmi eux, combien déclarent avoir appliqué la protection de scène. `honoured_all_seen` exige `cameras_seen > 0` et `honoured = cameras_seen`. |
-| `stored` | entier | Images/sons déclarés stockés de la scène protégée. Doit être 0 quand `no-retain` est actif. |
-| `timestamp` | entier Unix (s) | Quand le reçu a été émis ; vérifié dans `[issued_at, expires_at]` du signal. |
+| `honoured` | entier | Parmi eux, combien déclarent avoir appliqué **tous** les drapeaux demandés (ou une exemption `allow` authentifiée, §5). Compteur global conservé pour compatibilité de lecture ; il ne remplace jamais `flags_honoured`. |
+| `stored` | entier | Images/sons déclarés stockés de la scène protégée. Doit être 0 quand `no-retain` est demandé et déclaré honoré ; la vérification de référence exige `stored = 0` pour un verdict « ok », quel que soit le drapeau (comportement historique conservé, jamais assoupli par la graduation). |
+| `flags_honoured` | objet, **obligatoire** | Statut déclaré de **chacun des 4 drapeaux**, exactement ces 4 clés, aucune autre (§5). Absent, incomplet, clé inconnue ou statut inconnu = reçu rejeté au parse, jamais interprété. |
+| `timestamp` | entier Unix (s) | Quand le reçu a été émis ; vérifié dans `[issued_at, expires_at]` du signal (tolérance ±120 s, SPEC.md §3.1). |
 | `place_id` | jeton fermé, optionnel | Identifiant du lieu **fourni par le lieu lui-même** (ex. `"cafe-lexemple"`), jeu `^[a-z0-9][a-z0-9-]{0,63}$`. Pas de coordonnées GPS ; avec l'horodatage, peut révéler une présence. Absent = lieu non nommé. |
 | `signal_hash` | hex SHA-256 | `SHA-256("PERIMETER-3-SIGNAL-HASH\0" ‖ canonique v3 du signal présenté)`. Prouve la correspondance reçu↔signal, pas le respect effectif. Le `subject` de fenêtre (128 bits) rend l'oracle par force brute impraticable ; reste un **enregistrement de présence** : ne pas journaliser, ne pas publier brut (SPEC-TRANSPARENCY.md). Limite assumée : pas de nonce secret ajouté en v1. |
-| `camera_signature` | hex Ed25519, optionnel | Signature du reçu par la caméra (même format §4.2). `null` = reçu non signé, affiché « non vérifiable ». |
+| `camera_signature` | hex Ed25519, optionnel | Signature du reçu par la caméra/le lieu sur la canonique v4 (§5.1). `null` = reçu non signé, affiché « non vérifiable ». |
+| `clock` | `"trusted"` / `"untrusted"` | Déclaration d'horloge du capteur (I-17). Absent/`null` (reçu ancien) = `"untrusted"`, jamais silencieusement `"trusted"` ; toute autre valeur est rejetée. Liée dans la canonique v4. |
+| `place_key` | `"verified"` / `"unverified"` | Déclaration de vérification de la clé du lieu (I-17). Absent/`null` = `"unverified"` ; toute autre valeur est rejetée. Liée dans la canonique v4. |
 
-Règles : le reçu est local. Il ne contient pas : visage,
-photo, voix, nom, coordonnées GPS, adresse MAC, `ephemeral_id`.
+Le JSON complet d'un reçu gradué signé tient dans les bornes
+existantes : ≤ 768 octets (`MAX_RECEIPT_JSON_BYTES`), donc dans
+le framing GATT de 770 octets en-tête compris (SPEC-GATT.md).
+
+### Statuts par drapeau — sémantique normative
+
+Chaque drapeau reçoit exactement un statut, relatif au signal
+lié par `signal_hash` (après règle d'or SPEC.md §4 : un drapeau
+inconnu actif du signal vaut demande `no-retain`) :
+
+| Statut | Sens | Drapeaux concernés |
+|---|---|---|
+| `"honoured"` | Le capteur déclare avoir appliqué ce drapeau à toute la scène (toutes les caméras comptées dans `cameras_seen`) pendant la fenêtre du reçu. | les 4 |
+| `"not-honoured"` | Le drapeau était demandé et le capteur déclare ne **pas** l'avoir appliqué — non-honneur déclaré (sécurité, information, limite technique…) ou échec. La transparence est le mécanisme : le non-honneur légitime se déclare, il ne se cache pas (doctrine §3.4). Un reçu peut être une déclaration valide et attribuable tout en déclarant `"not-honoured"` ; il n'est alors jamais affiché « ok / respecté ». | les 4 |
+| `"not-requested"` | Le drapeau n'était pas demandé par le signal lié. Ni honneur ni violation : le statut ne doit jamais gonfler un reçu en « honoré » pour un drapeau que personne n'a demandé. | les 4 |
+| `"exempted"` | Le drapeau était demandé mais levé par une exception `allow` **authentifiée** du signal pour ce lieu (SPEC.md §5). Distinct de `"not-honoured"` : ce n'est pas un refus du capteur, c'est le consentement borné de l'émetteur. | `no-face` et `no-voice` **uniquement** — `"exempted"` sur `no-identify` ou `no-retain` est rejeté au parse : ces deux drapeaux ne sont jamais levés, par personne. |
+
+Cohérence vérifiée contre le signal lié (un reçu incohérent
+n'est jamais « ok », même signé — la signature attribue alors
+une déclaration fausse) :
+
+1. `"not-requested"` ⟺ drapeau non demandé ; `"honoured"`,
+   `"not-honoured"` et `"exempted"` exigent un drapeau demandé.
+   Cacher une demande en `"not-requested"` ou revendiquer un
+   honneur non demandé rend le reçu incohérent.
+2. `"exempted"` n'est compté comme respecté que si l'exemption
+   est **vérifiée** : reçu signé par la clé du lieu
+   (`camera_signature` valide, preuve de possession), signal
+   portant une signature Ed25519 de fenêtre vérifiée et une
+   entrée `allow` dont `place_key_hash` est l'empreinte de
+   cette même clé avec `until ≥ timestamp` du reçu. Le `scope`
+   n'est **pas** recopié dans le reçu (il peut révéler un
+   contexte, ex. santé) : la vérification est sans scope, elle
+   lie l'exemption à la clé, pas au mot. Sans clé du lieu ou
+   sans signature, `"exempted"` reste une déclaration non
+   vérifiée : affichée comme telle, jamais comptée « ok »
+   (même logique anti-`allow`-forgé que SPEC.md §5).
+3. `no-retain: "honoured"` avec `stored > 0` est contradictoire
+   et jamais « ok ». Symétriquement, déclarer
+   `no-retain: "not-honoured"` ne dispense pas de dire la
+   vérité sur `stored`.
+4. Verdict « ok » de la vérification de référence : les
+   contrôles historiques (hash, fenêtre, `stored = 0`,
+   `honoured = cameras_seen > 0`, horodatage non futur,
+   signature présente valide) **plus** cohérence ci-dessus
+   **plus** chaque drapeau demandé `"honoured"` ou
+   `"exempted"`-vérifié. Un seul drapeau `"not-honoured"` —
+   y compris si les trois autres sont honorés — suffit à
+   refuser le verdict « ok », et le vérificateur nomme le(s)
+   drapeau(x) en cause, `no-retain` distinctement (c'est lui
+   qui détruit ou préserve la preuve).
+
+Scène multi-signaux : le reçu reste lié à **un** signal par
+`signal_hash` ; ses statuts sont relatifs à ce signal. Un lieu
+qui honore l'union de plusieurs signaux émet un reçu par signal
+lié, ou déclare les statuts de l'union dans chaque reçu en
+gardant la cohérence du point 1 pour le signal lié — un drapeau
+appliqué pour la scène mais non demandé par le signal lié se
+déclare `"not-requested"` dans ce reçu-là, pas `"honoured"`.
+
+Règles inchangées : le reçu est local. Il ne contient pas :
+visage, photo, voix, nom, coordonnées GPS, adresse MAC,
+`ephemeral_id`, ni identité d'émetteur — la graduation ne crée
+aucune donnée par personne et n'identifie jamais qui a émis.
 Le reçu déclare ; la signature attribue la déclaration : c'est
 une **affirmation attribuable, pas la preuve qu'aucune autre
 caméra n'a enregistré**. Aucun reçu ne prouve qu'une caméra
@@ -349,42 +441,57 @@ cachée ou malhonnête n'a rien stocké. Un contrôle `ok` exige
 qu'une signature présente soit valide : signature invalide =
 reçu rejeté, jamais « ok quand même ».
 
-### 5.1 Reçu signé par le lieu (v0.4)
+### 5.1 Reçu signé par le lieu
 
-En v0.4, un lieu peut signer ses reçus avec sa propre clé
-Ed25519, et publier sa clé publique (voir `PLACE.md` §4).
-Le visiteur vérifie alors que le reçu vient bien de ce lieu
-— pas seulement qu'il parle du bon signal.
+Un lieu peut signer ses reçus avec sa propre clé Ed25519, et
+publier sa clé publique (voir `PLACE.md` §4). Le visiteur
+vérifie alors que le reçu vient bien de ce lieu — pas seulement
+qu'il parle du bon signal.
 
-**Forme canonique v3 du reçu** (c'est elle — et seulement elle —
-qui est signée depuis le durcissement du 2026-12-14) :
+**Forme canonique v4 du reçu gradué** (c'est elle — et
+seulement elle — qui est signée depuis la graduation du
+2026-12-14) :
 
 ```
-"PERIMETER-3-RECEIPT\0" || "scene"
+"PERIMETER-4-RECEIPT\0" || "scene" || 0x00
 || u32be(cameras_seen) || u32be(honoured) || u32be(stored)
 || u64be(timestamp)
 || presence_octet(place_id)   (0 absent ; 1 + len32be + place_id)
-|| len32be(signal_hash) || signal_hash
+|| len32be(signal_hash) || signal_hash   (hex minuscule)
+|| len32be(clock) || clock               ("trusted"|"untrusted")
+|| len32be(place_key) || place_key       ("verified"|"unverified")
+|| statut(no-face) || statut(no-voice)
+|| statut(no-identify) || statut(no-retain)
+     (1 octet chacun, ordre fixe :
+      0 = not-requested, 1 = honoured,
+      2 = not-honoured, 3 = exempted)
 ```
 
-L'ancienne chaîne `PERIMETER-2-RECEIPT|…` est héritée : plus
-jamais signée ni vérifiée. La chaîne Merkle de transparence
-hache cette même forme v3 (SPEC-TRANSPARENCY.md).
+Retourner un statut après signature — par exemple
+`no-retain: not-honoured` en `honoured`, ou `untrusted` en
+`trusted` — invalide la signature du lieu et l'entrée de
+chaîne d'audit. La chaîne Merkle de transparence hache cette
+même forme v4 (SPEC-TRANSPARENCY.md). Les formes antérieures
+(chaîne `PERIMETER-2-RECEIPT|…`, canonique v3
+`PERIMETER-3-RECEIPT\0` sans statuts) sont héritées : plus
+jamais signées ni vérifiées — accepter l'ancienne forme
+permettrait de retirer la graduation d'un reçu signé et de le
+faire vérifier quand même.
 
 | Élément | Règle |
 |---|---|
 | Clé du lieu | Paire Ed25519 générée par le lieu, clé secrète dans le trousseau de son système, jamais publiée, jamais dans un reçu. Rotation recommandée : 30 jours, grâce de vérification 7 jours. Limite assumée (I-19) : la distribution/rotation de cette clé n'est pas résolue au-delà du manifeste `.well-known` ; une clé de lieu compromise ou usurpée rend les `allow` et reçus attribuables à l'usurpateur jusqu'à rotation publiée. |
 | Clé publique | Publiée sur la page du lieu (`place.html`) et dans son `.well-known/perimeter` (champ `place_public_key`, hex 64 car.). Sans clé publiée, le reçu signé n'est pas vérifiable — il est affiché « signature non vérifiable ». |
-| `camera_signature` | Signature Ed25519 (hex 128 car., 64 octets) de la forme canonique v3 ci-dessus. `null` = reçu non signé (toujours valable, vérifiable sur le hash seulement). C'est aussi la preuve de possession du secret derrière `place_key_hash` (SPEC.md §5). |
-| Vérification | `verify_receipt_v2_signed` (v0.4) : les 5 contrôles de `VERIFY.md` + `camera_signature_valid` (`Some(true)` = signature valide avec la clé du lieu, `Some(false)` = signature invalide, `None` = non signé ou crypto indisponible). CLI : `verify-receipt <reçu> <signal> <clé-publique-du-lieu>`. |
+| `camera_signature` | Signature Ed25519 (hex 128 car., 64 octets) de la forme canonique v4 ci-dessus. `null` = reçu non signé (toujours valable comme déclaration, vérifiable sur le hash et les statuts déclarés seulement ; une exemption déclarée n'y est jamais vérifiée, §5). C'est aussi la preuve de possession du secret derrière `place_key_hash` (SPEC.md §5). |
+| Vérification | `verify_receipt_v2_signed` : les contrôles de `VERIFY.md` (dont cohérence et honneur par drapeau, §5) + `camera_signature_valid` (`Some(true)` = signature valide avec la clé du lieu, `Some(false)` = signature invalide, `None` = non signé ou crypto indisponible) + `exemptions_verified` (même logique à trois états). CLI : `verify-receipt <reçu> <signal> <clé-publique-du-lieu>`. Le nom `ReceiptV2`/`verify_receipt_v2*` du code est historique ; le format de fil est `PERIMETER-3`. |
 
 **Ce que la signature du lieu prouve — et ne prouve pas :**
 elle prouve que le reçu vient du lieu qui publie cette clé
-et n'a pas été modifié après signature. Elle ne prouve pas
-qu'une caméra n'a pas menti : un lieu peut signer un reçu
-faux. La signature rend le mensonge **attribuable** (la clé
-est publique, le lieu est nommé) — elle ne l'empêche pas.
-Voir `VERIFY.md` et `SECURITY.md`.
+et n'a pas été modifié après signature, statuts par drapeau
+compris. Elle ne prouve pas qu'une caméra n'a pas menti : un
+lieu peut signer un reçu faux. La signature rend le mensonge
+**attribuable** (la clé est publique, le lieu est nommé) — elle
+ne l'empêche pas. Voir `VERIFY.md` et `SECURITY.md`.
 
 ## 6. Compatibilité
 
@@ -403,6 +510,22 @@ Voir `VERIFY.md` et `SECURITY.md`.
   canonique v3, `issued_at` obligatoire, la durée ≤ 1 h,
   l'`allow` authentifié et le mode scène font foi. Aucun
   déploiement réel n'existait à casser.
+- **Rupture de la graduation par drapeau (2026-12-14), assumée
+  avant tout pilote :** le reçu passe en version de fil
+  `PERIMETER-3` avec `flags_honoured` obligatoire et canonique
+  signée v4 (§5). Concrètement, ce qui casse : (1) un reçu
+  `PERIMETER-2` sans graduation est **rejeté** par les parseurs
+  à jour, pas lu comme « honoré » ; (2) les signatures de reçu
+  émises sur la canonique v3 ne vérifient plus, et la forme v3
+  n'est plus acceptée en vérification (anti-retrait de la
+  graduation) ; (3) les empreintes de chaîne d'audit et racines
+  Merkle calculées sur la canonique v3 changent ; (4) un
+  vérificateur **antérieur** à la graduation ignore
+  `flags_honoured` et peut afficher « ok » sur un reçu déclarant
+  un drapeau non honoré — il ne doit plus être utilisé. Le
+  signal (`PERIMETER-1`, canonique v3, annonce BLE) ne change
+  pas. Aucun adoptant, aucun pilote : aucun reçu réel n'existait
+  à casser.
 
 ## 7. Hors scope en v0.2 (explicitement non fait)
 
@@ -431,6 +554,11 @@ Voir `VERIFY.md` et `SECURITY.md`.
   (voir `SPEC-GATT.md`), interface UniFFI (`perimeter.udl`).
 - **Durcissement 2026-12-14** : mode scène, rotation unifiée
   15 min (§2.4), clé de fenêtre présentée / maîtresse jamais
-  présentée (§4.3), canonique v3 seule signée (§4.2, §5.1),
+  présentée (§4.3), canonique v3 seule signée (§4.2),
   `allow` authentifié, durée bornée, `.well-known` réservé aux
   lieux, révocation par expiration (§7).
+- **Graduation par drapeau 2026-12-14** : reçu `PERIMETER-3`,
+  `flags_honoured` obligatoire (statut par drapeau :
+  honoré / non honoré / non demandé / exempté authentifié),
+  canonique de reçu v4 seule signée (§5, §5.1), rupture des
+  reçus et signatures antérieurs (§6).

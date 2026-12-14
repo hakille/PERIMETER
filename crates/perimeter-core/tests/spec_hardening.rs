@@ -2,10 +2,12 @@
 //! I-01 à I-06) : mode scène, rotation unifiée, canonique v3, parse strict,
 //! `allow` authentifié, révocation par expiration courte et durée bornée.
 
+#[cfg_attr(not(feature = "ed25519"), allow(unused_imports))]
 use perimeter_core::{
     decode_gatt_signal, encode_gatt_signal_compact, evaluate_openxr_frame, honour,
     place_key_hash, signal_hash, AllowEntry, BleAdvertisement, BoundingBox3D,
-    BystanderObservation, Ed25519PublicKey, EphemeralIdRotator, Flags, PairingMode, PolicyEngine,
+    BystanderObservation, Ed25519PublicKey, Ed25519SecretKey, EphemeralIdRotator, Flags,
+    PairingMode, PolicyEngine,
     Pose3D, ReceiptV2, Rect, RedactionStyle, Signal, MAX_SIGNAL_JSON_BYTES,
 };
 
@@ -217,11 +219,26 @@ fn allow_requires_place_key_and_never_lifts_identify_or_retain() {
     let unauth = PolicyEngine::new(Some("doctor".to_string())).evaluate(&[patient.clone()], NOW);
     assert!(unauth.blur_faces && !unauth.scope_exempted);
 
-    // Avec la bonne clé : face/voix levés, identify/retain intacts.
+    // Avec la bonne clé mais signal non signé : rien n'est levé
+    // (l'empreinte du lieu est publique, injectable par un relais).
+    let unsigned = PolicyEngine::new(Some("doctor".to_string()))
+        .with_place_key(place_key())
+        .evaluate(&[patient.clone()], NOW);
+    assert!(unsigned.blur_faces && unsigned.mute_voice && !unsigned.scope_exempted);
+
+    // Signal signé Ed25519 (clé de fenêtre) + bonne clé du lieu :
+    // face/voix levés, identify/retain intacts. Sans le feature
+    // ed25519, aucune exemption (fail-safe).
+    #[cfg(feature = "ed25519")]
+    patient
+        .sign_ed25519_with(&Ed25519SecretKey::from_bytes([7u8; 32]))
+        .unwrap();
     let auth = PolicyEngine::new(Some("doctor".to_string()))
         .with_place_key(place_key())
         .evaluate(&[patient.clone()], NOW);
-    assert!(!auth.blur_faces && !auth.mute_voice && auth.scope_exempted);
+    assert_eq!(auth.blur_faces, !cfg!(feature = "ed25519"));
+    assert_eq!(auth.mute_voice, !cfg!(feature = "ed25519"));
+    assert_eq!(auth.scope_exempted, cfg!(feature = "ed25519"));
     assert!(auth.block_identification && auth.forbid_retention);
 
     // Une deuxième personne sans allow dans la scène : le refus gagne.

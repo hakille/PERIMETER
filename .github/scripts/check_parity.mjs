@@ -62,7 +62,10 @@ assert.equal(parsedExample.flags['no-voice'], true);
 assert.equal(parsedExample.flags['no-identify'], true);
 assert.equal(parsedExample.flags['no-retain'], true);
 
-const GOLDEN_HASH = '5ba013e13b85f6091d93dedf103a92ec50521aa0ce2bfd97a1ebfd06e3256fdf';
+// signal_hash of `perimeter example` (fixed clock 1798761600), canonical
+// v3. Verified identical Rust CLI vs JS SDK 2026-12-14 (attack pass);
+// previous value predated the v3 canonical hardening.
+const GOLDEN_HASH = '7f19da0100c493357d35219127d4932d0228afda29cd344446ce0b3b502c0315';
 assert.equal(
   Perimeter.signalHash(parsedExample),
   GOLDEN_HASH,
@@ -108,7 +111,7 @@ assert.equal(jsCheck.ok, true, `JS verifyReceipt a rejeté son propre reçu : ${
 // Vérification côté Rust : doit retourner code 0
 const rustValidOut = runRustOk(['verify-receipt', jsReceiptJson, liveSignalJson]);
 assert.match(rustValidOut, /VÉRIFIÉ/, `Sortie Rust inattendue : ${rustValidOut}`);
-console.log('   OK : reçu construit en JS accepté par Rust `verify-receipt` (hash & 5 contrôles identiques)');
+console.log('   OK : reçu gradué construit en JS accepté par Rust `verify-receipt` (hash & contrôles par drapeau identiques)');
 
 // 4. Reçus falsifiés : doivent être rejetés par JS ET par Rust.
 console.log('4. Rejet des reçus falsifiés (stored: 1 et signal_hash altéré) en JS et en Rust...');
@@ -225,5 +228,54 @@ if (typeof createPresenceCommitment === 'function' && commitVec) {
 } else {
   console.log('   SKIP : createPresenceCommitment ou vecteur commitment absent — ignoré proprement.');
 }
+
+// 6. Graduation par drapeau : un reçu déclarant no-retain non honoré
+// est refusé par JS ET par Rust, drapeau nommé ; la canonique v4 du
+// vecteur doré Rust est reproduite bit à bit par le SDK.
+console.log('6. Graduation par drapeau : reçu partiel rejeté JS + Rust, canonique v4 identique...');
+const partialReceipt = Perimeter.buildReceipt(liveSignal, {
+  camerasSeen: 2,
+  honoured: 2,
+  stored: 0,
+  placeId: 'cafe-lexemple',
+  timestamp: now,
+  flagsHonoured: { 'no-retain': 'not-honoured' },
+});
+assert.equal(partialReceipt.version, 'PERIMETER-3');
+assert.equal(partialReceipt.flags_honoured['no-face'], 'honoured');
+assert.equal(partialReceipt.flags_honoured['no-retain'], 'not-honoured');
+const jsPartial = Perimeter.verifyReceipt(partialReceipt, liveSignal, now);
+assert.equal(jsPartial.ok, false, 'JS doit refuser un reçu no-retain non honoré');
+assert.equal(jsPartial.checks.requested_flags_honoured, false);
+assert.ok(jsPartial.warnings.includes('no-retain-not-honoured'));
+const rustPartial = runRust(['verify-receipt', JSON.stringify(partialReceipt), liveSignalJson]);
+assert.notEqual(rustPartial.status, 0, 'Rust doit refuser un reçu no-retain non honoré');
+assert.match(
+  rustPartial.stdout + rustPartial.stderr,
+  /no-retain/,
+  'Rust doit nommer le drapeau non honoré'
+);
+// Ancien reçu sans graduation : rejeté des deux côtés.
+const legacyReceipt = { ...partialReceipt, version: 'PERIMETER-2' };
+delete legacyReceipt.flags_honoured;
+assert.throws(() => Perimeter.parseReceipt(legacyReceipt), { code: 'UNSUPPORTED_VERSION' });
+const rustLegacy = runRust(['verify-receipt', JSON.stringify(legacyReceipt), liveSignalJson]);
+assert.notEqual(rustLegacy.status, 0, 'Rust doit rejeter un reçu PERIMETER-2 sans graduation');
+// Canonique v4 du vecteur doré gradué (section 5) bit à bit.
+if (vectors?.receipt_graduated?.json && vectors?.receipt_graduated?.canonical_v4_hex) {
+  const graded = Perimeter.parseReceipt(vectors.receipt_graduated.json);
+  assert.equal(graded.flags_honoured['no-retain'], 'not-honoured');
+  assert.equal(
+    Perimeter.bytesToHex(Perimeter.receiptCanonicalV4(graded)),
+    vectors.receipt_graduated.canonical_v4_hex,
+    'canonique v4 du reçu gradué divergente entre Rust et sdk-web'
+  );
+  assert.equal(
+    Perimeter.sha256Hex(Perimeter.receiptCanonicalV4(graded)),
+    vectors.receipt_graduated.canonical_v4_sha256
+  );
+  console.log(`   OK : receipt_graduated.canonical_v4_sha256 = ${vectors.receipt_graduated.canonical_v4_sha256}`);
+}
+console.log('   OK : graduation par drapeau identique JS et Rust.');
 
 console.log('OK : parité inter-langages Rust ↔ sdk-web vérifiée.');

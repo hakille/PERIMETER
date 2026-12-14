@@ -207,7 +207,7 @@ du 2026-12-14 ; par personne = v2+, jamais promesse v1.)
         bornes `u32`, `verify_strict` Ed25519 + zéroïsation de
         clé secrète, correctif `place-keygen` `/dev/urandom`,
         `KeyRing`, `ReceiptChain` / Merkle, `GattSession` + ATT
-        MTU, `OpenXrPolicyEngine`, vecteurs d'or, `[Throws]` UDL.
+        MTU, `evaluate_openxr_frame`, vecteurs d'or, `[Throws]` UDL.
       - `sdk-web` v0.6.0 (UMD + ESM + TS, BLE/GATT/Ed25519/rédaction),
         refonte `apps/site` & `apps/demo` (Simulateur de terrain,
         QR SVG hors-ligne, icônes PWA & SW corrigés), correctifs

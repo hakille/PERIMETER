@@ -5,7 +5,7 @@
 
 use crate::ble::{BleAdvertisement, ReplayCache};
 use crate::error::{Error, Result};
-use crate::receipt::ReceiptV2;
+use crate::receipt::{signal_hash, ReceiptV2};
 use crate::signal::{Flags, Signal};
 
 /// UUID de la caractéristique GATT « signal complet » (`../../docs/specs/SPEC-GATT.md` §2).
@@ -388,14 +388,29 @@ impl GattSession {
                 "session GATT déjà démarrée".to_string(),
             ));
         }
-        if adv.is_expired(now_unix) {
+        // Fenêtre temporelle bornée des deux côtés : expirée, ou expiration
+        // forgée trop loin dans le futur (déni visuel persistant).
+        if let Err(e) = adv.validate_at(now_unix, 0) {
             self.state = GattState::Disconnected {
                 outcome: Box::new(GattOutcome::Rejected {
-                    reason: "annonce BLE expirée".to_string(),
+                    reason: format!("annonce BLE hors fenêtre : {e}"),
                     action: FailSafeAction::Ignore,
                 }),
             };
-            return Err(Error::Expired);
+            return Err(e);
+        }
+        // Annonce sans aucun drapeau : rien à honorer, ne pas ouvrir de
+        // connexion GATT (churn gratuit pour un attaquant qui inonde).
+        if adv.flags.none() {
+            self.state = GattState::Disconnected {
+                outcome: Box::new(GattOutcome::Rejected {
+                    reason: "annonce BLE sans drapeau actif".to_string(),
+                    action: FailSafeAction::Ignore,
+                }),
+            };
+            return Err(Error::InvalidBleFrame(
+                "annonce BLE sans drapeau actif".to_string(),
+            ));
         }
         if let Some(cache) = replay_cache {
             cache.check_and_insert(adv.ephemeral_id, now_unix)?;
@@ -466,6 +481,20 @@ impl GattSession {
             Err(e) => return self.fallback(format!("signal GATT invalide : {e}")),
         };
 
+        // Liaison annonce ↔ signal (passe d'attaque 2026-12-14) : le signal
+        // lu doit porter les mêmes drapeaux et la même expiration que
+        // l'annonce qui a déclenché la session. Sans cela, un pair qui
+        // usurpe l'ephemeral_id d'une victime (ou relaie son annonce) puis
+        // sert un signal vide/exempté faisait lever le floutage de scène
+        // (bait-and-switch). En cas d'écart : repli sur l'annonce, flouter.
+        if let Some(adv) = self.advertisement {
+            if signal.flags != adv.flags || signal.expires_at != adv.expires_at {
+                return self.fallback(
+                    "signal GATT incohérent avec l'annonce BLE (drapeaux/expiration)",
+                );
+            }
+        }
+
         let ed25519_verified = if signal.sig_alg.as_deref() == Some("ed25519") {
             match signal.verify_ed25519_signal() {
                 Ok(true) => Some(true),
@@ -488,7 +517,7 @@ impl GattSession {
         FailSafeAction::HonourSignal
     }
 
-    /// Étape 7 -> Déconnexion : lecture optionnelle du reçu v2.
+    /// Étape 7 -> Déconnexion : lecture optionnelle du reçu gradué.
     pub fn on_receipt_read(&mut self, payload: &[u8], now_unix: u64) -> FailSafeAction {
         let GattState::ReadingReceipt {
             started_at,
@@ -503,10 +532,21 @@ impl GattSession {
         if now_unix.saturating_sub(started_at) > self.total_timeout_secs {
             return self.timeout("session");
         }
-        let receipt = decode_gatt_receipt(payload).ok().map(Box::new);
         let Some(signal) = self.verified_signal.take() else {
             return self.fallback("signal vérifié manquant");
         };
+        // Le reçu doit être lié à CE signal (signal_hash) et daté dans sa
+        // fenêtre : un reçu d'un autre signal/une autre visite est écarté,
+        // jamais présenté comme preuve pour cette session.
+        let expected_hash = signal_hash(&signal);
+        let receipt = decode_gatt_receipt(payload)
+            .ok()
+            .filter(|r| {
+                r.signal_hash.eq_ignore_ascii_case(&expected_hash)
+                    && signal.issued_at.is_some_and(|i| i <= r.timestamp)
+                    && r.timestamp <= signal.expires_at
+            })
+            .map(Box::new);
         self.state = GattState::Disconnected {
             outcome: Box::new(GattOutcome::Verified {
                 signal: Box::new(signal),
@@ -603,6 +643,93 @@ impl GattSession {
             outcome: Box::new(GattOutcome::TimedOut { stage, action }),
         };
         action
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Limitation de débit GATT (SPEC-GATT.md §3, issue #15 / I-10)
+// ---------------------------------------------------------------------------
+
+/// Fenêtre de limitation de débit GATT (secondes).
+pub const GATT_RATE_LIMIT_WINDOW_SECS: u64 = 60;
+/// Connexions GATT acceptées par pair et par fenêtre : **1** (SPEC-GATT §3).
+pub const GATT_RATE_LIMIT_PER_PEER: usize = 1;
+/// Plafond global de débuts de session GATT par fenêtre, tous pairs
+/// confondus. Sans lui, un attaquant qui tourne ses `ephemeral_id`
+/// contourne la limite par pair et épuise batterie/CPU en connexions.
+/// 30/min = une session toutes les 2 s en moyenne ; au-delà, le capteur
+/// reste en protection d'annonce (flouter) sans se connecter.
+pub const GATT_RATE_LIMIT_GLOBAL: usize = 30;
+/// Nombre maximal de pairs suivis simultanément (mémoire bornée).
+pub const GATT_RATE_LIMIT_MAX_PEERS: usize = 256;
+
+/// Limiteur de débit de sessions GATT, sans I/O, temps injecté.
+///
+/// Deux bornes, fenêtre glissante de [`GATT_RATE_LIMIT_WINDOW_SECS`] :
+/// par pair ([`GATT_RATE_LIMIT_PER_PEER`]) et globale
+/// ([`GATT_RATE_LIMIT_GLOBAL`]). `peer_key` est une clé opaque choisie par
+/// l'appelant (ex. `ephemeral_id` côté capteur, empreinte éphémère de
+/// l'adresse côté émetteur) : elle n'est conservée que le temps de la
+/// fenêtre, puis oubliée — aucun identifiant stable n'est retenu au-delà.
+/// Sous inondation, [`GattRateLimiter::try_acquire`] refuse proprement
+/// avec le délai avant réessai ; la protection ne dépend pas de la
+/// connexion (annonce = flouter), donc refuser ne crée pas de fuite.
+#[derive(Debug, Default)]
+pub struct GattRateLimiter {
+    /// (peer_key, débuts de session dans la fenêtre)
+    peers: Vec<(u64, Vec<u64>)>,
+    /// Débuts de session globaux dans la fenêtre.
+    global_starts: Vec<u64>,
+}
+
+impl GattRateLimiter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn prune(&mut self, now_unix: u64) {
+        let cutoff = now_unix.saturating_sub(GATT_RATE_LIMIT_WINDOW_SECS);
+        self.global_starts.retain(|&t| t > cutoff);
+        for (_, starts) in &mut self.peers {
+            starts.retain(|&t| t > cutoff);
+        }
+        self.peers.retain(|(_, starts)| !starts.is_empty());
+    }
+
+    /// Tente de démarrer une session pour `peer_key` à `now_unix`.
+    /// `Ok(())` = autorisé (et comptabilisé) ; `Err(retry_after_secs)` =
+    /// refusé, réessayer dans ce délai. La première lecture légitime
+    /// d'un pair n'est jamais refusée par la borne par-pair.
+    pub fn try_acquire(&mut self, peer_key: u64, now_unix: u64) -> std::result::Result<(), u64> {
+        self.prune(now_unix);
+        if let Some((_, starts)) = self.peers.iter().find(|(k, _)| *k == peer_key) {
+            if starts.len() >= GATT_RATE_LIMIT_PER_PEER {
+                let oldest = starts.iter().min().copied().unwrap_or(now_unix);
+                return Err(
+                    (oldest + GATT_RATE_LIMIT_WINDOW_SECS).saturating_sub(now_unix).max(1),
+                );
+            }
+        } else if self.peers.len() >= GATT_RATE_LIMIT_MAX_PEERS {
+            // Table pleine : refuser les nouveaux pairs plutôt qu'évincer
+            // (évincer rouvrirait la limite par pair sous inondation).
+            return Err(GATT_RATE_LIMIT_WINDOW_SECS);
+        }
+        if self.global_starts.len() >= GATT_RATE_LIMIT_GLOBAL {
+            let oldest = self.global_starts.iter().min().copied().unwrap_or(now_unix);
+            return Err((oldest + GATT_RATE_LIMIT_WINDOW_SECS).saturating_sub(now_unix).max(1));
+        }
+        match self.peers.iter_mut().find(|(k, _)| *k == peer_key) {
+            Some((_, starts)) => starts.push(now_unix),
+            None => self.peers.push((peer_key, vec![now_unix])),
+        }
+        self.global_starts.push(now_unix);
+        Ok(())
+    }
+
+    /// Nombre de pairs actuellement suivis (0 après expiration de la fenêtre).
+    pub fn tracked_peers(&mut self, now_unix: u64) -> usize {
+        self.prune(now_unix);
+        self.peers.len()
     }
 }
 

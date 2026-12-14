@@ -7,6 +7,8 @@ export {
   SDK_VERSION,
   VERSION,
   VERSION_V2,
+  RECEIPT_VERSION,
+  FLAG_HONOUR_STATUSES,
   COMMITMENT_VERSION,
   PERIMETER_BLE_SERVICE_UUID,
   PERIMETER_GATT_SIGNAL_CHAR_UUID,
@@ -19,17 +21,23 @@ export {
   MAX_SIGNAL_LIFETIME_SECS,
   MAX_ALLOW_ENTRIES,
   MAX_SIGNAL_JSON_BYTES,
+  CLOCK_TOLERANCE_SECS,
   PAIRING_MODE_SCENE,
   ED25519_KEY_LIFETIME_SECS,
   ED25519_GRACE_SECS,
   GATT_MAX_PAYLOAD_BYTES,
   GATT_SESSION_TIMEOUT_SECS,
+  MAX_RECEIPT_JSON_BYTES,
+  GATT_RATE_LIMIT_WINDOW_SECS,
+  GATT_RATE_LIMIT_PER_PEER,
+  GATT_RATE_LIMIT_GLOBAL,
+  GATT_RATE_LIMIT_MAX_PEERS,
   KNOWN_FLAGS,
 } from './constants.js';
 
 export { ERROR_CODES, PerimeterError } from './errors.js';
 
-export { MAX_JSON_DEPTH, parseJsonStrict } from './json.js';
+export { MAX_JSON_BYTES, MAX_JSON_DEPTH, parseJsonStrict, parseJsonStrictDetailed } from './json.js';
 
 export {
   utf8Bytes,
@@ -55,12 +63,18 @@ export {
   CANONICAL_TOKEN_RE,
   isCanonicalToken,
   normalizeNow,
+  normalizeMaxSkewSecs,
   compareUtf8,
   parseSignal,
   serializeSignal,
   isExpired,
+  validateSignalAt,
+  isSignalValidAt,
   allows,
   allowsAuthenticated,
+  allowsAuthenticatedVerified,
+  allowsAuthenticatedAnyScope,
+  allowsAuthenticatedAnyScopeVerified,
   placeKeyHash,
   flagsAny,
   flagsNone,
@@ -86,6 +100,8 @@ export {
   deriveWindowKeySeed,
   encodeBleAdvertisement,
   decodeBleAdvertisement,
+  decodeBleAdvertisementAt,
+  validateBleAdvertisementAt,
   bleFromSignal,
   isBleExpired,
 } from './ble.js';
@@ -106,7 +122,17 @@ export {
   verifyPresenceCommitment,
 } from './commitment.js';
 
-export { decide, mergeSignals } from './policy.js';
+export {
+  parseFlagsHonoured,
+  defaultFlagsHonoured,
+  flagsHonouredFromRequested,
+  flagsHonouredFromPolicy,
+  flagsHonouredConsistent,
+  requestedFlagsAllHonoured,
+  flagHonourStatusCode,
+} from './flags.js';
+
+export { decide, decideVerified, mergeSignals } from './policy.js';
 
 export {
   distance3D,
@@ -120,7 +146,9 @@ export {
   buildReceipt,
   receiptCanonicalString,
   receiptCanonicalV3,
+  receiptCanonicalV4,
   verifyReceipt,
+  receiptWarnings,
   signReceiptEd25519,
   verifyReceiptSignature,
   verifyReceiptSigned,
@@ -137,6 +165,7 @@ export {
   decodeGattReceipt,
   chunkAttPayload,
   reassembleAttChunks,
+  createGattRateLimiter,
 } from './gatt.js';
 
 export { createRedactionPipeline } from './redaction.js';

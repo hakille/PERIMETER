@@ -6,6 +6,14 @@
 export const SDK_VERSION: '0.7.0';
 export const VERSION: 'PERIMETER-1';
 export const VERSION_V2: 'PERIMETER-2';
+/** Graduated receipt wire version (SPEC-V2.md §5). */
+export const RECEIPT_VERSION: 'PERIMETER-3';
+export const FLAG_HONOUR_STATUSES: readonly [
+  'not-requested',
+  'honoured',
+  'not-honoured',
+  'exempted',
+];
 export const COMMITMENT_VERSION: 'PERIMETER-COMMIT-V1';
 export const PERIMETER_BLE_SERVICE_UUID: '50455249-4D45-5445-5200-000000000001';
 export const PERIMETER_GATT_SIGNAL_CHAR_UUID: '50455249-4D45-5445-5200-000000000002';
@@ -24,7 +32,15 @@ export const WINDOW_KEY_LIFETIME_SECS: 900;
 export const PAIRING_MODE_SCENE: 'scene';
 export const CANONICAL_TOKEN_RE: RegExp;
 export const MAX_JSON_DEPTH: 32;
+export const MAX_JSON_BYTES: 65536;
+/** Normative clock tolerance ±120 s inclusive (I-17). */
+export const CLOCK_TOLERANCE_SECS: 120;
 export const GATT_SESSION_TIMEOUT_SECS: 5;
+export const MAX_RECEIPT_JSON_BYTES: 768;
+export const GATT_RATE_LIMIT_WINDOW_SECS: 60;
+export const GATT_RATE_LIMIT_PER_PEER: 1;
+export const GATT_RATE_LIMIT_GLOBAL: 30;
+export const GATT_RATE_LIMIT_MAX_PEERS: 256;
 export const KNOWN_FLAGS: readonly ['no-face', 'no-voice', 'no-identify', 'no-retain'];
 export const FORBIDDEN_CANONICAL_RE: RegExp;
 export const GENESIS_PREV_HASH_HEX: string;
@@ -36,6 +52,8 @@ export type PerimeterErrorCode =
   | 'MISSING_FIELD'
   | 'UNSUPPORTED_VERSION'
   | 'EXPIRED'
+  | 'NOT_YET_VALID'
+  | 'TIMESTAMP_OUT_OF_RANGE'
   | 'BAD_SIGNATURE'
   | 'INVALID_SUBJECT'
   | 'INVALID_FLAG'
@@ -108,7 +126,7 @@ export interface MergedSignal extends Signal {
   active_count: number;
 }
 
-export type SignalInput = string | (Partial<Signal> & Record<string, unknown>);
+export type SignalInput = string | Signal | (Partial<Signal> & Record<string, unknown>);
 
 export interface SerializeOptions {
   compact?: boolean;
@@ -144,6 +162,17 @@ export interface DecideOptions {
   scope?: string;
   /** Place public key (hex/bytes); required for an `allow` exemption. */
   placePublicKey?: string | Uint8Array;
+  /** Clock tolerance 0..=120 s; default normative 120 s (I-17). Never widens `allow`. */
+  maxSkewSecs?: number;
+  /** Set true ONLY after verifying the signal Ed25519 signature
+   * (allowsAuthenticatedVerified); required for any allow exemption. */
+  signalVerified?: boolean;
+  cryptoOpts?: Ed25519Options;
+}
+
+export interface ClockToleranceOptions {
+  /** Clock tolerance 0..=120 s; default normative 120 s (I-17) unless documented exact. */
+  maxSkewSecs?: number;
 }
 
 export interface Decision {
@@ -154,19 +183,52 @@ export interface Decision {
   reason: string;
 }
 
+export type FlagHonourStatus =
+  | 'not-requested'
+  | 'honoured'
+  | 'not-honoured'
+  | 'exempted';
+
+/** Per-flag declared statuses (graduation, SPEC-V2.md §5). */
+export interface FlagsHonoured {
+  'no-face': FlagHonourStatus;
+  'no-voice': FlagHonourStatus;
+  'no-identify': FlagHonourStatus;
+  'no-retain': FlagHonourStatus;
+}
+
+export type ReceiptWarning =
+  | 'clock-untrusted'
+  | 'place-key-unverified'
+  | 'no-face-not-honoured'
+  | 'no-voice-not-honoured'
+  | 'no-identify-not-honoured'
+  | 'no-retain-not-honoured'
+  | 'exemption-unverified'
+  | 'flags-inconsistent-with-signal';
+
+/** Graduated receipt; type name historical, wire version PERIMETER-3. */
 export interface ReceiptV2 {
-  version: 'PERIMETER-2';
+  version: 'PERIMETER-3';
   pairing: 'scene';
   cameras_seen: number;
   honoured: number;
   stored: number;
+  flags_honoured: FlagsHonoured;
   timestamp: number;
   place_id: string | null;
   signal_hash: string;
   camera_signature: string | null;
+  /** I-17 clock declaration; absent in legacy JSON reads as 'untrusted'. */
+  clock: 'trusted' | 'untrusted';
+  /** I-17 place-key declaration; absent in legacy JSON reads as 'unverified'. */
+  place_key: 'verified' | 'unverified';
 }
 
-export type ReceiptInput = string | (Partial<ReceiptV2> & Record<string, unknown>);
+export type ClockDeclaration = ReceiptV2['clock'];
+export type PlaceKeyDeclaration = ReceiptV2['place_key'];
+
+export type ReceiptInput = string | ReceiptV2 | (Partial<ReceiptV2> & Record<string, unknown>);
 
 export interface BuildReceiptOptions {
   camerasSeen?: number;
@@ -180,6 +242,12 @@ export interface BuildReceiptOptions {
   signal_hash?: string;
   cameraSignature?: string | null;
   camera_signature?: string | null;
+  /** Partial per-flag statuses merged over the all-honoured default. */
+  flagsHonoured?: Partial<FlagsHonoured>;
+  flags_honoured?: Partial<FlagsHonoured>;
+  clock?: ClockDeclaration;
+  placeKey?: PlaceKeyDeclaration;
+  place_key?: PlaceKeyDeclaration;
 }
 
 export interface ReceiptCheck {
@@ -188,6 +256,10 @@ export interface ReceiptCheck {
   stored_is_zero: boolean;
   honoured_all_seen: boolean;
   timestamp_not_in_future: boolean;
+  flags_consistent_with_signal: boolean;
+  requested_flags_honoured: boolean;
+  /** null = none declared or unverifiable without place key. */
+  exemptions_verified: boolean | null;
   camera_signature_valid: boolean | null;
 }
 
@@ -195,6 +267,10 @@ export interface ReceiptVerificationResult {
   checks: ReceiptCheck;
   ok: boolean;
   fullyVerifiedWithSignature: boolean;
+  /** I-17 declarations surfaced even when `ok` is true. */
+  declarations: { clock: ClockDeclaration; place_key: PlaceKeyDeclaration };
+  flags_honoured: FlagsHonoured;
+  warnings: ReceiptWarning[];
 }
 
 export type PlaceKeyDescriptor =
@@ -208,6 +284,7 @@ export interface ReceiptChainOptions extends Ed25519Options {
   now?: number;
   placeKeys?: PlaceKeyDescriptor[];
   requireSignatures?: boolean;
+  maxSkewSecs?: number;
 }
 
 export interface ReceiptChainEntryResult extends ReceiptVerificationResult {
@@ -357,6 +434,7 @@ export interface OpenXrFrameResult {
   blockSceneRecording: boolean;
   blockSpatialMeshPersistence: boolean;
   passthroughMasks: OpenXrPassthroughMask[];
+  requestedFlags: Flags;
   effectiveFlags: Flags;
   exemptedIds: Array<string | number>;
 }
@@ -528,6 +606,7 @@ export function hmacSha256Bytes(key: ByteInput, message: ByteInput): Uint8Array;
 export function hmacSha256Hex(key: ByteInput, message: ByteInput): string;
 export function hkdfSha256(salt: ByteInput, ikm: ByteInput, info: ByteInput, length: number): Uint8Array;
 export function parseJsonStrict(text: string): unknown;
+export function parseJsonStrictDetailed(text: string): { value: unknown; floatPaths: string[] };
 export function isCanonicalToken(value: unknown): boolean;
 export function isEd25519Supported(opts?: Ed25519Options): Promise<boolean>;
 export function deriveEd25519PublicKey(secretKey: Uint8Array | string, opts?: Ed25519Options): Promise<string>;
@@ -541,10 +620,13 @@ export function verifyEd25519(
 
 // --- Signal ---
 export function normalizeNow(now?: number | null): number;
+export function normalizeMaxSkewSecs(opts?: ClockToleranceOptions | number | null): number;
 export function compareUtf8(a: string, b: string): number;
 export function parseSignal(input: SignalInput): Signal;
 export function serializeSignal(signal: SignalInput, opts?: SerializeOptions): string;
-export function isExpired(signal: SignalInput, now?: number): boolean;
+export function isExpired(signal: SignalInput, now?: number, opts?: ClockToleranceOptions): boolean;
+export function validateSignalAt(signal: SignalInput, now?: number, opts?: ClockToleranceOptions): Signal;
+export function isSignalValidAt(signal: SignalInput, now?: number, opts?: ClockToleranceOptions): boolean;
 /** Legacy: a scope word alone never lifts protection; always returns false. */
 export function allows(signal: SignalInput, scope: string, now?: number): boolean;
 export function placeKeyHash(placePublicKey: string | Uint8Array): string;
@@ -554,12 +636,39 @@ export function allowsAuthenticated(
   placePublicKey: string | Uint8Array,
   now?: number
 ): boolean;
+/** Full exemption check: binding + verified Ed25519 signal signature. */
+export function allowsAuthenticatedVerified(
+  signal: SignalInput,
+  scope: string,
+  placePublicKey: string | Uint8Array,
+  now?: number,
+  opts?: Ed25519Options
+): Promise<boolean>;
+/** Scope-less binding check for a graduated receipt exemption. */
+export function allowsAuthenticatedAnyScope(
+  signal: SignalInput,
+  placePublicKey: string | Uint8Array,
+  now?: number
+): boolean;
+/** Full scope-less exemption check: key binding + verified signal signature. */
+export function allowsAuthenticatedAnyScopeVerified(
+  signal: SignalInput,
+  placePublicKey: string | Uint8Array,
+  now?: number,
+  opts?: Ed25519Options
+): Promise<boolean>;
 export function flagsAny(flagsOrSignal: Flags | Signal | Record<string, unknown>): boolean;
 export function flagsNone(flagsOrSignal: Flags | Signal | Record<string, unknown>): boolean;
 export function canonicalString(signal: SignalInput): string;
 export function ed25519CanonicalString(signal: SignalInput, publicKey?: string | Uint8Array): string;
-export function canonicalV3(signal: SignalInput): Uint8Array;
-export function canonicalV3Hex(signal: SignalInput): string;
+export function canonicalV3(
+  signal: SignalInput,
+  opts?: { sigAlg?: SignatureAlgorithm; publicKey?: string | Uint8Array | null }
+): Uint8Array;
+export function canonicalV3Hex(
+  signal: SignalInput,
+  opts?: { sigAlg?: SignatureAlgorithm; publicKey?: string | Uint8Array | null }
+): string;
 export function signalHash(signal: SignalInput): string;
 export function signSignalHmac(signal: SignalInput, key: ByteInput): Signal;
 export function verifySignalHmac(signal: SignalInput, key: ByteInput): boolean;
@@ -578,7 +687,21 @@ export function randomEphemeralId(): number;
 export function encodeBleAdvertisement(adv: Omit<BleAdvertisement, 'version'> | BleAdvertisement): Uint8Array;
 export function decodeBleAdvertisement(input: RawBytes): BleAdvertisement;
 export function bleFromSignal(signal: SignalInput, ephemeralId?: number): BleAdvertisement;
-export function isBleExpired(adv: Pick<BleAdvertisement, 'expires_at'>, now?: number): boolean;
+export function isBleExpired(
+  adv: Pick<BleAdvertisement, 'expires_at'>,
+  now?: number,
+  opts?: ClockToleranceOptions
+): boolean;
+export function decodeBleAdvertisementAt(
+  input: RawBytes,
+  now?: number,
+  opts?: ClockToleranceOptions
+): BleAdvertisement;
+export function validateBleAdvertisementAt(
+  adv: Pick<BleAdvertisement, 'expires_at'>,
+  now?: number,
+  opts?: ClockToleranceOptions
+): BleAdvertisement;
 export function rotationWindow(now?: number): { epoch: number; windowStart: number; windowEnd: number };
 export function deriveEphemeralSubject(seed: Uint8Array | string, now?: number, nonce?: number): string;
 export function deriveEphemeralId(seed: Uint8Array | string, now?: number, nonce?: number): number;
@@ -611,9 +734,16 @@ export function decide(
   faceRects?: readonly FaceRect[],
   opts?: DecideOptions
 ): Decision;
+export function decideVerified(
+  signal: SignalInput,
+  now?: number,
+  faceRects?: readonly FaceRect[],
+  opts?: DecideOptions
+): Promise<Decision>;
 export function mergeSignals(
   signals: readonly (SignalInput | BleAdvertisement)[],
-  now?: number
+  now?: number,
+  opts?: ClockToleranceOptions
 ): MergedSignal;
 
 // --- Spatial / OpenXR ---
@@ -621,13 +751,48 @@ export function distance3D(a: Pose3D, b: Pose3D): number;
 export function boundingBoxContains(box: BoundingBox3D, point: Pose3D): boolean;
 export function evaluateOpenXrFrame(params: OpenXrFrameRequest): OpenXrFrameResult;
 
+// --- Graduated per-flag declarations ---
+export function parseFlagsHonoured(value: unknown): FlagsHonoured;
+export function defaultFlagsHonoured(requestedFlags: Flags): FlagsHonoured;
+export function flagsHonouredFromRequested(
+  requestedFlags: Flags,
+  honouredFlags: Flags
+): FlagsHonoured;
+export function flagsHonouredFromPolicy(
+  requestedFlags: Flags,
+  effectiveFlags: Flags,
+  scopeExempted: boolean
+): FlagsHonoured;
+export function flagsHonouredConsistent(
+  flagsHonoured: FlagsHonoured,
+  requestedFlags: Flags
+): boolean;
+export function requestedFlagsAllHonoured(
+  flagsHonoured: FlagsHonoured,
+  requestedFlags: Flags,
+  exemptionsVerified: boolean
+): boolean;
+export function flagHonourStatusCode(status: FlagHonourStatus): number;
+
 // --- Receipt ---
 export function parseReceipt(input: ReceiptInput): ReceiptV2;
 export function serializeReceipt(receipt: ReceiptInput, opts?: SerializeOptions): string;
 export function buildReceipt(signal: SignalInput, opts?: BuildReceiptOptions): ReceiptV2;
 export function receiptCanonicalString(receipt: ReceiptInput): string;
+/** Legacy pre-graduation canonical bytes: never signed or verified. */
 export function receiptCanonicalV3(receipt: ReceiptInput): Uint8Array;
-export function verifyReceipt(receipt: ReceiptInput, signal: SignalInput, now?: number): ReceiptVerificationResult;
+/** Canonical v4 bytes: the only signed form (statuses bound). */
+export function receiptCanonicalV4(receipt: ReceiptInput): Uint8Array;
+export function verifyReceipt(
+  receipt: ReceiptInput,
+  signal: SignalInput,
+  now?: number,
+  opts?: ClockToleranceOptions
+): ReceiptVerificationResult;
+export function receiptWarnings(
+  receipt: ReceiptInput,
+  signal?: SignalInput
+): ReceiptWarning[];
 export function signReceiptEd25519(
   receipt: ReceiptInput,
   secretKey: Uint8Array | string,
@@ -643,7 +808,7 @@ export function verifyReceiptSigned(
   signal: SignalInput,
   placePublicKey: Uint8Array | string,
   now?: number,
-  opts?: Ed25519Options
+  opts?: Ed25519Options & ClockToleranceOptions
 ): Promise<ReceiptVerificationResult>;
 export function computeReceiptMerkleRoot(receipts: readonly ReceiptInput[]): string;
 export function verifyReceiptChain(
@@ -656,11 +821,19 @@ export function verifyReceiptChain(
 export function encodeGattPayload(json: string): Uint8Array;
 export function decodeGattPayload(input: RawBytes): string;
 export function encodeGattSignal(signal: SignalInput, opts?: SerializeOptions): Uint8Array;
-export function decodeGattSignal(bytes: RawBytes): Signal;
+export function decodeGattSignal(
+  bytes: RawBytes,
+  opts?: { now?: number; maxSkewSecs?: number }
+): Signal;
 export function encodeGattReceipt(receipt: ReceiptInput, opts?: SerializeOptions): Uint8Array;
 export function decodeGattReceipt(bytes: RawBytes): ReceiptV2;
 export function chunkAttPayload(payload: RawBytes, mtu?: number): Uint8Array[];
 export function reassembleAttChunks(chunks: readonly RawBytes[], maxBytes?: number): Uint8Array;
+export interface GattRateLimiter {
+  tryAcquire(peerKey: number | string, now: number): { ok: boolean; retryAfterSecs: number };
+  trackedPeers(now: number): number;
+}
+export function createGattRateLimiter(): GattRateLimiter;
 
 // --- Redaction ---
 export function createRedactionPipeline(options?: RedactionOptions): RedactionPipeline;

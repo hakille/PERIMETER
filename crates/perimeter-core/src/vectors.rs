@@ -24,7 +24,9 @@ use crate::mesh::{
 use crate::policy::{
     evaluate_openxr_frame, BoundingBox3D, BystanderObservation, Pose3D, Rect, RedactionStyle,
 };
-use crate::receipt::{signal_hash, ReceiptChain, ReceiptV2};
+use crate::receipt::{
+    signal_hash, FlagHonourStatus, FlagsHonoured, ReceiptChain, ReceiptV2,
+};
 use crate::signal::{AllowEntry, Flags, Signal};
 
 /// Horodatage de référence déterministe pour les vecteurs dorés (2027-01-01 00:00:00 UTC).
@@ -115,7 +117,7 @@ pub fn generate_golden_vectors_json() -> String {
         let sig_v2_hex = sig_ed.signature_v2.clone().unwrap_or_default();
 
         let place_sk = Ed25519SecretKey::from_bytes([9u8; 32]);
-        let mut rcpt = ReceiptV2::new(2, 2, 0, GOLDEN_NOW_UNIX, sig_hash.clone());
+        let mut rcpt = ReceiptV2::for_signal(&signal, 2, 2, 0, GOLDEN_NOW_UNIX);
         rcpt.place_id = Some("cafe-lexemple".to_string());
         let place_pk = rcpt
             .sign_with_place_key(&place_sk)
@@ -143,7 +145,7 @@ pub fn generate_golden_vectors_json() -> String {
     // Merkle chain (3 deterministic receipts)
     let mut chain = ReceiptChain::new();
     for i in 0..3u64 {
-        let mut r = ReceiptV2::new(2, 2, 0, GOLDEN_NOW_UNIX + i * 60, sig_hash.clone());
+        let mut r = ReceiptV2::for_signal(&signal, 2, 2, 0, GOLDEN_NOW_UNIX + i * 60);
         r.place_id = Some(format!("cafe-zone-{}", i + 1));
         let _ = chain.push(r);
     }
@@ -157,6 +159,20 @@ pub fn generate_golden_vectors_json() -> String {
         .map(|e| format!("\"{}\"", e.entry_hash_hex()))
         .collect();
 
+    // Graduated receipt vector (PERIMETER-3, canonical v4): partial
+    // honour declared per flag — no-retain not honoured, the doctrine
+    // case. JS must reproduce the canonical bytes bit-for-bit and
+    // refuse the « ok » verdict naming no-retain.
+    let mut graded_flags = FlagsHonoured::all_honoured_for(signal.flags);
+    graded_flags.no_retain = FlagHonourStatus::NotHonoured;
+    let mut graded_receipt =
+        ReceiptV2::for_signal(&signal, 2, 2, 0, GOLDEN_NOW_UNIX).with_flags_honoured(graded_flags);
+    graded_receipt.place_id = Some("cafe-lexemple".to_string());
+    let graded_receipt_json = graded_receipt.to_json();
+    let graded_canonical_v4 = graded_receipt.receipt_canonical_v4().unwrap_or_default();
+    let graded_canonical_v4_hex = hex_encode(&graded_canonical_v4);
+    let graded_canonical_v4_sha256 = hex_encode(&sha256(&graded_canonical_v4));
+
     // Presence commitment vector (salt = [0x11; 32], golden signal_hash, "cafe-lexemple", 1798761600)
     let commit_salt_hex = hex_encode(&GOLDEN_COMMITMENT_SALT);
     let commit_place_id = "cafe-lexemple";
@@ -168,7 +184,7 @@ pub fn generate_golden_vectors_json() -> String {
     );
 
     format!(
-        "{{\"schema\":\"perimeter-golden-vectors-v0.7\",\"core_version\":\"{}\",\"ed25519_enabled\":{},\"sha256\":{{\"empty\":\"{sha_empty}\",\"abc\":\"{sha_abc}\"}},\"hmac_sha256_rfc4231\":{{\"case1\":\"{hmac_case1}\",\"case2\":\"{hmac_case2}\"}},\"hkdf_sha256_rfc5869\":{{\"case1_okm\":\"{hkdf_case1}\"}},\"signal\":{{\"subject\":\"{}\",\"issued_at\":{GOLDEN_NOW_UNIX},\"expires_at\":{GOLDEN_EXPIRES_AT},\"canonical_v1\":\"{}\",\"canonical_v3_sha256\":\"{canonical_v3_sha256}\",\"signal_hash\":\"{sig_hash}\",\"hmac_key_utf8\":\"{hmac_key}\",\"hmac_signature\":\"{hmac_sig}\",\"compact_json\":\"{}\"}},\"ble\":{{\"service_uuid\":\"{PERIMETER_BLE_SERVICE_UUID}\",\"ephemeral_id\":{GOLDEN_EPHEMERAL_ID},\"expires_at\":{GOLDEN_EXPIRES_AT},\"packet_hex\":\"{ble_packet_hex}\"}},\"gatt\":{{\"signal_char_uuid\":\"{PERIMETER_GATT_SIGNAL_CHAR_UUID}\",\"receipt_char_uuid\":\"{PERIMETER_GATT_RECEIPT_CHAR_UUID}\",\"max_payload_bytes\":{GATT_MAX_PAYLOAD_BYTES},\"default_att_mtu\":{ATT_DEFAULT_MTU},\"framed_signal_bytes\":{},\"framed_signal_hex\":\"{}\",\"att_mtu23_chunk_count\":{},\"att_mtu23_first_chunk_hex\":\"{first_chunk_hex}\"}},\"ed25519\":{ed25519_json},\"merkle_chain\":{{\"entry_count\":{},\"entry_hashes\":[{}],\"merkle_root_hex\":\"{merkle_root_hex}\"}},\"commitment\":{{\"salt_hex\":\"{commit_salt_hex}\",\"signal_hash\":\"{sig_hash}\",\"place_id\":\"{commit_place_id}\",\"timestamp\":{GOLDEN_NOW_UNIX},\"epoch_15m\":{},\"commitment_hex\":\"{}\",\"nullifier_hex\":\"{}\"}}}}",
+        "{{\"schema\":\"perimeter-golden-vectors-v0.7\",\"core_version\":\"{}\",\"ed25519_enabled\":{},\"sha256\":{{\"empty\":\"{sha_empty}\",\"abc\":\"{sha_abc}\"}},\"hmac_sha256_rfc4231\":{{\"case1\":\"{hmac_case1}\",\"case2\":\"{hmac_case2}\"}},\"hkdf_sha256_rfc5869\":{{\"case1_okm\":\"{hkdf_case1}\"}},\"signal\":{{\"subject\":\"{}\",\"issued_at\":{GOLDEN_NOW_UNIX},\"expires_at\":{GOLDEN_EXPIRES_AT},\"canonical_v1\":\"{}\",\"canonical_v3_sha256\":\"{canonical_v3_sha256}\",\"signal_hash\":\"{sig_hash}\",\"hmac_key_utf8\":\"{hmac_key}\",\"hmac_signature\":\"{hmac_sig}\",\"compact_json\":\"{}\"}},\"ble\":{{\"service_uuid\":\"{PERIMETER_BLE_SERVICE_UUID}\",\"ephemeral_id\":{GOLDEN_EPHEMERAL_ID},\"expires_at\":{GOLDEN_EXPIRES_AT},\"packet_hex\":\"{ble_packet_hex}\"}},\"gatt\":{{\"signal_char_uuid\":\"{PERIMETER_GATT_SIGNAL_CHAR_UUID}\",\"receipt_char_uuid\":\"{PERIMETER_GATT_RECEIPT_CHAR_UUID}\",\"max_payload_bytes\":{GATT_MAX_PAYLOAD_BYTES},\"default_att_mtu\":{ATT_DEFAULT_MTU},\"framed_signal_bytes\":{},\"framed_signal_hex\":\"{}\",\"att_mtu23_chunk_count\":{},\"att_mtu23_first_chunk_hex\":\"{first_chunk_hex}\"}},\"ed25519\":{ed25519_json},\"merkle_chain\":{{\"entry_count\":{},\"entry_hashes\":[{}],\"merkle_root_hex\":\"{merkle_root_hex}\"}},\"receipt_graduated\":{{\"version\":\"PERIMETER-3\",\"json\":\"{}\",\"canonical_v4_hex\":\"{graded_canonical_v4_hex}\",\"canonical_v4_sha256\":\"{graded_canonical_v4_sha256}\",\"flags_honoured\":{}}},\"commitment\":{{\"salt_hex\":\"{commit_salt_hex}\",\"signal_hash\":\"{sig_hash}\",\"place_id\":\"{commit_place_id}\",\"timestamp\":{GOLDEN_NOW_UNIX},\"epoch_15m\":{},\"commitment_hex\":\"{}\",\"nullifier_hex\":\"{}\"}}}}",
         env!("CARGO_PKG_VERSION"),
         ed25519_available(),
         escape_json_str(&signal.subject),
@@ -179,6 +195,8 @@ pub fn generate_golden_vectors_json() -> String {
         att_chunks.len(),
         chain.len(),
         entry_hashes_json.join(","),
+        escape_json_str(&graded_receipt_json),
+        graded_flags.to_json(),
         golden_commit.epoch_15m,
         golden_commit.commitment_hex(),
         golden_commit.nullifier_hex(),
@@ -327,7 +345,7 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
     let h = signal_hash(&sig);
     let mut chain = ReceiptChain::new();
     for i in 0..3u64 {
-        let _ = chain.push(ReceiptV2::new(2, 2, 0, now + i * 30, h.clone()));
+        let _ = chain.push(ReceiptV2::for_signal(&sig, 2, 2, 0, now + i * 30));
     }
     let merkle_ok = chain.verify_chain().is_ok()
         && chain
@@ -457,12 +475,14 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
         {
             let bundle = mesh.build_audit_bundle();
             let verdict = verify_venue_bundle(&bundle, now, place_pk_opt.as_ref());
+            // Exemption doctor seulement si la signature Ed25519 du signal
+            // est vérifiable dans ce build ; sinon fail-safe (flouter).
             let scope_ok = evals.len() == 4
                 && evals[0].faces_blurred == 1
                 && evals[1].faces_blurred == 1
                 && evals[2].faces_blurred == 1
-                && evals[3].faces_blurred == 0
-                && evals[3].scope_exempted_signals == 1
+                && evals[3].faces_blurred == usize::from(!cfg!(feature = "ed25519"))
+                && evals[3].scope_exempted_signals == usize::from(cfg!(feature = "ed25519"))
                 && mesh.deduplicated_count() == 1;
             #[cfg(feature = "ed25519")]
             let sig_ok = verdict.fully_verified_with_signatures();
@@ -502,8 +522,10 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
         detail: "one valid signal blurs every face in scene; pairing=scene".to_string(),
     });
 
-    // 11. allow authentifié (I-05) : le mot seul ne lève rien, la bonne clé
-    // lève face/voix seulement, jamais identify/retain.
+    // 11. allow authentifié (I-05 + passe d'attaque) : le mot seul ne lève
+    // rien, et une entrée nommant la bonne clé du lieu dans un signal NON
+    // signé ne lève rien non plus (l'empreinte est publique, injectable
+    // par un relais). L'exemption exige une signature Ed25519 vérifiée.
     let mut patient = scene_sig.clone();
     patient.allow.push(AllowEntry::for_place("doctor", now + 900, &audit_place_key));
     let unauth = crate::policy::PolicyEngine::new(Some("doctor".to_string()))
@@ -512,14 +534,16 @@ pub fn run_security_audit() -> Vec<AuditCheck> {
         .with_place_key(audit_place_key.clone())
         .evaluate(std::slice::from_ref(&patient), now);
     let allow_ok = unauth.blur_faces
-        && !auth.blur_faces
+        && auth.blur_faces
+        && !auth.scope_exempted
         && auth.block_identification
         && auth.forbid_retention
-        && !patient.allows("doctor", now);
+        && !patient.allows("doctor", now)
+        && !patient.allows_authenticated("doctor", &audit_place_key, now);
     checks.push(AuditCheck {
         name: "authenticated_allow",
         pass: allow_ok,
-        detail: "scope word alone lifts nothing; place key lifts face/voice only".to_string(),
+        detail: "scope word alone lifts nothing; unsigned allow naming the place key lifts nothing (verified Ed25519 signal required)".to_string(),
     });
 
     // 12. Durée bornée + rotation unifiée (I-02/I-06) : > 1 h invalide,

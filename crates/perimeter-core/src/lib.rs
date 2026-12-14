@@ -17,10 +17,14 @@
 //! - [`gatt`] : framing GATT 770 octets, découpage/réassemblage ATT MTU
 //!   ([`chunk_att_payload`], [`AttReassembler`]) et machine à états sans-I/O
 //!   ([`GattSession`]).
-//! - [`receipt`] : reçus v1/v2 ([`Receipt`], [`ReceiptV2`]), vérification locale
+//! - [`receipt`] : reçus v1 et gradués par drapeau `PERIMETER-3` ([`Receipt`], [`ReceiptV2`], [`FlagsHonoured`]), vérification locale
 //!   et signée, et chaîne d'audit inviolable + arbre de Merkle ([`ReceiptChain`]).
 //! - [`policy`] : [`honour`], [`honour_with_scope`], [`PolicyEngine`], politique
 //!   spatiale OpenXR ([`evaluate_openxr_frame`]) et masquage pixel sécurisé.
+//! - [`place_policy`] : politique de lieu signée ([`PlacePolicy`], plancher
+//!   protocolaire — `warn-only` n'est jamais conforme), révocation signée,
+//!   non-honneur déclaré ([`NonHonourDeclaration`]) et durcissement `allow`
+//!   (scopes opaques, durée ≤ 15 min, exemption sous politique signée).
 //! - [`commitment`] : engagements de présence salés non reliables
 //!   ([`PresenceCommitment`], [`CommitmentOpening`]) et divulgation sélective.
 //! - [`mesh`] : coordinateur de maillage spatial multi-capteurs
@@ -41,6 +45,7 @@ pub mod error;
 pub mod gatt;
 pub mod json;
 pub mod mesh;
+pub mod place_policy;
 pub mod policy;
 pub mod receipt;
 pub mod signal;
@@ -71,14 +76,28 @@ pub use error::{Error, Result};
 pub use gatt::{
     chunk_att_payload, decode_gatt_receipt, decode_gatt_signal, decode_gatt_signal_at,
     encode_gatt_receipt, encode_gatt_signal, encode_gatt_signal_compact, AttReassembler,
-    AttReassemblyState, FailSafeAction, GattOutcome, GattSession, GattState, ATT_DEFAULT_MTU,
-    ATT_HEADER_BYTES, GATT_CONNECT_TIMEOUT_SECS, GATT_MAX_PAYLOAD_BYTES, GATT_READ_TIMEOUT_SECS,
-    GATT_SESSION_TIMEOUT_SECS, PERIMETER_GATT_RECEIPT_CHAR_UUID, PERIMETER_GATT_SIGNAL_CHAR_UUID,
+    AttReassemblyState, FailSafeAction, GattOutcome, GattRateLimiter, GattSession, GattState,
+    ATT_DEFAULT_MTU, ATT_HEADER_BYTES, GATT_CONNECT_TIMEOUT_SECS, GATT_MAX_PAYLOAD_BYTES,
+    GATT_RATE_LIMIT_GLOBAL, GATT_RATE_LIMIT_MAX_PEERS, GATT_RATE_LIMIT_PER_PEER,
+    GATT_RATE_LIMIT_WINDOW_SECS, GATT_READ_TIMEOUT_SECS, GATT_SESSION_TIMEOUT_SECS,
+    PERIMETER_GATT_RECEIPT_CHAR_UUID, PERIMETER_GATT_SIGNAL_CHAR_UUID,
 };
-pub use json::{escape_json_str, parse_json, to_json_string, JsonValue, MAX_JSON_DEPTH};
+pub use json::{
+    escape_json_str, parse_json, to_json_string, JsonValue, MAX_JSON_BYTES, MAX_JSON_DEPTH,
+};
 pub use mesh::{
     verify_venue_bundle, MeshBystander, MeshSensor, SensorEvaluation, SensorKind,
     SpatialMeshCoordinator, VenueAuditBundle, VenueBundleVerification,
+};
+pub use place_policy::{
+    allow_exemption_strict, allow_exemption_under_policy, allow_names_place, assess_allow_entries,
+    check_non_honour, check_place_policy, is_opaque_allow_scope, AllowAssessment, AllowExemption,
+    AllowWarning, FlagPolicy, HonourLevel, NonHonourCheck, NonHonourDeclaration, NonHonourReason,
+    PlaceAllowScope, PlaceFlagPolicies, PlacePolicy, PlacePolicyCheck, PlacePolicyRevocation,
+    PlacePolicyWarning, PlaceZone, RevocationReason, SeenPlacePolicy, ZoneMode,
+    MAX_ALLOW_DURATION_FLOOR_SECS, MAX_NON_HONOUR_VALIDITY_SECS, MAX_PLACE_ALLOW_SCOPES,
+    MAX_PLACE_POLICY_JSON_BYTES, MAX_PLACE_POLICY_VALIDITY_SECS, MAX_PLACE_ZONES,
+    NON_HONOUR_VERSION, PLACE_POLICY_REVOCATION_VERSION, PLACE_POLICY_VERSION, PROTOCOL_FLOOR_ID,
 };
 pub use policy::{
     blur_region, blur_region_rgba, evaluate_openxr_frame, evaluate_openxr_frame_authenticated,
@@ -89,11 +108,14 @@ pub use policy::{
 pub use receipt::{
     sign_receipt_v2, signal_hash, verify_receipt_v2, verify_receipt_v2_signature,
     verify_receipt_v2_signed, verify_receipt_v2_signed_with_skew, verify_receipt_v2_with_skew,
-    ChainedReceipt, MerkleProof, Receipt, ReceiptChain, ReceiptCheck, ReceiptV2, GENESIS_PREV_HASH,
+    ChainedReceipt, ClockDeclaration, FlagHonourStatus, FlagsHonoured, MerkleProof,
+    PlaceKeyDeclaration, Receipt, ReceiptChain, ReceiptCheck, ReceiptV2, GENESIS_PREV_HASH,
+    MAX_RECEIPT_JSON_BYTES, RECEIPT_VERSION,
 };
 pub use signal::{
-    place_key_hash, sign_ed25519, verify_ed25519, AllowEntry, Flags, Signal,
-    IDENTIFIER_ROTATION_SECS, MAX_ALLOW_ENTRIES, MAX_SIGNAL_JSON_BYTES, MAX_SIGNAL_LIFETIME_SECS,
+    place_key_hash, sign_ed25519, verify_ed25519, AllowEntry, Flags, Signal, FLAG_NAMES,
+    CLOCK_TOLERANCE_SECS, IDENTIFIER_ROTATION_SECS, MAX_ALLOW_ENTRIES, MAX_CLOCK_SKEW_SECS,
+    MAX_SIGNAL_JSON_BYTES, MAX_SIGNAL_LIFETIME_SECS,
 };
 pub use vectors::{
     generate_golden_vectors_json, run_security_audit, AuditCheck, GOLDEN_COMMITMENT_SALT,

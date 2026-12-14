@@ -23,9 +23,9 @@ import {
   PERIMETER_GATT_SIGNAL_CHAR_UUID,
 } from './constants.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
-import { decodeBleAdvertisement, isBleExpired } from './ble.js';
-import { decodeGattReceipt, decodeGattSignal } from './gatt.js';
-import { verifySignalEd25519 } from './signal.js';
+import { decodeBleAdvertisement, validateBleAdvertisementAt } from './ble.js';
+import { createGattRateLimiter, decodeGattReceipt, decodeGattSignal } from './gatt.js';
+import { signalHash, verifySignalEd25519 } from './signal.js';
 
 const SERVICE_UUID_LOWER = PERIMETER_BLE_SERVICE_UUID.toLowerCase();
 const SIGNAL_CHAR_UUID_LOWER = PERIMETER_GATT_SIGNAL_CHAR_UUID.toLowerCase();
@@ -164,6 +164,8 @@ export function createBleScanner(opts = {}) {
 
   /** Ephemeral deduplication map: ephemeral_id -> seenAtMs (never persisted, cleared on stop()). */
   const seenEphemerals = new Map();
+  /** GATT session rate limiter (1/min/peer + global ceiling, issue #15). */
+  const rateLimiter = createGattRateLimiter();
   /** Active AbortControllers for clean cancellation on stop(). */
   const activeControllers = new Set();
   let stopped = false;
@@ -255,6 +257,23 @@ export function createBleScanner(opts = {}) {
       );
       const signal = decodeGattSignal(normalizeReadBytes(rawSignalVal));
 
+      // Announcement ↔ signal binding (attack pass 2026-12-14): the read
+      // signal must carry the same flags and expiry as the advertisement
+      // that triggered the session, else fall back to the announcement
+      // (blur) — bait-and-switch with an empty/exempted signal must not
+      // lift scene protection.
+      if (announcement) {
+        const sameFlags = ['no-face', 'no-voice', 'no-identify', 'no-retain'].every(
+          (f) => signal.flags[f] === announcement.flags[f]
+        );
+        if (!sameFlags || signal.expires_at !== announcement.expires_at) {
+          throw new PerimeterError(
+            ERROR_CODES.INVALID_GATT_PAYLOAD,
+            'GATT signal inconsistent with BLE announcement (flags/expiry) — honouring announcement'
+          );
+        }
+      }
+
       // Step 5: verify Ed25519 signature if requested & announced
       let signalVerified = null;
       if (verifySignature && signal.sig_alg === 'ed25519') {
@@ -266,6 +285,14 @@ export function createBleScanner(opts = {}) {
           } else {
             signalVerified = false;
           }
+        }
+        // Invalid Ed25519 signature: fall back to the announcement
+        // (blur), parity with Rust GattSession — never honour the signal.
+        if (signalVerified === false) {
+          throw new PerimeterError(
+            ERROR_CODES.BAD_SIGNATURE,
+            'Ed25519 signal signature invalid — honouring announcement'
+          );
         }
       }
 
@@ -284,6 +311,14 @@ export function createBleScanner(opts = {}) {
             'GATT receipt read timed out'
           );
           receipt = decodeGattReceipt(normalizeReadBytes(rawReceiptVal));
+          // Receipt must be bound to THIS signal and dated in its window.
+          if (
+            receipt.signal_hash !== signalHash(signal) ||
+            receipt.timestamp < signal.issued_at ||
+            receipt.timestamp > signal.expires_at
+          ) {
+            receipt = null;
+          }
         } catch (err) {
           if (timedOut || controller.signal.aborted) throw err;
           // Receipt characteristic is optional; failure does not discard the signal.
@@ -358,10 +393,25 @@ export function createBleScanner(opts = {}) {
     pruneSeen(nowMs);
 
     const announcement = decodeBleAdvertisement(advertisementBytes);
-    if (isBleExpired(announcement, nowSec)) {
+    try {
+      // Bounded both ways: expired OR expiry forged far in the future
+      // (2106) is ignored — never cached as a permanent blur.
+      validateBleAdvertisementAt(announcement, nowSec, { maxSkewSecs: 0 });
+    } catch {
       return {
         ignored: true,
         expired: true,
+        deduplicated: false,
+        announcement,
+        signal: null,
+        receipt: null,
+      };
+    }
+    // No active flag: nothing to honour, never open a GATT connection.
+    if (!Object.values(announcement.flags).some(Boolean)) {
+      return {
+        ignored: true,
+        expired: false,
         deduplicated: false,
         announcement,
         signal: null,
@@ -382,8 +432,21 @@ export function createBleScanner(opts = {}) {
     seenEphemerals.set(announcement.ephemeral_id, nowMs);
 
     let result;
-    if (device && transport && typeof transport.connect === 'function') {
+    const rate = rateLimiter.tryAcquire(announcement.ephemeral_id, nowSec);
+    if (device && transport && typeof transport.connect === 'function' && rate.ok) {
       result = await readGattSession(device, announcement);
+    } else if (device && transport && typeof transport.connect === 'function' && !rate.ok) {
+      // Rate-limited: keep honouring the announcement (blur), do not connect.
+      result = {
+        source: 'announcement',
+        announcement,
+        signal: null,
+        signalVerified: null,
+        receipt: null,
+        fallbackReason: `GATT rate limit — honouring BLE announcement only (retry in ${rate.retryAfterSecs}s)`,
+        disconnected: true,
+        timedOut: false,
+      };
     } else {
       result = {
         source: 'announcement',

@@ -6,10 +6,16 @@
  *   [2..]   UTF-8 JSON (total frame <= 770 bytes)
  */
 
-import { GATT_MAX_PAYLOAD_BYTES } from './constants.js';
+import {
+  GATT_MAX_PAYLOAD_BYTES,
+  GATT_RATE_LIMIT_GLOBAL,
+  GATT_RATE_LIMIT_MAX_PEERS,
+  GATT_RATE_LIMIT_PER_PEER,
+  GATT_RATE_LIMIT_WINDOW_SECS,
+} from './constants.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import { toUint8Array, utf8Bytes, utf8DecodeStrict } from './crypto.js';
-import { parseSignal, serializeSignal } from './signal.js';
+import { parseSignal, serializeSignal, validateSignalAt } from './signal.js';
 import { parseReceipt, serializeReceipt } from './receipt.js';
 
 /**
@@ -85,15 +91,23 @@ export function encodeGattSignal(signal, opts = {}) {
 
 /**
  * Decode a GATT payload and strictly validate it as a PERIMETER-1/2 Signal.
+ * With `{ now }`, also validate the validity window at `now` with clock
+ * tolerance (default normative 120 s, I-17; parity Rust
+ * `decode_gatt_signal_at`).
  * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} bytes
+ * @param {{ now?: number, maxSkewSecs?: number }} [opts]
  */
-export function decodeGattSignal(bytes) {
+export function decodeGattSignal(bytes, opts) {
   const json = decodeGattPayload(bytes);
-  return parseSignal(json);
+  const signal = parseSignal(json);
+  if (opts && opts.now !== undefined) {
+    validateSignalAt(signal, opts.now, opts);
+  }
+  return signal;
 }
 
 /**
- * Encode a PERIMETER-2 receipt (ReceiptV2 object or JSON string) into a GATT payload.
+ * Encode a graduated PERIMETER-3 receipt (object or JSON string) into a GATT payload.
  * @param {string | Record<string, unknown>} receipt
  * @param {{ compact?: boolean }} [opts]
  * @returns {Uint8Array}
@@ -104,7 +118,7 @@ export function encodeGattReceipt(receipt, opts = {}) {
 }
 
 /**
- * Decode a GATT payload and strictly validate it as a PERIMETER-2 ReceiptV2.
+ * Decode a GATT payload and strictly validate it as a graduated PERIMETER-3 receipt.
  * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} bytes
  */
 export function decodeGattReceipt(bytes) {
@@ -169,4 +183,56 @@ export function reassembleAttChunks(chunks, maxBytes = GATT_MAX_PAYLOAD_BYTES) {
     offset += part.length;
   }
   return out;
+}
+
+/**
+ * GATT session rate limiter (SPEC-GATT.md §3, issue #15; parity Rust
+ * `GattRateLimiter`). Sliding window: at most
+ * `GATT_RATE_LIMIT_PER_PEER` (1) session per peer per
+ * `GATT_RATE_LIMIT_WINDOW_SECS` (60 s), and at most
+ * `GATT_RATE_LIMIT_GLOBAL` (30) session starts per window across all
+ * peers — rotating ephemeral_ids cannot bypass the global bound.
+ * Peer keys are forgotten when the window passes; no stable identifier
+ * is retained beyond it. Refusal is safe: protection comes from the
+ * advertisement (blur), not from connecting.
+ * @returns {{ tryAcquire: (peerKey: number|string, now: number) => { ok: boolean, retryAfterSecs: number }, trackedPeers: (now: number) => number }}
+ */
+export function createGattRateLimiter() {
+  /** @type {Map<number|string, number[]>} */
+  const peers = new Map();
+  /** @type {number[]} */
+  let globalStarts = [];
+  function prune(now) {
+    const cutoff = now - GATT_RATE_LIMIT_WINDOW_SECS;
+    globalStarts = globalStarts.filter((t) => t > cutoff);
+    for (const [key, starts] of peers) {
+      const kept = starts.filter((t) => t > cutoff);
+      if (kept.length === 0) peers.delete(key);
+      else peers.set(key, kept);
+    }
+  }
+  return {
+    tryAcquire(peerKey, now) {
+      const t = Math.floor(now);
+      prune(t);
+      const starts = peers.get(peerKey);
+      if (starts && starts.length >= GATT_RATE_LIMIT_PER_PEER) {
+        return { ok: false, retryAfterSecs: Math.max(1, Math.min(...starts) + GATT_RATE_LIMIT_WINDOW_SECS - t) };
+      }
+      if (!starts && peers.size >= GATT_RATE_LIMIT_MAX_PEERS) {
+        return { ok: false, retryAfterSecs: GATT_RATE_LIMIT_WINDOW_SECS };
+      }
+      if (globalStarts.length >= GATT_RATE_LIMIT_GLOBAL) {
+        return { ok: false, retryAfterSecs: Math.max(1, Math.min(...globalStarts) + GATT_RATE_LIMIT_WINDOW_SECS - t) };
+      }
+      if (starts) starts.push(t);
+      else peers.set(peerKey, [t]);
+      globalStarts.push(t);
+      return { ok: true, retryAfterSecs: 0 };
+    },
+    trackedPeers(now) {
+      prune(Math.floor(now));
+      return peers.size;
+    },
+  };
 }

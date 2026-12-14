@@ -28,15 +28,15 @@ What is real and tested locally / in CI:
   rotation, authenticated `allow`, signal lifetime bounded to 1 s–1 h,
   receipt v2 + venue signature, receipt chains / Merkle proofs, GATT
   session state machine (no I/O), OpenXR policy engine, golden vectors.
-  `cargo test --workspace`: **88 tests green** (2026-12-14).
+  `cargo test --workspace`: **104 tests green** (2026-12-14).
 - Web SDK (`sdk-web/`): zero-dependency JS, parity with the Rust core
-  pinned bit-for-bit by golden vectors (14 checks + 24 tests).
+  pinned bit-for-bit by golden vectors (14 checks + 32 tests).
 - WebAssembly build of the core (`crates/perimeter-wasm`), no
   `wasm-bindgen`, deterministic sandbox (no network, no FS, no ambient clock).
 - UniFFI bridge (`crates/perimeter-uniffi`): 23 functions, Swift/Kotlin
   bindings **generated but not yet compiled natively**.
 - Android BLE code wired (31-byte legacy advertisement, see below),
-  117 JVM checks green — **no APK, no real-phone radio test yet**.
+  117 JVM checks green, reproducible via the Gradle wrapper; debug/release APKs built and verified off-device on 2026-12-14, **never installed on a phone, no real-phone radio test yet**.
 
 What is simulated or not done: the PWA demo's live blurring is simulated
 (optional local camera mode), iOS/macOS/Windows apps have never been
@@ -68,7 +68,7 @@ BLE advertisement                 10-byte payload inside a 31-byte legacy
         │                         advertisement; identifiers rotate every 15 min;
         │                         no name, no photo, no face template
         ▼
-GATT read (no pairing)            full signed signal, ≤ 512 bytes, ≤ 5 s —
+GATT read (no pairing)            full signed signal, ≤ 770 bytes (JSON ≤ 768), ≤ 5 s —
         │                         on any doubt, blur anyway (fail-safe)
         ▼
 On-device policy                  scene mode: blur all detected faces,

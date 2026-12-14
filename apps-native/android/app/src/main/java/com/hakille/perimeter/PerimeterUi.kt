@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -82,14 +83,19 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. État.
+            // 1. État d'émission (une demande, jamais une garantie).
             StatusCard(
                 active = viewModel.isAdvertising,
                 text = viewModel.statusText,
                 problem = viewModel.bleProblemText
             )
 
-            // 1 bis. État radio réel + mode scène.
+            // 1 bis. Indicateur d'honneur (transparence) : si un signal
+            // est détecté à proximité, l'app déclare qu'elle flouterait
+            // la scène et pour quel drapeau. Toujours visible.
+            HonourIndicatorCard(viewModel)
+
+            // 1 ter. État radio réel.
             BleStatusCard(viewModel)
 
             // 2. Grand bouton — seule action principale (56 dp).
@@ -116,28 +122,30 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
                 )
             }
 
-            // 3. Les 4 drapeaux.
+            // 3. Les 4 drapeaux, gradués : l'effet est sur la scène
+            // entière (la caméra ne sait pas qui émet), du réversible
+            // (no-face) au plus fort (no-retain).
             FlagRow(
-                title = "Ne pas enregistrer mon visage",
-                subtitle = "no-face — flouter en direct",
+                title = "Flouter tous les visages de la scène",
+                subtitle = "no-face — en direct, réversible",
                 checked = viewModel.noFace,
                 onCheckedChange = { viewModel.setFlag("no-face", it) }
             )
             FlagRow(
-                title = "Ne pas utiliser ma voix",
+                title = "Ne pas utiliser les voix de la scène",
                 subtitle = "no-voice",
                 checked = viewModel.noVoice,
                 onCheckedChange = { viewModel.setFlag("no-voice", it) }
             )
             FlagRow(
-                title = "Ne pas m'identifier",
-                subtitle = "no-identify — pas de reconnaissance faciale",
+                title = "N'identifier personne",
+                subtitle = "no-identify — absolu, pas de reconnaissance faciale",
                 checked = viewModel.noIdentify,
                 onCheckedChange = { viewModel.setFlag("no-identify", it) }
             )
             FlagRow(
-                title = "Ne rien retenir de moi",
-                subtitle = "no-retain — rien stocké",
+                title = "Ne rien stocker",
+                subtitle = "no-retain — le plus fort : peut empêcher une preuve",
                 checked = viewModel.noRetain,
                 onCheckedChange = { viewModel.setFlag("no-retain", it) }
             )
@@ -183,8 +191,11 @@ fun PerimeterApp(viewModel: PerimeterViewModel = viewModel()) {
                 sceneProtected = viewModel.sceneProtected
             )
 
-            // 6. Reçu local.
+            // 6. Reçu local (simulé).
             ReceiptCard(receipt = viewModel.receipt)
+
+            // 6 bis. Ce que ça fait, honnêtement (mode scène + abus assumé).
+            DoctrineInfoCard()
 
             // 7. Signal JSON (repliable et monospace).
             Column(
@@ -242,9 +253,11 @@ private fun StatusCard(active: Boolean, text: String, problem: String?) {
         Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             problem ?: if (active)
-                "Ton téléphone émet le signal PERIMETER : les capteurs proches qui le respectent te floutent."
+                "Ton téléphone émet le signal PERIMETER : les capteurs proches " +
+                    "qui choisissent de l'honorer floutent la scène — tous les " +
+                    "visages, pas seulement le tien. C'est une demande, pas une garantie."
             else
-                "Aucune protection active : les caméras enregistrent.",
+                "Aucun signal émis : les caméras enregistrent normalement.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -327,10 +340,16 @@ private fun BleStatusCard(viewModel: PerimeterViewModel) {
             )
         }
         Text(
-            if (viewModel.sceneProtected)
-                "Mode scène : un signal PERIMETER « no-face » est présent à proximité — protection par présence active."
-            else
-                "Mode scène : aucun signal PERIMETER détecté à proximité.",
+            "Écoute mode scène : " + when {
+                viewModel.sceneFlagsFresh != null ->
+                    "signal détecté à proximité (voir l'indicateur d'honneur ci-dessus)."
+                !viewModel.isActive ->
+                    "inactive — active PERIMETER pour détecter les signaux proches."
+                !viewModel.hasScanPermission ->
+                    "impossible — permission de scan refusée, aucune détection."
+                viewModel.isScanning -> "en cours, aucun signal détecté à proximité."
+                else -> "non démarrée pour l'instant."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -339,6 +358,128 @@ private fun BleStatusCard(viewModel: PerimeterViewModel) {
                 "uniquement à émettre ton signal et à détecter ceux des autres. " +
                 "Aucune position n'est lue, rien ne quitte le téléphone.",
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * Indicateur d'honneur (transparence, doctrine anti-abus §3.4) : quand
+ * un signal PERIMETER est détecté à proximité, l'app déclare sobrement
+ * qu'elle flouterait la scène et pourquoi — drapeau par drapeau, sans
+ * savoir qui émet. Sans signal, elle dit aussi pourquoi (écoute
+ * inactive, permission refusée, ou rien détecté). Honnête : la
+ * détection entre deux appareils n'est pas encore testée, et c'est dit
+ * dans la carte, pas caché.
+ */
+@Composable
+private fun HonourIndicatorCard(viewModel: PerimeterViewModel) {
+    val freshFlags = viewModel.sceneFlagsFresh
+    val sceneBlurred = viewModel.sceneProtected
+    val emerald = Color(0xFF10B981)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (freshFlags != null) emerald.copy(alpha = 0.14f)
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            when {
+                sceneBlurred -> "● Honneur PERIMETER — scène floutée"
+                freshFlags != null -> "● Signal PERIMETER détecté à proximité"
+                else -> "○ Aucun honneur en cours"
+            },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (freshFlags != null) emerald else Color.Unspecified
+        )
+        Text(
+            when {
+                sceneBlurred ->
+                    "Un signal « no-face » est présent à proximité : cette app " +
+                        "flouterait tous les visages de la scène. Elle ne sait pas " +
+                        "qui émet — c'est pour ça que toute la scène est floutée, " +
+                        "pas une seule personne."
+                freshFlags != null && freshFlags == 0 ->
+                    "Un signal PERIMETER sans aucun drapeau est présent : rien " +
+                        "n'est demandé, cette app ne flouterait rien."
+                freshFlags != null ->
+                    "Un signal est présent, mais sans « no-face » : cette app ne " +
+                        "flouterait pas la scène. Elle honorerait seulement :"
+                !viewModel.isActive ->
+                    "Écoute inactive : active PERIMETER pour détecter les signaux " +
+                        "proches. Cette app ne floute rien pour l'instant."
+                !viewModel.hasScanPermission ->
+                    "Écoute impossible : permission de scan refusée, cette app ne " +
+                        "peut détecter aucun signal proche."
+                viewModel.isScanning ->
+                    "Écoute en cours : aucun signal PERIMETER détecté à proximité, " +
+                        "cette app ne flouterait rien."
+                else ->
+                    "Écoute non démarrée pour l'instant : cette app ne floute rien."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (freshFlags != null && freshFlags != 0) {
+            viewModel.sceneHonourEffects.forEach { effect ->
+                Text(
+                    "• $effect",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Text(
+            "Honnête : branché sur le scan réel, mais la détection entre deux " +
+                "appareils n'est pas encore testée.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * Ce que ça fait, honnêtement : mode scène, graduation par drapeau et
+ * abus assumé en une phrase sobre (doctrine anti-abus du 2026-12-14).
+ * Aucun texte ici ne promet une protection par personne.
+ */
+@Composable
+private fun DoctrineInfoCard() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            "Ce que ça fait, honnêtement",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            "PERIMETER est une demande, jamais une contrainte : seuls les " +
+                "capteurs qui choisissent d'honorer floutent, et ils floutent " +
+                "la scène entière parce qu'ils ne savent pas qui émet. " +
+                "Oui, un signal peut flouter une scène entière, y compris des " +
+                "personnes consentantes ; c'est le prix d'un refus anonyme, " +
+                "et les lieux décident de leur politique.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            "Les drapeaux sont gradués : no-face (flou réversible) n'a pas le " +
+                "même poids que no-retain (ne rien stocker, peut empêcher une " +
+                "preuve) ; no-identify est absolu. Émettre est gratuit et " +
+                "anonyme : aucun compte, personne n'est identifié.",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

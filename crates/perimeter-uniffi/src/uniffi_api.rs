@@ -682,7 +682,7 @@ mod tests {
         ));
 
         // Reçu : hash exact du vecteur de parité, champs optionnels.
-        let mut receipt = ReceiptV2::new(1, 1, 0, NOW, signal_hash(&signal));
+        let mut receipt = ReceiptV2::for_signal(&signal, 1, 1, 0, NOW);
         receipt.place_id = Some("cafe-lexemple".to_string());
         let receipt_json = receipt.to_json();
         assert_eq!(
@@ -748,7 +748,7 @@ mod tests {
         signal2
             .sign_ed25519_with(&Ed25519SecretKey::from_bytes([11u8; 32]))
             .expect("signature du signal");
-        let mut receipt = ReceiptV2::new(1, 1, 0, NOW, signal_hash(&signal2));
+        let mut receipt = ReceiptV2::for_signal(&signal2, 1, 1, 0, NOW);
         receipt.place_id = Some("cafe-lexemple".to_string());
         let signed_receipt_json = sign_receipt_with_place_key(receipt.to_json(), vec![12u8; 32])
             .expect("sign_receipt_with_place_key");

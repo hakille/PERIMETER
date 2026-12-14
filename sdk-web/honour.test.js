@@ -110,7 +110,7 @@ await check('parseSignal rejects invalid version, subject, delimiters, control c
   assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a b","flags":{},"issued_at":0,"expires_at":1}'), { code: 'INVALID_CANONICAL_FIELD' });
   assert.throws(() => Perimeter.parseSignal('{"version":"PERIMETER-1","subject":"a|b","flags":{},"issued_at":0,"expires_at":1}'), { code: 'INVALID_CANONICAL_FIELD' });
   assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: '😀'.repeat(33), flags: {}, issued_at: 0, expires_at: 1 }), { code: 'INVALID_CANONICAL_FIELD' });
-  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: null, issued_at: 0, expires_at: 1 }), { code: 'MISSING_FIELD' });
+  assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: null, issued_at: 0, expires_at: 1 }), { code: 'INVALID_FLAG' });
   assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, allow: {}, issued_at: 0, expires_at: 1 }), { code: 'INVALID_JSON' });
   assert.throws(() => Perimeter.parseSignal({ version: 'PERIMETER-1', subject: 'x', flags: {}, expires_at: 10, issued_at: 20 }), { code: 'INVALID_JSON' });
   // issued_at obligatoire + durée bornée + clés dupliquées (parse strict)
@@ -178,12 +178,23 @@ await check('decide: scene mode blurs all faces; allow needs the place key', () 
   assert.equal(scene.blur, true);
   assert.equal(scene.pairing, 'scene');
   assert.equal(scene.regions.length, 2);
-  assert.equal(Perimeter.decide(s, NOW + 3601, faces).blur, false);
+  // I-17 clock tolerance: still blurring 120 s past expiry, not at 121 s;
+  // exact check available via { maxSkewSecs: 0 }.
+  assert.equal(Perimeter.decide(s, NOW + 3601, faces).blur, true);
+  assert.equal(Perimeter.decide(s, NOW + 3600 + 120, faces).blur, true);
+  assert.equal(Perimeter.decide(s, NOW + 3600 + 121, faces).blur, false);
+  assert.equal(Perimeter.decide(s, NOW + 3601, faces, { maxSkewSecs: 0 }).blur, false);
   // Scope word alone lifts nothing.
   assert.equal(Perimeter.decide(s, NOW, faces, { scope: 'doctor' }).blur, true);
+  // Allow on an unsigned/unverified signal lifts nothing (public fingerprint).
+  assert.equal(Perimeter.decide(s, NOW, faces, {
+    scope: 'doctor',
+    placePublicKey: vectors.signal.placePublicKey,
+  }).blur, true);
   const waived = Perimeter.decide(s, NOW, faces, {
     scope: 'doctor',
     placePublicKey: vectors.signal.placePublicKey,
+    signalVerified: true,
   });
   assert.equal(waived.blur, false);
   assert.equal(waived.allowedScope, 'doctor');
@@ -209,13 +220,13 @@ await check('mergeSignals applies SPEC §7.5 most-protective-wins', () => {
   assert.equal(merged.flags['no-face'], true);
   assert.equal(merged.flags['no-retain'], true);
   assert.equal(merged.expires_at, NOW + 200);
-  assert.deepEqual(plain(merged.allow), [
-    { scope: 'doctor', until: NOW + 50, place_key_hash: hash },
-  ]);
+  // Allow entries from unsigned signals never survive a merge (the
+  // place_key_hash fingerprint is public; attack pass 2026-12-14).
+  assert.deepEqual(plain(merged.allow), []);
 });
 
-// --- 7. ReceiptV2 verification + JSON string signal + strict schema ---
-await check('verifyReceipt accepts JSON string signal and enforces strict ReceiptV2 schema', () => {
+// --- 7. Graduated receipt verification + JSON string signal + strict schema ---
+await check('verifyReceipt accepts JSON string signal and enforces strict graduated receipt schema', () => {
   const sigJson = JSON.stringify(vectors.signal.sample);
   const receipt = Perimeter.buildReceipt(sigJson, {
     camerasSeen: 2, honoured: 2, stored: 0, timestamp: NOW, placeId: 'cafe-lexemple',
@@ -228,12 +239,22 @@ await check('verifyReceipt accepts JSON string signal and enforces strict Receip
     stored_is_zero: true,
     honoured_all_seen: true,
     timestamp_not_in_future: true,
+    flags_consistent_with_signal: true,
+    requested_flags_honoured: true,
+    exemptions_verified: null,
     camera_signature_valid: null,
   });
+  assert.equal(receipt.version, 'PERIMETER-3');
+  assert.deepEqual(plain(receipt.flags_honoured), {
+    'no-face': 'honoured', 'no-voice': 'honoured',
+    'no-identify': 'honoured', 'no-retain': 'honoured',
+  });
   // Strict schema blocks undefined===undefined, null timestamp, u32 overflow
-  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-2', stored: 0, timestamp: NOW, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'MISSING_FIELD' });
-  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-2', cameras_seen: 1, honoured: 1, stored: 0, timestamp: null, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'MISSING_FIELD' });
-  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-2', cameras_seen: 0x100000000, honoured: 0, stored: 0, timestamp: NOW, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'INVALID_JSON' });
+  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-3', stored: 0, timestamp: NOW, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'MISSING_FIELD' });
+  // Legacy ungraded PERIMETER-2 receipt: rejected, never read as honoured.
+  assert.throws(() => Perimeter.parseReceipt({ version: 'PERIMETER-2', cameras_seen: 1, honoured: 1, stored: 0, timestamp: NOW, signal_hash: vectors.signal.signalHash }), { code: 'UNSUPPORTED_VERSION' });
+  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-3', cameras_seen: 1, honoured: 1, stored: 0, flags_honoured: receipt.flags_honoured, timestamp: null, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'MISSING_FIELD' });
+  assert.throws(() => Perimeter.verifyReceipt({ version: 'PERIMETER-3', cameras_seen: 0x100000000, honoured: 0, stored: 0, timestamp: NOW, signal_hash: vectors.signal.signalHash }, sigJson, NOW), { code: 'INVALID_JSON' });
 });
 
 // --- 8. WebCrypto Ed25519 deterministic parity with crates/perimeter-core ---

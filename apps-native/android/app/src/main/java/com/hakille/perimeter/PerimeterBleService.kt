@@ -23,7 +23,9 @@ import androidx.core.content.ContextCompat
  * `FOREGROUND_SERVICE_CONNECTED_DEVICE` + une permission Bluetooth
  * accordée — ici `BLUETOOTH_ADVERTISE`).
  *
- * Limites honnêtes : jamais testé sur téléphone. Si le démarrage du
+ * Limites honnêtes : l'émission a été vérifiée sur le Pixel 9 d'Amadou
+ * le 2026-12-14, la détection entre deux appareils reste non testée.
+ * Si le démarrage du
  * service échoue (restriction Android 12+ sur les démarrages en
  * arrière-plan, permission manquante…), l'émission démarre quand même
  * depuis le ViewModel, mais elle peut s'arrêter quand le système tue le
@@ -64,7 +66,7 @@ class PerimeterBleService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "Protection PERIMETER",
+                "Signal PERIMETER",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Affichée pendant l'émission du signal PERIMETER."
@@ -87,8 +89,8 @@ class PerimeterBleService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("PERIMETER émet ton signal de protection")
-            .setContentText("Les capteurs proches qui respectent PERIMETER te floutent.")
+            .setContentTitle("PERIMETER émet ton signal")
+            .setContentText("Les capteurs proches qui choisissent d'honorer floutent la scène.")
             .setContentIntent(openApp)
             .setOngoing(true)
             .addAction(

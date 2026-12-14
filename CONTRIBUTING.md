@@ -74,6 +74,10 @@ cargo test --workspace
 cargo test --workspace --features ed25519
 node sdk-web/honour.test.js
 node --test sdk-web/test/sdk.test.mjs
+node .github/scripts/check_parity.mjs
+python3 .github/scripts/check_spec.py
+python3 .github/scripts/check_links.py
+node .github/scripts/check_web.mjs
 ```
 
 - No personal data in tests: fictional ephemeral subjects, fictional

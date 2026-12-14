@@ -40,7 +40,7 @@ Une lecture, puis déconnexion.
 |---|---|---|
 | Service PERIMETER | `50455249-4D45-5445-5200-000000000001` | Même UUID que l'annonce (SPEC-V2 §2.1), provisoire, non attribué par le Bluetooth SIG |
 | Caractéristique « signal » | `50455249-4D45-5445-5200-000000000002` | Signal complet signé, lecture seule |
-| Caractéristique « reçu » | `50455249-4D45-5445-5200-000000000003` | Dernier reçu v2 du lieu, lecture seule |
+| Caractéristique « reçu » | `50455249-4D45-5445-5200-000000000003` | Dernier reçu gradué `PERIMETER-3` du lieu, lecture seule |
 
 Les trois UUID partagent le même préfixe (ASCII `PERIMETER`
 + `00`) ; seuls les 4 derniers chiffres changent (`0001` /
@@ -51,7 +51,7 @@ Les trois UUID partagent le même préfixe (ASCII `PERIMETER`
 
 ```
 [0..2]  longueur du JSON, u16 petit-boutiste (LE)
-[2..]   JSON UTF-8 (signal PERIMETER-2 ou reçu v2)
+[2..]   JSON UTF-8 (signal PERIMETER-1/2 ou reçu gradué `PERIMETER-3`)
 ```
 
 - **Taille maximale : 770 octets au total** (2 octets de
@@ -67,7 +67,7 @@ Les trois UUID partagent le même préfixe (ASCII `PERIMETER`
   `verify_ed25519_signal` avant de faire confiance au
   signal — sinon, elle le traite comme un signal v0.1
   (floutage par prudence, reçu non signé).
-- **Reçu** : le JSON exact de `ReceiptV2::to_json`
+- **Reçu** : le JSON exact de `ReceiptV2::to_json` (format de fil `PERIMETER-3`, `flags_honoured` obligatoire, SPEC-V2 §5 ; tient dans les 768 octets, pire cas vérifié par test)
   (SPEC-V2 §5, v0.4 §5.1 : avec `camera_signature` quand
   le lieu signe ses reçus). Lecture seule : la caméra
   (le lieu) écrit son dernier reçu, la personne le lit.
@@ -134,15 +134,32 @@ vers l'appareil de la personne, jamais.**
 
 - Une seule lecture par annonce vue : pas de relecture en
   boucle du même `ephemeral_id`.
-- **Limite de débit (exigence de conformité, non implémentée
-  dans la référence actuelle — limite assumée) :** l'émetteur
-  devrait accepter au plus **1 connexion GATT par minute** et
-  refuser proprement au-delà ; sans cela, des connexions en
-  boucle épuisent la batterie et transforment le signal en
-  balise sondable. La saturation par faux signaux/lecteurs
-  n'est pas résolue en v1 ; la protection de scène sur la seule
-  annonce (§3 étape 1) ne doit jamais dépendre d'une lecture
-  GATT réussie.
+- **Limite de débit (implémentée dans la référence depuis la
+  passe d'attaque 2026-12-14, issue #15) :** au plus
+  **1 connexion GATT par minute et par pair**, et au plus
+  **30 débuts de session par minute tous pairs confondus**
+  (fenêtre glissante de 60 s ; `GattRateLimiter` Rust /
+  `createGattRateLimiter` JS). Le plafond global borne
+  l'inondation à `ephemeral_id` tournants, qui contournerait la
+  limite par pair. Au-delà : refus propre avec délai de réessai,
+  et la protection de scène sur la seule annonce (§3 étape 1)
+  continue — elle ne dépend jamais d'une lecture GATT réussie.
+  Les clés de pair ne sont conservées que le temps de la fenêtre.
+  Non encore câblé dans les apps natives (aucun test radio réel) :
+  l'exigence de conformité reste de l'appliquer côté émetteur
+  comme côté capteur.
+- **Liaison annonce ↔ signal** (passe d'attaque 2026-12-14) :
+  le signal lu en GATT doit porter les mêmes drapeaux et la même
+  expiration que l'annonce qui a déclenché la session ; sinon
+  repli sur l'annonce (flouter). Sans cela, un pair usurpant
+  l'`ephemeral_id` d'une victime puis servant un signal vide ou
+  exempté levait le floutage de scène. De même, un reçu lu dans
+  la session n'est retenu que s'il est lié à ce signal
+  (`signal_hash`) et daté dans sa fenêtre.
+- **Fenêtre d'annonce bornée des deux côtés** : une annonce
+  expirée, ou dont `expires_at` est à plus d'1 h dans le futur
+  (ex. forgée en 2106), est rejetée ; une annonce sans drapeau
+  actif n'ouvre aucune connexion.
 - Après la déconnexion, la caméra **oublie** l'`ephemeral_id`
   et l'adresse MAC vus (comme pour l'annonce, SPEC-V2 §2.3).
 - Si la personne désactive PERIMETER pendant la session,
@@ -225,8 +242,9 @@ vers l'appareil de la personne, jamais.**
 - Test radio réel : le format est testé en Rust et dans le SDK
   web (codec + découpage ATT), mais aucune lecture GATT entre
   deux appareils réels n'a été faite — à tester sur de vrais
-  téléphones (voir TEST-PHONE.md). La limite de débit §3 n'est
-  pas implémentée dans la référence.
+  téléphones (voir TEST-PHONE.md). La limite de débit §3 est
+  implémentée dans la référence (Rust + JS, tests déterministes)
+  mais pas encore câblée ni mesurée sur radio réelle.
 
 ## 8. Historique
 
@@ -239,4 +257,7 @@ vers l'appareil de la personne, jamais.**
   ≤ 768), deux rôles GATT distincts personne/lieu, reçu lu dans
   une connexion séparée initiée par la personne, signal de
   fenêtre seulement, limite de débit 1/min en exigence de
-  conformité non implémentée, MTU fragmenté = normal.
+  conformité, MTU fragmenté = normal.
+- **Passe d'attaque 2026-12-14** : limite de débit implémentée
+  (1/min/pair + 30/min global), liaison annonce ↔ signal et
+  reçu ↔ signal, fenêtre d'annonce bornée (rejet 2106).

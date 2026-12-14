@@ -17,9 +17,12 @@ import java.security.SecureRandom
  * Câblage BLE (v1 pilote Paris) : activer PERIMETER démarre réellement
  * l'émission via [PerimeterBleManager] (+ maintien en vie
  * [PerimeterBleService]), désactiver coupe la radio. L'état affiché ne dit
- * « Protégé » que lorsque la pile Bluetooth a confirmé l'émission
- * (`onStartSuccess`) ; permission refusée, Bluetooth coupé ou erreur
- * d'annonce sont affichés tels quels, jamais masqués.
+ * « Signal émis » que lorsque la pile Bluetooth a confirmé l'émission
+ * (`onStartSuccess`) — jamais « protégé » : PERIMETER est une demande
+ * que les capteurs proches choisissent d'honorer ou non, pas une
+ * garantie, et l'effet est sur la scène entière, pas sur une personne.
+ * Permission refusée, Bluetooth coupé ou erreur d'annonce sont affichés
+ * tels quels, jamais masqués.
  *
  * Rotation : `ephemeralId` tourne toutes les 15 minutes, à chaque
  * activation et à chaque changement de drapeaux (SPEC-V2.md §2.4), avec
@@ -27,11 +30,15 @@ import java.security.SecureRandom
  * (`now + 1 h`) est la même dans l'annonce et dans le JSON servi en GATT.
  *
  * Mode scène : le scan remonte les drapeaux agrégés vus à proximité ;
- * [sceneProtected] applique la protection par présence à la caméra simulée.
+ * [sceneProtected] applique le flou de scène à la caméra simulée, et
+ * [sceneHonourEffects] alimente l'indicateur d'honneur (transparence :
+ * l'app déclare qu'elle flouterait la scène, et pour quel drapeau).
  *
- * État honnête : non testé sur appareil Android réel ; le pont UniFFI
- * `perimeter-core` (signature Ed25519) reste à brancher, le JSON servi en
- * GATT est donc non signé (« non vérifiable », SPEC-V2.md §2.5).
+ * État honnête : l'émission de l'APK debug a été vérifiée sur le Pixel 9
+ * d'Amadou le 2026-12-14 ; la détection entre deux appareils n'est pas
+ * encore testée. Le pont UniFFI `perimeter-core` (signature Ed25519)
+ * reste à brancher, le JSON servi en GATT est donc non signé
+ * (« non vérifiable », SPEC-V2.md §2.5).
  */
 class PerimeterViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -92,12 +99,16 @@ class PerimeterViewModel(application: Application) : AndroidViewModel(applicatio
     val isAdvertising: Boolean
         get() = bleState == PerimeterBleManager.State.Advertising
 
-    /** Vrai seulement si le signal est réellement émis. */
+    /**
+     * État d'émission seulement — jamais « protégé » : émettre est une
+     * demande, seuls les capteurs qui choisissent d'honorer floutent la
+     * scène, et rien ici ne le garantit.
+     */
     val statusText: String
         get() = when {
-            isAdvertising -> "Protégé — signal émis"
+            isAdvertising -> "Signal émis — demande active"
             isActive -> "Activé — pas d'émission"
-            else -> "Non protégé"
+            else -> "Aucun signal émis"
         }
 
     /** Raison lisible quand PERIMETER est activé sans émettre, sinon `null`. */
@@ -117,9 +128,28 @@ class PerimeterViewModel(application: Application) : AndroidViewModel(applicatio
             PerimeterBleManager.State.Advertising -> null
         }
 
-    /** Protection par présence : un signal « no-face » frais est dans la scène. */
+    /** Mode scène : un signal « no-face » frais demande le flou de la scène. */
     val sceneProtected: Boolean
         get() = ScenePresence.isSceneProtected(sceneFlags, sceneSeenAtUnix, tickUnix)
+
+    /**
+     * Drapeaux agrégés encore frais vus à proximité, ou `null` si aucun
+     * signal n'est présent. Alimente l'indicateur d'honneur.
+     */
+    val sceneFlagsFresh: Int?
+        get() = ScenePresence.freshFlags(sceneFlags, sceneSeenAtUnix, tickUnix)
+
+    /** Effets que cette app honorerait, drapeau par drapeau (transparence). */
+    val sceneHonourEffects: List<String>
+        get() = sceneFlagsFresh?.let { ScenePresence.honourEffects(it) } ?: emptyList()
+
+    /** Le scan mode scène tourne-t-il réellement (permission + radio) ? */
+    val isScanning: Boolean
+        get() = bleManager.isScanning
+
+    /** Permission de scan accordée ? Sans elle, aucune détection possible. */
+    val hasScanPermission: Boolean
+        get() = bleManager.hasScanPermission()
 
     /** Reçu local. Démo simulée : 2 / 2 / 0 si actif, 2 / 0 / 2 sinon. */
     val receipt: Triple<Int, Int, Int>

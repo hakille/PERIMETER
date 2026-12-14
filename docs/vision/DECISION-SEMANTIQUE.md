@@ -2,8 +2,9 @@
 
 **Date :** 2026-12-14
 **Statut :** décision prise, applicable à tout le discours public du
-projet à partir de cette date. Document local, non publié, non
-envoyé. Aucun push, aucun envoi externe n'a été fait pour l'écrire.
+projet à partir de cette date. Ce document ne vaut ni envoi ni
+promesse externe ; l'état de publication de l'arbre est suivi dans
+`CHANGELOG.md` (arbre unifié poussé le 2026-12-14).
 **Qui décide :** Amadou a délégué entièrement les décisions
 techniques au coordinateur du projet ; cette décision est celle du
 coordinateur, dans ce mandat.
@@ -96,11 +97,18 @@ suivante, localement, sans rien envoyer à un serveur :
 5. **Exceptions `allow` : pas de dé-floutage sélectif en v1.** Le
    format de signal conserve les exceptions nommées avec
    expiration, mais en mode scène l'appareil ne peut pas savoir à
-   quel visage une exception s'applique ; une exception ne lève
-   donc **jamais** le flou de scène en v1 et ne dé-floute jamais
-   une personne désignée. Toute formulation publique qui promet
-   « sauf chez ton médecin, où seul ton visage réapparaît » décrit
-   la sémantique v2+, pas la v1, et doit le dire.
+   quel visage une exception s'applique : une exception ne
+   dé-floute donc **jamais une personne désignée**. La seule
+   exemption possible en v1 est **de scène entière** et
+   authentifiée (SPEC.md §5, implémentée par `PolicyEngine`) :
+   `no-face`/`no-voice` ne sont levés que si **toutes** les
+   sources actives de la scène portent une entrée `allow`
+   authentifiée pour ce lieu (empreinte de sa clé) ; une annonce
+   BLE seule bloque l'exemption, le refus d'une autre personne
+   présente gagne toujours, et `no-identify`/`no-retain` ne sont
+   jamais levés. Toute formulation publique qui promet « sauf
+   chez ton médecin, où seul ton visage réapparaît » décrit la
+   sémantique v2+, pas la v1, et doit le dire.
 6. **Reçu inchangé dans ses limites.** Le reçu atteste qu'un
    signal a été entendu et déclare ce que l'appareil dit avoir
    fait (compteurs, `stored = 0`, hash du signal, signature
@@ -254,11 +262,15 @@ présente doit pouvoir assumer ces coûts sans les cacher :
   des périmètres specs/code et reste à faire là-bas (§9) ; ce
   document ne prétend pas qu'il est fait.
 - L'**état réel du projet** : aucun adoptant (aucun lieu, aucun
-  fabricant), aucun test BLE/GATT entre deux appareils physiques,
-  aucun pilote réalisé, aucune intégration runtime, aucun avis
-  juridique, aucun audit de sécurité externe, UUID BLE
-  provisoire non attribué par le Bluetooth SIG. La décision rend
-  la promesse honnête ; elle ne crée aucune preuve terrain.
+  fabricant), aucun pilote réalisé, aucune intégration runtime,
+  aucun avis juridique, aucun audit de sécurité externe, UUID
+  BLE provisoire non attribué par le Bluetooth SIG. Depuis le
+  2026-12-14, l'APK debug émet réellement le signal sur le
+  Pixel 9 d'Amadou (émission vérifiée) ; la détection et
+  l'honneur entre deux appareils physiques restent non testés.
+  La décision rend la promesse honnête ; elle ne crée aucune
+  preuve terrain. Position anti-abus du projet :
+  [`abus/04-DOCTRINE-ANTI-ABUS.md`](abus/04-DOCTRINE-ANTI-ABUS.md).
 - Le **modèle `robots.txt`** : volontaire, gratuit à honorer, pas
   d'autorité centrale, les lieux d'abord.
 
@@ -293,7 +305,10 @@ conditions cumulatives avant toute promesse publique :
    promesse autorisée.
 
 Aucune date n'est attachée à la v2+. Dire « bientôt par personne »
-est interdit au même titre que le promettre.
+est interdit au même titre que le promettre. État de la recherche
+et critères d'évidence détaillés :
+[`RECHERCHE-V2-PROTECTION-PAR-PERSONNE.md`](RECHERCHE-V2-PROTECTION-PAR-PERSONNE.md)
+(note de recherche, pas une spec).
 
 ## 8. Règles de formulation (tout le discours public)
 
@@ -334,16 +349,19 @@ réécrite.
 ## 9. Conséquences et travail restant (hors de ce document)
 
 - **Discours public** (README, `msf-brief/`, `openxr/`,
-  `docs/vision/`, `docs/outreach/`, `wave-v05-docs/VISION.md`,
-  `wave-v05-docs/PROJECT.md`) : aligné sur cette décision le
-  2026-12-14, localement, rien d'envoyé ni de poussé.
-- **Specs et code** (hors du périmètre de cette passe) : `SPEC.md`,
-  `SPEC-V2.md`, `SPEC-OPENXR.md` (v0.1 dit encore « per person »),
-  la décision `honour()` du cœur Rust et du SDK Web, les démos et
-  les apps natives doivent être alignés sur le mode scène par
-  leurs périmètres respectifs. Tant que ce n'est pas fait, aucun
-  texte public ne doit prétendre que le code implémente déjà la
-  sémantique v1 de bout en bout.
+  `docs/vision/`, `docs/outreach/`) : aligné sur cette décision le
+  2026-12-14. L'arbre unifié a été poussé sur GitHub le même jour
+  (commit `dd42e433`, voir `CHANGELOG.md`) ; aucun texte n'a été
+  envoyé à un tiers du seul fait de cette décision.
+- **Specs et code** : alignés sur le mode scène le 2026-12-14
+  (`SPEC.md` §7.1, `SPEC-V2.md`, `SPEC-GATT.md`, `SPEC-OPENXR.md`,
+  `honour()`/`PolicyEngine` du cœur Rust avec `pairing: "scene"`,
+  SDK Web). Le codec GATT Android a été resynchronisé à 770
+  octets le 2026-12-14. L'alignement du code ne crée aucune
+  preuve terrain : aucun appareil réel n'a encore honoré
+  PERIMETER (l'émission depuis le Pixel 9 d'Amadou est vérifiée
+  depuis le 2026-12-14, pas la détection par un second
+  appareil).
 - **Preuves terrain** : inchangées et toujours dues — test
   BLE/GATT entre deux appareils réels, premier lieu pilote,
   mesures de sur-floutage et de latence. La décision dit quoi

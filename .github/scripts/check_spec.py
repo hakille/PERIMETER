@@ -5,7 +5,7 @@ Contrôles :
 - `.well-known/perimeter` : JSON valide, version PERIMETER-1, 4 drapeaux, `expires_at` entier.
 - `docs/specs/SPEC.md` : chaîne canonique v0.1 (`PERIMETER-1|<subject>`).
 - `docs/specs/SPEC-V2.md` : UUID BLE (`...0001`) et vecteur BLE 10 octets.
-- `docs/specs/SPEC-GATT.md` : UUID service + caractéristiques (`...0001`, `...0002`, `...0003`) et limite 512 octets.
+- `docs/specs/SPEC-GATT.md` : UUID service + caractéristiques (`...0001`, `...0002`, `...0003`) et limite 770 octets.
 - `crates/perimeter-core/src/**/*.rs` : mêmes UUID BLE/GATT et vecteur BLE 10 octets présents dans le code Rust.
 
 Sortie 0 = OK, 1 = échec (message explicite).
@@ -72,7 +72,7 @@ def main() -> None:
         fail("docs/specs/SPEC-V2.md : vecteur BLE 10 octets introuvable ou modifié")
     print("OK : docs/specs/SPEC-V2.md (UUID BLE + vecteur 10 octets)")
 
-    # 4. docs/specs/SPEC-GATT.md : UUID service + caractéristiques signal/reçu + limite 512 octets.
+    # 4. docs/specs/SPEC-GATT.md : UUID service + caractéristiques signal/reçu + limite 770 octets.
     spec_gatt = read_text("docs/specs/SPEC-GATT.md")
     for label, uuid in (
         ("service", BLE_SERVICE_UUID),
@@ -81,9 +81,9 @@ def main() -> None:
     ):
         if uuid not in spec_gatt:
             fail(f"docs/specs/SPEC-GATT.md : UUID {label} ({uuid}) introuvable")
-    if "512" not in spec_gatt:
-        fail("docs/specs/SPEC-GATT.md : limite 512 octets introuvable")
-    print("OK : docs/specs/SPEC-GATT.md (UUIDs ...0001/...0002/...0003 + limite 512 octets)")
+    if "770" not in spec_gatt:
+        fail("docs/specs/SPEC-GATT.md : limite 770 octets introuvable")
+    print("OK : docs/specs/SPEC-GATT.md (UUIDs ...0001/...0002/...0003 + limite 770 octets)")
 
     # 5. Vérifier la présence des mêmes constantes et du vecteur 10 octets dans crates/perimeter-core/src/**/*.rs
     rust_src_dir = ROOT / "crates" / "perimeter-core" / "src"

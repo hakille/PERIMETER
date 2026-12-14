@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#070a10">
-<title>PERIMETER — Signal optique « Ne me capte pas » (v0.6)</title>
+<title>PERIMETER — Signal optique « Ne me capte pas » (v0.7)</title>
 <meta name="description" content="PERIMETER : un signal technique lisible par les machines pour dire « ne me capte pas » aux caméras et lunettes connectées. Local d'abord, zéro cloud, reçu vérifiable.">
 <style>
   :root {
@@ -919,13 +919,36 @@
     html { scroll-behavior: auto; }
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
+
+  /* Accessibilité (issue #7) : lien d'évitement, cibles ≥44px, forced-colors */
+  .skip-link { position: absolute; left: 12px; top: -70px; z-index: 200; background: var(--surface-2, #131a28); color: var(--ink); padding: 12px 16px; border-radius: 8px; border: 1px solid var(--border-strong); font-weight: 600; }
+  .skip-link:focus { top: 12px; }
+  .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .btn-sm { min-height: 44px; }
+  .lang-switch button { min-height: 44px; min-width: 44px; }
+  .seg-bar button, .seg-group button { min-height: 44px; }
+  .brand { min-height: 44px; }
+  .doc-pill { min-height: 44px; }
+  .dir-card a { display: inline-flex; align-items: center; min-height: 44px; }
+  footer a { display: inline-flex; align-items: center; min-height: 44px; }
+  .switch { position: relative; }
+  .switch::before { content: ""; position: absolute; inset: -10px -4px; }
+  @media (forced-colors: active) {
+    :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+    .switch { border: 1px solid ButtonText; forced-color-adjust: none; }
+    .btn, .ble-seg, .doc-pill { border: 1px solid ButtonText; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main" data-i18n="skipLink">Aller au contenu</a>
 
 <nav class="topbar" aria-label="Navigation principale">
   <div class="topbar-inner">
-    <a class="brand" href="#top">
+    <a class="brand" href="#main">
       <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <rect width="32" height="32" rx="8" fill="#0d121c" stroke="rgba(226,232,240,0.16)"/>
         <circle cx="16" cy="16" r="10.5" stroke="#10b981" stroke-width="1.6"/>
@@ -953,7 +976,7 @@
   </div>
 </nav>
 
-<main id="top">
+<main id="main" tabindex="-1">
   <section class="hero" id="simulator">
     <div class="wrap">
       <div class="hero-header">
@@ -1084,7 +1107,7 @@
               <span data-i18n="bleLabel">ANNONCE BLE · 10 OCTETS (SPEC-V2 §2.2)</span>
               <span style="color:var(--cyan)">10 / 31 B</span>
             </div>
-            <div class="ble-uuid">UUID: <strong>50455249-4D45-5445-5200-000000000001</strong></div>
+            <div class="ble-uuid">UUID (provisoire, non attribué par le Bluetooth SIG) : <strong>50455249-4D45-5445-5200-000000000001</strong></div>
             <div class="ble-segments" role="group" aria-label="Inspection des 10 octets BLE">
               <button class="ble-seg" type="button" data-seg="ver" aria-pressed="true">
                 <span class="ble-seg-lbl">[0] VER</span>
@@ -1114,7 +1137,7 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                 <rect x="2" y="7" width="20" height="10" rx="3"/><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="12" r="2.2"/>
               </svg>
-              <span data-i18n="visorTitle">Viseur lunettes AR · Démonstration simulée (illustration par personne = v2+ ; sémantique v1 = mode scène)</span>
+              <span data-i18n="visorTitle">Viseur lunettes AR · Démonstration simulée — mode scène v1 (toute la scène protégée)</span>
             </h2>
             <span id="visorStatus" style="font-family:var(--mono);font-size:11.5px;color:var(--emerald-hi);">ENFORCING</span>
           </div>
@@ -1134,11 +1157,12 @@
           </div>
 
           <div class="visor-frame">
-            <canvas id="visorCanvas" width="760" height="475" role="img" aria-label="Viseur simulé de lunettes connectées dans un café montrant Léa protégée par PERIMETER, Marc et Sam sans signal."></canvas>
+            <canvas id="visorCanvas" width="760" height="475" role="img" aria-label="Viseur simulé de lunettes connectées dans un café : quand le bouclier est actif, tous les visages de la scène sont masqués (mode scène v1).">Scène de café simulée (canvas). État de protection annoncé dans le texte qui suit.</canvas>
+            <p class="visually-hidden" id="sceneStatus" role="status"></p>
           </div>
 
           <!-- Live Cryptographic Receipt Strip -->
-          <div class="receipt-strip verified" id="receiptStrip" aria-live="polite">
+          <div class="receipt-strip verified" id="receiptStrip">
             <div class="receipt-top">
               <span class="receipt-badge ok" id="receiptBadge">VERIFIED LOCALLY</span>
               <span class="receipt-counts" id="receiptCounts">Example declared by issuer: 2 seen · 2 declared honoured · 0 declared stored</span>
@@ -1186,7 +1210,7 @@
         </button>
       </div>
 
-      <div class="pipe-detail" aria-live="polite">
+      <div class="pipe-detail">
         <div>
           <h3 id="pipeDetailTitle"></h3>
           <p id="pipeDetailDesc"></p>
@@ -1226,15 +1250,8 @@
           </div>
           <p class="stat-desc" data-i18n="stat3">de lunettes connectées vendues par Meta en 2025, soit plus de 3 fois le volume de 2024 (EssilorLuxottica).</p>
         </div>
-        <div class="stat-card">
-          <div>
-            <div class="stat-num">72 %</div>
-            <div class="stat-bar-track" style="margin-top:10px"><div class="stat-bar-fill" style="width:72%"></div></div>
-          </div>
-          <p class="stat-desc" data-i18n="stat4">des Américains interrogés en août 2026 (n &gt; 1 000) craignent d'être enregistrés à leur insu par des appareils portables.</p>
-        </div>
       </div>
-      <p class="sources-note" data-i18n="evSources">Sources : CNIL, « Smart glasses: the CNIL calls for vigilance » (<a href="https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance" target="_blank" rel="noopener">cnil.fr</a>) ; EssilorLuxottica (résultats 2025) ; enquête américaine août 2026. Les projections futures sont des prévisions, jamais des faits.</p>
+      <p class="sources-note" data-i18n="evSources">Sources : CNIL, « Smart glasses: the CNIL calls for vigilance » (<a href="https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance" target="_blank" rel="noopener">cnil.fr</a>) ; EssilorLuxottica (résultats 2025). Les projections futures sont des prévisions, jamais des faits.</p>
     </div>
   </section>
 
@@ -1257,7 +1274,7 @@
         <div class="panel">
           <p class="section-kicker" data-i18n="devKicker">POUR LES DÉVELOPPEURS</p>
           <h2 style="font-size:24px" data-i18n="devTitle">Cœur Rust + SDK Web zéro dépendance</h2>
-          <p style="color:var(--muted);font-size:14.5px;margin:0 0 14px" data-i18n="devP1">La crate <code class="inline">perimeter-core</code> (v0.6.0) et <code class="inline">sdk-web/honour.js</code> partagent la même chaîne canonique, le même SHA-256, le même encodage BLE 10 octets / GATT ≤ 512 octets et les 5 contrôles de reçu.</p>
+          <p style="color:var(--muted);font-size:14.5px;margin:0 0 14px" data-i18n="devP1">La crate <code class="inline">perimeter-core</code> (v0.7.0) et <code class="inline">sdk-web/honour.js</code> partagent la même chaîne canonique, le même SHA-256, le même encodage BLE 10 octets / GATT ≤ 512 octets et les 5 contrôles de reçu.</p>
           <pre class="wire-code">cd crates/perimeter-core
 cargo test
 cargo test --features ed25519
@@ -1307,7 +1324,7 @@ cargo run -- example</pre>
         </div>
       </div>
 
-      <div class="doc-links" aria-label="Spécifications et guides">
+      <nav class="doc-links" aria-label="Spécifications et guides">
         <a class="doc-pill" href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC.md" target="_blank" rel="noopener">SPEC.md</a>
         <a class="doc-pill" href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC-V2.md" target="_blank" rel="noopener">SPEC-V2.md</a>
         <a class="doc-pill" href="https://github.com/hakille/PERIMETER/blob/main/docs/specs/SPEC-GATT.md" target="_blank" rel="noopener">SPEC-GATT.md</a>
@@ -1322,7 +1339,7 @@ cargo run -- example</pre>
         <a class="doc-pill" href="https://github.com/hakille/PERIMETER/blob/main/PRIVACY.md" target="_blank" rel="noopener">PRIVACY.md</a>
         <a class="doc-pill" href="https://github.com/hakille/PERIMETER/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>
         <a class="doc-pill" href="https://github.com/hakille/PERIMETER/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md</a>
-      </div>
+      </nav>
     </div>
   </section>
 
@@ -1342,7 +1359,7 @@ cargo run -- example</pre>
 
 <footer>
   <div class="footer-inner">
-    <div data-i18n="footLeft">PERIMETER v0.6 — brouillon ouvert, licence Apache-2.0. Projet indépendant (Rust + JS pur, zéro télémétrie).</div>
+    <div data-i18n="footLeft">PERIMETER v0.7 — brouillon ouvert, licence Apache-2.0. Projet indépendant (Rust + JS pur, zéro télémétrie).</div>
     <div style="display:flex;gap:14px;flex-wrap:wrap">
       <a href="https://github.com/hakille/PERIMETER" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/hakille/PERIMETER/blob/main/PRIVACY.md" target="_blank" rel="noopener">PRIVACY.md</a>
@@ -1358,7 +1375,8 @@ cargo run -- example</pre>
 
   var I18N = {
     fr: {
-      pageTitle: 'PERIMETER — Signal optique « Ne me capte pas » (v0.6)',
+      skipLink: 'Aller au contenu',
+      pageTitle: 'PERIMETER — Signal optique « Ne me capte pas » (v0.7)',
       pageDesc: 'PERIMETER : un signal technique lisible par les machines pour dire « ne me capte pas » aux caméras et lunettes connectées. Local d\'abord, zéro cloud, reçu vérifiable.',
       navSim: 'Simulateur',
       navProto: 'Protocole',
@@ -1382,7 +1400,7 @@ cargo run -- example</pre>
       rotIn: 'Rotation :',
       btnRotate: 'Tourner',
       bleLabel: 'ANNONCE BLE · 10 OCTETS (SPEC-V2 §2.2)',
-      visorTitle: 'Viseur lunettes AR · Démonstration simulée (illustration par personne = v2+ ; sémantique v1 = mode scène)',
+      visorTitle: 'Viseur lunettes AR · Démonstration simulée — mode scène v1 (toute la scène protégée)',
       simNotice: 'Viseur et BLE simulés localement (aucune caméra ni réseau ici). Le hash SHA-256 et le reçu v2 ci-dessous sont réellement calculés dans votre navigateur via sdk-web/honour.js.',
       shaderLbl: 'Mode de masquage optique :',
       shBlur: 'Flou',
@@ -1392,7 +1410,7 @@ cargo run -- example</pre>
       btnCopied: 'Copié',
       verifiedBadge: 'VÉRIFIÉ EN LOCAL',
       exposedBadge: 'NON PROTÉGÉ',
-      countsFmt: function (seen, hon, st) { return seen + ' vues · ' + hon + ' respectées · ' + st + ' stockées'; },
+      countsFmt: function (seen, hon, st) { return 'Exemple déclaré par l\'émetteur : ' + seen + ' vues · ' + hon + ' déclarées respectées · ' + st + ' déclarée stockée'; },
       pipeKicker: 'ARCHITECTURE DU PROTOCOLE',
       pipeTitle: 'Quatre étapes, zéro serveur central',
       pipeLead: 'Cliquez sur chaque étape pour inspecter le format exact sur le fil et les exigences de vie privée pour prétendre respecter PERIMETER-2 (mode scène v1 ; aucun adoptant à ce jour).',
@@ -1410,8 +1428,7 @@ cargo run -- example</pre>
       stat1: 'des personnes interrogées par la CNIL en janvier 2026 (n = 2 128) estiment que les lunettes connectées posent un risque pour la vie privée.',
       stat2: 'estiment le risque d\'être filmé sans consentement plus élevé avec des lunettes connectées qu\'avec un smartphone (même enquête CNIL).',
       stat3: 'de lunettes connectées vendues par Meta en 2025, soit plus de 3 fois le volume de 2024 (EssilorLuxottica).',
-      stat4: 'des Américains interrogés en août 2026 (n > 1 000) craignent d\'être enregistrés à leur insu par des appareils portables.',
-      evSources: 'Sources : CNIL, « Smart glasses: the CNIL calls for vigilance » (<a href="https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance" target="_blank" rel="noopener">cnil.fr</a>) ; EssilorLuxottica (résultats 2025) ; enquête américaine août 2026. Les projections futures sont des prévisions, jamais des faits.',
+      evSources: 'Sources : CNIL, « Smart glasses: the CNIL calls for vigilance » (<a href="https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance" target="_blank" rel="noopener">cnil.fr</a>) ; EssilorLuxottica (résultats 2025). Les projections futures sont des prévisions, jamais des faits.',
       venueKicker: 'POUR UN LIEU',
       venueTitle: 'Afficher un engagement vérifiable',
       venueP1: 'Café, école, salle de sport, clinique ou coworking : publiez un fichier statique <code class="inline">/.well-known/perimeter</code>, signez vos reçus en Ed25519 si souhaité, et affichez à l\'entrée :',
@@ -1421,7 +1438,7 @@ cargo run -- example</pre>
       venueBtn2: 'Générer le Kit Pilote A4',
       devKicker: 'POUR LES DÉVELOPPEURS',
       devTitle: 'Cœur Rust + SDK Web zéro dépendance',
-      devP1: 'La crate <code class="inline">perimeter-core</code> (v0.6.0) et <code class="inline">sdk-web/honour.js</code> partagent la même chaîne canonique, le même SHA-256, le même encodage BLE 10 octets / GATT ≤ 512 octets et les 5 contrôles de reçu.',
+      devP1: 'La crate <code class="inline">perimeter-core</code> (v0.7.0) et <code class="inline">sdk-web/honour.js</code> partagent la même chaîne canonique, le même SHA-256, le même encodage BLE 10 octets / GATT ≤ 512 octets et les 5 contrôles de reçu.',
       ecoKicker: 'ÉCOSYSTÈME & DOCUMENTATION',
       ecoTitle: 'Outils autonomes et spécifications ouvertes',
       ecoLead: 'Tout le projet est sous licence Apache-2.0, lisible hors ligne, sans télémétrie ni dépendance cloud.',
@@ -1436,7 +1453,7 @@ cargo run -- example</pre>
       cardPilotL: 'Préparer le kit →',
       notTitle: 'Ce que PERIMETER n\'est pas',
       notBody: 'Pas une app à ouvrir chaque jour. Pas un assistant IA. Pas un vérificateur de vérité absolue (un reçu vérifié prouve la correspondance avec un signal et, si signé, l\'origine de la déclaration — pas l\'honnêteté). Pas une base de données de visages. Et pas un droit légal opposable : c\'est un <strong>signal technique</strong> (demande lisible par machine, voir SPEC.md §8) dont le statut juridique sous le RGPD n\'est pas établi.',
-      footLeft: 'PERIMETER v0.6 — brouillon ouvert, licence Apache-2.0. Projet indépendant (Rust + JS pur, zéro télémétrie).',
+      footLeft: 'PERIMETER v0.7 — brouillon ouvert, licence Apache-2.0. Projet indépendant (Rust + JS pur, zéro télémétrie).',
       stages: [
         {
           title: '01 · Annonce BLE 10 octets (indice non signé)',
@@ -1460,7 +1477,7 @@ cargo run -- example</pre>
         },
         {
           title: '03 · Masquage sur l\'appareil (avant tout stockage)',
-          desc: 'En v1 (mode scène), un capteur configuré pour respecter PERIMETER protégerait toute la scène avant stockage/réseau, sans identifier l\'émetteur. Le masquage par rectangle/personne illustré ici est la feuille de route v2+.',
+          desc: 'En v1 (mode scène), un capteur configuré pour respecter PERIMETER protégerait toute la scène avant stockage/réseau, sans identifier l\'émetteur : tous les visages détectés sont masqués, comme dans le viseur ci-dessus. Le masquage d\'une seule personne désignée est la feuille de route v2+, jamais une promesse v1.',
           inv: [
             'no-face : flou, mosaïque ou silhouette en direct dans le pipeline optique.',
             'no-identify : zéro reconnaissance faciale, zéro suivi d\'identité.',
@@ -1493,7 +1510,7 @@ cargo run -- example</pre>
         inactive: 'AUCUN SIGNAL PERIMETER REÇU',
         anon: 'ANON · NON IDENTIFIÉ',
         leaId: 'LÉA · ID #402',
-        noSig: 'SANS SIGNAL',
+        noSig: 'SANS SIGNAL', sceneProt: 'SCÈNE PROTÉGÉE',
         muted: 'VOIX COUPÉE',
         audioOn: 'AUDIO ACTIF',
         ramOnly: '0 B STOCKÉ · RAM',
@@ -1501,7 +1518,8 @@ cargo run -- example</pre>
       }
     },
     en: {
-      pageTitle: 'PERIMETER — Machine-Readable "Don\'t Capture Me" Signal (v0.6)',
+      skipLink: 'Skip to content',
+      pageTitle: 'PERIMETER — Machine-Readable "Don\'t Capture Me" Signal (v0.7)',
       pageDesc: 'PERIMETER: an open, local-first technical signal for cameras, smart glasses, and spatial sensors. Set once, broadcast 10 bytes over BLE, verify receipts locally.',
       navSim: 'Simulator',
       navProto: 'Protocol',
@@ -1525,7 +1543,7 @@ cargo run -- example</pre>
       rotIn: 'Rotates in:',
       btnRotate: 'Rotate',
       bleLabel: 'BLE ADVERTISEMENT · 10 BYTES (SPEC-V2 §2.2)',
-      visorTitle: 'AR Glasses Visor · Simulated demonstration (per-person illustration = v2+; v1 semantics = scene mode)',
+      visorTitle: 'AR Glasses Visor · Simulated demonstration — v1 scene mode (whole scene protected)',
       simNotice: 'Visor and BLE are simulated locally (no real camera or network here). The SHA-256 signal_hash and v2 receipt below are genuinely computed in your browser via sdk-web/honour.js.',
       shaderLbl: 'Optical redaction mode:',
       shBlur: 'Blur',
@@ -1535,7 +1553,7 @@ cargo run -- example</pre>
       btnCopied: 'Copied',
       verifiedBadge: 'VERIFIED LOCALLY',
       exposedBadge: 'UNPROTECTED',
-      countsFmt: function (seen, hon, st) { return seen + ' seen · ' + hon + ' honoured · ' + st + ' stored'; },
+      countsFmt: function (seen, hon, st) { return 'Example declared by issuer: ' + seen + ' seen · ' + hon + ' declared honoured · ' + st + ' declared stored'; },
       pipeKicker: 'PROTOCOL ARCHITECTURE',
       pipeTitle: 'Four stages, zero central servers',
       pipeLead: 'Select any stage to inspect exact wire layouts, timeouts, and the privacy requirements for claiming PERIMETER-2 support (v1 scene mode; no adopter yet).',
@@ -1553,8 +1571,7 @@ cargo run -- example</pre>
       stat1: 'of people surveyed by the CNIL in January 2026 (n = 2,128) say connected smart glasses pose a privacy risk.',
       stat2: 'say the risk of being filmed without consent is higher with smart glasses than with a smartphone (same CNIL survey).',
       stat3: 'connected glasses sold by Meta in 2025, more than 3x the volume sold in 2024 (EssilorLuxottica).',
-      stat4: 'of Americans surveyed in August 2026 (n > 1,000) worry about being secretly recorded by wearable devices.',
-      evSources: 'Sources: CNIL, "Smart glasses: the CNIL calls for vigilance" (<a href="https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance" target="_blank" rel="noopener">cnil.fr</a>); EssilorLuxottica (2025 results); US survey, August 2026. Future sales projections are forecasts, not facts.',
+      evSources: 'Sources: CNIL, "Smart glasses: the CNIL calls for vigilance" (<a href="https://www.cnil.fr/en/smart-glasses-cnil-calls-vigilance" target="_blank" rel="noopener">cnil.fr</a>); EssilorLuxottica (2025 results). Future sales projections are forecasts, not facts.',
       venueKicker: 'FOR A VENUE',
       venueTitle: 'Publish a verifiable commitment',
       venueP1: 'Café, school, gym, clinic, or coworking space: publish a static <code class="inline">/.well-known/perimeter</code> file, optionally sign receipts with Ed25519, and display at the entrance:',
@@ -1564,7 +1581,7 @@ cargo run -- example</pre>
       venueBtn2: 'Generate A4 Pilot Kit',
       devKicker: 'FOR DEVELOPERS',
       devTitle: 'Rust Core + Zero-Dependency Web SDK',
-      devP1: 'The <code class="inline">perimeter-core</code> crate (v0.6.0) and <code class="inline">sdk-web/honour.js</code> share the exact same canonical string, SHA-256 hash, 10-byte BLE / ≤ 512 B GATT wire framing, and 5 receipt checks.',
+      devP1: 'The <code class="inline">perimeter-core</code> crate (v0.7.0) and <code class="inline">sdk-web/honour.js</code> share the exact same canonical string, SHA-256 hash, 10-byte BLE / ≤ 512 B GATT wire framing, and 5 receipt checks.',
       ecoKicker: 'ECOSYSTEM & DOCS',
       ecoTitle: 'Offline-first tools and open specifications',
       ecoLead: 'Licensed under Apache-2.0, completely self-contained, zero cloud dependency or analytics.',
@@ -1579,7 +1596,7 @@ cargo run -- example</pre>
       cardPilotL: 'Prepare pilot kit →',
       notTitle: 'What PERIMETER is NOT',
       notBody: 'Not an app to keep opening. Not an AI assistant. Not an absolute truth verifier (a verified receipt proves correspondence with a signal and, if signed, the declaration\'s origin — not honesty). Not a face database. And not an enforceable legal right: it is a <strong>technical signal</strong> (machine-readable request, see SPEC.md §8) whose GDPR legal status is not established.',
-      footLeft: 'PERIMETER v0.6 — open draft, Apache-2.0 license. Independent project (Rust + pure JS, zero telemetry).',
+      footLeft: 'PERIMETER v0.7 — open draft, Apache-2.0 license. Independent project (Rust + pure JS, zero telemetry).',
       stages: [
         {
           title: '01 · 10-Byte BLE Advertisement (Unsigned Hint)',
@@ -1603,7 +1620,7 @@ cargo run -- example</pre>
         },
         {
           title: '03 · On-Device Redaction (Before Any Storage)',
-          desc: 'In v1 (scene mode), a sensor configured to honour PERIMETER would protect the whole scene before storage/network, without identifying the emitter. Per-box/per-person masking illustrated here is the v2+ roadmap.',
+          desc: 'In v1 (scene mode), a sensor configured to honour PERIMETER would protect the whole scene before storage/network, without identifying the emitter: every detected face is masked, as in the visor above. Masking one designated person is the v2+ roadmap, never a v1 promise.',
           inv: [
             'no-face: live blur, pixel mosaic, or silhouette mask in the optical pipeline.',
             'no-identify: zero facial recognition, zero biometric tracking.',
@@ -1636,7 +1653,7 @@ cargo run -- example</pre>
         inactive: 'NO PERIMETER SIGNAL RECEIVED',
         anon: 'ANON · UNTRACKED',
         leaId: 'LÉA · MATCH #402',
-        noSig: 'OPT-OUT OFF',
+        noSig: 'OPT-OUT OFF', sceneProt: 'SCENE PROTECTED',
         muted: 'AUDIO MUTED',
         audioOn: 'AUDIO LIVE',
         ramOnly: '0 B STORED · RAM ONLY',
@@ -1741,7 +1758,8 @@ cargo run -- example</pre>
         'no-identify': !!state.flags['no-identify'],
         'no-retain': !!state.flags['no-retain']
       },
-      allow: state.doctor ? [{ scope: 'doctor', until: now + 3600 }] : [],
+      allow: state.doctor ? [{ scope: 'doctor', until: state.expiresAt }] : [],
+      issued_at: state.expiresAt - 3600,
       expires_at: state.expiresAt
     };
   }
@@ -1837,6 +1855,11 @@ cargo run -- example</pre>
         badge.textContent = dict.exposedBadge;
       }
     }
+    var sceneTxt = (state.active && state.flags['no-face'])
+      ? (state.lang === 'fr' ? 'Scène protégée (mode scène v1) : tous les visages de la scène simulée sont masqués.' : 'Scene protected (v1 scene mode): every face in the simulated scene is masked.')
+      : (state.lang === 'fr' ? 'Scène non protégée : aucun masquage.' : 'Scene not protected: no masking.');
+    var sceneEl = document.getElementById('sceneStatus');
+    if (sceneEl && sceneEl.textContent !== sceneTxt) sceneEl.textContent = sceneTxt;
     drawVisor(performance.now());
   }
 
@@ -2090,14 +2113,16 @@ cargo run -- example</pre>
     });
     drawAudioMeter(97, 376, leaMuted, nowMs);
 
+    // Scene mode (v1): one signal present masks EVERY face in the scene,
+    // including people who emitted nothing. Never one designated face.
     drawSilhouette(380, 162, {
       coat: '#262336',
       skin: '#cf9e76',
       hair: '#18181b',
       isLea: false,
-      protected: false,
-      redact: false,
-      label: 'MARC · ' + dict.noSig
+      protected: leaFaceRedacted,
+      redact: leaFaceRedacted,
+      label: leaFaceRedacted ? (leaAnon ? dict.anon : 'MARC · ' + dict.sceneProt) : 'MARC · ' + dict.noSig
     });
 
     drawSilhouette(595, 162, {
@@ -2105,9 +2130,9 @@ cargo run -- example</pre>
       skin: '#b8845c',
       hair: '#171717',
       isLea: false,
-      protected: false,
-      redact: false,
-      label: 'SAM · ' + dict.noSig
+      protected: leaFaceRedacted,
+      redact: leaFaceRedacted,
+      label: leaFaceRedacted ? (leaAnon ? dict.anon : 'SAM · ' + dict.sceneProt) : 'SAM · ' + dict.noSig
     });
 
     // Optical Corner Reticles (AR Glasses Frame)

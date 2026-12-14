@@ -32,17 +32,19 @@ private val EmeraldProtect = Color(0xFF10B981)
 
 /**
  * Vue caméra **simulée** : trois personnes dessinées (Léa, Marc, Sam).
- * Quand PERIMETER est actif et `no-face` aussi, Léa est floutée en
- * direct (flou natif Compose sur Android 12+ / masque opaque de repli
- * sur API 26–30 où `Modifier.blur` est sans effet) avec une bordure
- * émeraude protectrice. Aucun visage réel n'est reconnu, aucune photo
- * n'est prise.
+ * Mode scène v1, dit honnêtement : quand un signal `no-face` est émis
+ * ou détecté à proximité, une caméra qui honore floute **tous** les
+ * visages de la scène — elle ne sait pas qui émet, donc elle ne peut
+ * pas flouter une seule personne. Les trois visages sont donc floutés
+ * ensemble (flou natif Compose sur Android 12+ / masque opaque de repli
+ * sur API 26–30 où `Modifier.blur` est sans effet), bordure émeraude.
+ * Aucun visage réel n'est reconnu, aucune photo n'est prise.
  */
 @Composable
 fun CameraSimCard(isActive: Boolean, noFace: Boolean, sceneProtected: Boolean = false) {
-    // Mode scène v1 : protection par présence — un signal PERIMETER
-    // « no-face » détecté à proximité floute la scène, sans identifier qui.
-    val leaBlurred = (isActive && noFace) || sceneProtected
+    // Mode scène v1 : un signal PERIMETER « no-face » (émis ici ou
+    // détecté à proximité) floute la scène entière, sans identifier qui.
+    val sceneBlurred = (isActive && noFace) || sceneProtected
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -50,10 +52,11 @@ fun CameraSimCard(isActive: Boolean, noFace: Boolean, sceneProtected: Boolean = 
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(14.dp)
             .semantics {
-                contentDescription = if (leaBlurred)
-                    "Caméra simulée : Léa est floutée, Marc et Sam sont visibles."
+                contentDescription = if (sceneBlurred)
+                    "Caméra simulée : tous les visages de la scène sont floutés, " +
+                        "parce qu'un signal no-face est présent. La caméra ne sait pas qui émet."
                 else
-                    "Caméra simulée : tout le monde est visible, aucune protection active."
+                    "Caméra simulée : tout le monde est visible, aucun signal no-face honoré."
             }
     ) {
         Text(
@@ -66,13 +69,18 @@ fun CameraSimCard(isActive: Boolean, noFace: Boolean, sceneProtected: Boolean = 
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SimulatedPerson(name = "Léa", color = Color(0xFF2563EB), blurred = leaBlurred)
-            SimulatedPerson(name = "Marc", color = Color(0xFFDC2626), blurred = false)
-            SimulatedPerson(name = "Sam", color = Color(0xFF059669), blurred = false)
+            SimulatedPerson(name = "Léa", color = Color(0xFF2563EB), blurred = sceneBlurred)
+            SimulatedPerson(name = "Marc", color = Color(0xFFDC2626), blurred = sceneBlurred)
+            SimulatedPerson(name = "Sam", color = Color(0xFF059669), blurred = sceneBlurred)
         }
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            "Démo simulée — aucun visage réel n'est reconnu, aucune photo n'est envoyée.",
+            if (sceneBlurred)
+                "Mode scène : tous les visages sont floutés, pas seulement celui de " +
+                    "l'émetteur — la caméra ne sait pas qui émet. Démo simulée, " +
+                    "aucun visage réel n'est reconnu, aucune photo n'est envoyée."
+            else
+                "Démo simulée — aucun visage réel n'est reconnu, aucune photo n'est envoyée.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -157,8 +165,10 @@ private fun SimulatedPerson(name: String, color: Color, blurred: Boolean) {
             color = if (blurred) EmeraldProtect else Color.Unspecified
         )
         if (blurred) {
+            // no-face seul ne dit rien du stockage : c'est no-retain qui
+            // demande de ne rien stocker. Ne pas confondre les drapeaux.
             Text(
-                "floutée — rien stocké",
+                "flouté — mode scène",
                 style = MaterialTheme.typography.labelSmall,
                 color = EmeraldProtect
             )
@@ -166,7 +176,12 @@ private fun SimulatedPerson(name: String, color: Color, blurred: Boolean) {
     }
 }
 
-/** Reçu local (SPEC.md §9) : vues / respectées / stockées. */
+/**
+ * Reçu local **simulé** (SPEC.md §9) : vues / respectées / stockées.
+ * Aucune caméra réelle ne renvoie de reçu à cette app : les chiffres
+ * illustrent le format, ils ne prouvent aucun honneur. Un vrai reçu
+ * dirait quel drapeau a été honoré, pas un vague « protégé ».
+ */
 @Composable
 fun ReceiptCard(receipt: Triple<Int, Int, Int>) {
     val (seen, honoured, stored) = receipt
@@ -185,18 +200,27 @@ fun ReceiptCard(receipt: Triple<Int, Int, Int>) {
             )
             .padding(14.dp)
             .semantics {
-                contentDescription = "$seen caméras vues, $honoured ont respecté, $stored stockée."
+                contentDescription = "Reçu simulé : $seen caméras vues, $honoured ont respecté, $stored stockée."
             }
     ) {
-        Text("Reçu", style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(
+            "Reçu (simulé)",
+            style = MaterialTheme.typography.titleSmall,
+            color = Color.White,
+            fontWeight = FontWeight.Bold
+        )
         Spacer(modifier = Modifier.height(6.dp))
         ReceiptLine(label = "Caméras vues", value = "$seen")
         ReceiptLine(label = "Ont respecté", value = "$honoured")
         ReceiptLine(label = "Stockées", value = "$stored")
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            if (fullyHonoured) "Tout a été respecté, rien n'a été stocké."
-            else "PERIMETER désactivé : les caméras enregistrent.",
+            if (fullyHonoured)
+                "Simulation : aucune caméra réelle ne renvoie de reçu à cette app. " +
+                    "Un vrai reçu dirait quel drapeau a été honoré."
+            else
+                "PERIMETER désactivé : les caméras enregistrent. Reçu simulé, " +
+                    "aucune caméra réelle ne répond à cette app.",
             style = MaterialTheme.typography.bodySmall,
             color = Color(0xFFCBD5E1)
         )

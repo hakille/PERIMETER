@@ -14,10 +14,11 @@ import {
   BLE_ADVERTISEMENT_LEN,
   BLE_ADVERTISEMENT_VERSION,
   EPHEMERAL_ID_ROTATION_SECS,
+  MAX_SIGNAL_LIFETIME_SECS,
 } from './constants.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
 import { bytesToHex, hkdfSha256, toUint8Array } from './crypto.js';
-import { isPlainObject, isUint32, normalizeNow, parseSignal } from './signal.js';
+import { isPlainObject, isUint32, normalizeMaxSkewSecs, normalizeNow, parseSignal } from './signal.js';
 
 /**
  * Generate a cryptographically random 32-bit unsigned ephemeral ID.
@@ -163,15 +164,61 @@ export function bleFromSignal(signal, ephemeralId) {
 
 /**
  * Returns `true` if a decoded BLE advertisement is expired at `now`.
+ * Exact by default; pass `{ maxSkewSecs }` for a clock tolerance.
  * @param {{ expires_at: number }} adv
  * @param {number} [now]
+ * @param {{ maxSkewSecs?: number }} [opts]
  * @returns {boolean}
  */
-export function isBleExpired(adv, now) {
+export function isBleExpired(adv, now, opts) {
   if (!isPlainObject(adv) || !isUint32(adv.expires_at)) {
     throw new PerimeterError(ERROR_CODES.INVALID_BLE_FRAME, 'Invalid BLE advertisement object');
   }
-  return normalizeNow(now) > adv.expires_at;
+  const skew = opts === undefined ? 0 : normalizeMaxSkewSecs(opts);
+  return normalizeNow(now) > adv.expires_at + skew;
+}
+
+/**
+ * Decode a BLE advertisement and check it is not expired at `now` with
+ * clock tolerance (parity Rust `BleAdvertisement::decode_at`). Default
+ * tolerance is the normative 120 s (I-17); throws `EXPIRED` beyond it.
+ * @param {Uint8Array | ArrayBuffer | ArrayBufferView | number[]} input
+ * @param {number} [now]
+ * @param {{ maxSkewSecs?: number }} [opts]
+ */
+export function decodeBleAdvertisementAt(input, now, opts) {
+  const adv = decodeBleAdvertisement(input);
+  validateBleAdvertisementAt(adv, now, opts);
+  return adv;
+}
+
+/**
+ * Validate a decoded advertisement's time window at `now` (parity Rust
+ * `BleAdvertisement::validate_at`): not expired, and expiry at most
+ * `MAX_SIGNAL_LIFETIME_SECS` in the future. Without the future bound, a
+ * forged advertisement expiring in 2106 (u32 max) was accepted and could
+ * hold scene blurring indefinitely on a caching sensor (persistent
+ * visual DoS, attack pass 2026-12-14). Throws on violation.
+ * @param {{ expires_at: number }} adv
+ * @param {number} [now]
+ * @param {{ maxSkewSecs?: number }} [opts]
+ */
+export function validateBleAdvertisementAt(adv, now, opts) {
+  if (!isPlainObject(adv) || !isUint32(adv.expires_at)) {
+    throw new PerimeterError(ERROR_CODES.INVALID_BLE_FRAME, 'Invalid BLE advertisement object');
+  }
+  const skew = normalizeMaxSkewSecs(opts);
+  const t = normalizeNow(now);
+  if (t > adv.expires_at + skew) {
+    throw new PerimeterError(ERROR_CODES.EXPIRED, 'BLE advertisement expired');
+  }
+  if (adv.expires_at > t + MAX_SIGNAL_LIFETIME_SECS + skew) {
+    throw new PerimeterError(
+      ERROR_CODES.INVALID_BLE_FRAME,
+      `BLE advertisement expires_at too far in the future (max now + ${MAX_SIGNAL_LIFETIME_SECS + skew}s)`
+    );
+  }
+  return adv;
 }
 
 /**

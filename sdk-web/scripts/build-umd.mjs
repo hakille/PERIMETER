@@ -22,6 +22,7 @@ const SRC_DIR = path.join(ROOT, 'src');
 const MODULES_IN_ORDER = [
   'constants.js',
   'errors.js',
+  'flags.js',
   'json.js',
   'crypto.js',
   'signal.js',

@@ -1,7 +1,13 @@
 # MERGE.md — Fusion PERIMETER v0.5 + v0.7 (arbre unifié)
 
-**Date :** 2026-12-14. **Statut : local uniquement — aucun push, aucun
-envoi externe, aucune publication.** Ce fichier est l'inventaire de
+**Date :** 2026-12-14. **Statut : poussé le 2026-12-14** (oui explicite
+d'Amadou) — 134 fichiers texte sur `hakille/PERIMETER`, branche `main`,
+commit `dd42e433d40e98cf7869dee5d7b51d5266a833d6`, HEAD vérifié sur
+GitHub au-dessus de `070c380f`. Restent hors push : binaires `social/`,
+nouveau `perimeter_wasm.wasm` (git classique uniquement) et suppression
+du doublon `crates/perimeter-core/src/perimeter.udl` (manuelle, le
+snapshot ne supprime pas). Aucun envoi externe ni publication.
+Ce fichier est l'inventaire de
 fusion : ce qui vient d'où, les doublons, chaque déplacement, les
 décisions tranchées, et le contenu exact d'un futur push. Sémantique
 v1 actée par le coordinateur : **mode scène / protection par

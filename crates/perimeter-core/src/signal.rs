@@ -27,8 +27,33 @@ pub const MAX_SIGNAL_JSON_BYTES: usize = 768;
 /// présentée (15 minutes, SPEC-V2.md §2.4) : `subject`, `ephemeral_id`, adresse
 /// MAC (via l'OS) et clé présentée tournent ensemble, au même instant.
 pub const IDENTIFIER_ROTATION_SECS: u64 = 15 * 60;
+/// Tolérance d'horloge maximale acceptée par la validation (120 s,
+/// spec-hardening I-17). Toute valeur supérieure passée par l'appelant est
+/// **plafonnée** à cette borne : un `max_skew_secs` énorme ne doit pas
+/// ressusciter un signal expiré depuis des heures (rejeu post-expiration).
+pub const MAX_CLOCK_SKEW_SECS: u64 = CLOCK_TOLERANCE_SECS;
+/// Tolérance d'horloge normative (spec-hardening I-17, issue #12) : ±120 s,
+/// bornes **incluses**, appliquée symétriquement à la fenêtre de validité
+/// (`issued_at`/`expires_at`) par les appareils qui honorent un signal et par
+/// la vérification de reçu par défaut. Sémantique exacte :
+/// - valide si `now + 120 >= issued_at` **et** `now <= expires_at + 120`
+///   (à ±119 s et ±120 s : valide ; à ±121 s : invalide) ;
+/// - elle ne prolonge **ni** la durée de vie maximale du signal
+///   (`expires_at - issued_at <= 3600`, vérifiée au parse), **ni** une
+///   exemption `allow` (`until` reste une borne exacte, voir
+///   [`Signal::allows_authenticated`]) : elle élargit la protection,
+///   jamais l'exemption ;
+/// - elle ne s'applique jamais à la validité d'une signature elle-même.
+/// Un appelant peut choisir une tolérance plus stricte (jusqu'à 0) via
+/// [`Signal::validate_at`] ; appliquer plus de 120 s n'est pas conforme.
+pub const CLOCK_TOLERANCE_SECS: u64 = 120;
 use crate::error::{Error, Result};
 use crate::json::{escape_json_str, parse_json, JsonValue};
+
+/// Noms JSON des 4 drapeaux, dans l'ordre canonique fixe utilisé partout
+/// (bitmask signal/BLE, statuts gradués du reçu SPEC-V2.md §5) :
+/// `no-face`, `no-voice`, `no-identify`, `no-retain`.
+pub const FLAG_NAMES: [&str; 4] = ["no-face", "no-voice", "no-identify", "no-retain"];
 
 /// Les 4 drapeaux PERIMETER-1. Tous à `false` = « aucun refus ».
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,6 +83,21 @@ impl Flags {
             no_voice: self.no_voice || other.no_voice,
             no_identify: self.no_identify || other.no_identify,
             no_retain: self.no_retain || other.no_retain,
+        }
+    }
+
+    /// Les 4 drapeaux dans l'ordre canonique [`FLAG_NAMES`].
+    pub fn to_array(self) -> [bool; 4] {
+        [self.no_face, self.no_voice, self.no_identify, self.no_retain]
+    }
+
+    /// Reconstruit depuis l'ordre canonique [`FLAG_NAMES`].
+    pub fn from_array(flags: [bool; 4]) -> Self {
+        Flags {
+            no_face: flags[0],
+            no_voice: flags[1],
+            no_identify: flags[2],
+            no_retain: flags[3],
         }
     }
 
@@ -257,7 +297,9 @@ impl Signal {
         }
 
         if let Some(sig) = &self.signature {
-            if hex_decode(sig).is_none_or(|b| b.len() != 32) {
+            if *sig != sig.to_ascii_lowercase()
+                || hex_decode(sig).is_none_or(|b| b.len() != 32)
+            {
                 return Err(Error::InvalidFlag(
                     "signature HMAC doit être 64 caractères hex".to_string(),
                 ));
@@ -277,12 +319,27 @@ impl Signal {
             Some("ed25519") => {
                 match &self.public_key {
                     Some(k) => {
+                        // Hex minuscule obligatoire : une même clé en
+                        // majuscules donnerait une canonique v3 / un
+                        // signal_hash différents (différentiel Rust/JS,
+                        // passe d'attaque 2026-12-14).
+                        if *k != k.to_ascii_lowercase() {
+                            return Err(Error::InvalidFlag(
+                                "public_key doit être 64 caractères hex minuscules".to_string(),
+                            ));
+                        }
                         Ed25519PublicKey::from_hex(k)?;
                     }
                     None => return Err(Error::MissingField("public_key")),
                 }
                 match &self.signature_v2 {
                     Some(sig) => {
+                        if *sig != sig.to_ascii_lowercase() {
+                            return Err(Error::InvalidFlag(
+                                "signature_v2 doit être 128 caractères hex minuscules"
+                                    .to_string(),
+                            ));
+                        }
                         Ed25519Signature::from_hex(sig)?;
                     }
                     None => return Err(Error::MissingField("signature_v2")),
@@ -298,6 +355,7 @@ impl Signal {
     /// Vérifie la cohérence et la fenêtre temporelle du signal à `now_unix`
     /// avec une tolérance d'horloge `max_skew_secs`.
     pub fn validate_at(&self, now_unix: u64, max_skew_secs: u64) -> Result<()> {
+        let max_skew_secs = max_skew_secs.min(MAX_CLOCK_SKEW_SECS);
         self.validate_structure()?;
         if let Some(issued) = self.issued_at {
             if now_unix.saturating_add(max_skew_secs) < issued {
@@ -315,6 +373,13 @@ impl Signal {
         self.validate_at(now_unix, 0)
     }
 
+    /// Vérifie la fenêtre de validité avec la tolérance d'horloge normative
+    /// [`CLOCK_TOLERANCE_SECS`] (±120 s, bornes incluses, I-17) : c'est le
+    /// contrôle qu'un appareil qui honore le signal doit appliquer par défaut.
+    pub fn validate_with_clock_tolerance(&self, now_unix: u64) -> Result<()> {
+        self.validate_at(now_unix, CLOCK_TOLERANCE_SECS)
+    }
+
     pub fn is_expired(&self, now_unix: u64) -> bool {
         now_unix > self.expires_at
     }
@@ -330,21 +395,58 @@ impl Signal {
 
     /// `true` si une entrée `allow` authentifiée autorise `scope` pour le
     /// lieu détenant la clé `place_key`, à `now_unix` dans la fenêtre.
-    /// L'appelant (capteur) doit en outre prouver la possession du secret
-    /// correspondant par un reçu signé vérifiable par la personne ; cette
-    /// fonction vérifie le lien empreinte ↔ clé, pas la possession.
+    ///
+    /// **Le signal doit en outre porter une signature Ed25519 de fenêtre
+    /// vérifiée** (passe d'attaque 2026-12-14) : `place_key_hash` est
+    /// l'empreinte d'une clé *publique*, donc publique — sans signature du
+    /// signal, n'importe quel relais pouvait injecter une entrée `allow`
+    /// nommant le lieu et lever le floutage (ou dégrader un signal signé en
+    /// signal non signé augmenté d'un `allow`). Un signal non signé ou
+    /// signé HMAC (invérifiable par un tiers) ne lève donc jamais rien ;
+    /// sans le feature `ed25519`, aucune exemption n'est accordée
+    /// (fail-safe : flouter). L'appelant (capteur) doit en outre prouver la
+    /// possession du secret du lieu par un reçu signé vérifiable.
+    /// La tolérance d'horloge (I-17) n'élargit jamais cette exemption :
+    /// `now_unix` doit être dans `[issued_at, until]` exactement.
     pub fn allows_authenticated(
         &self,
         scope: &str,
         place_key: &Ed25519PublicKey,
         now_unix: u64,
     ) -> bool {
+        self.allows_authenticated_inner(Some(scope), place_key, now_unix)
+    }
+
+    /// Variante sans `scope`, pour vérifier une exemption déclarée dans un
+    /// reçu gradué (SPEC-V2.md §5) : le reçu ne recopie pas le `scope`
+    /// (il peut révéler un contexte, ex. santé), donc la vérification lie
+    /// l'exemption à la **clé du lieu** — une entrée `allow` authentifiée
+    /// nommant l'empreinte de `place_key`, dans sa fenêtre exacte, sur un
+    /// signal Ed25519 vérifié — jamais au mot prononcé. Mêmes garde-fous
+    /// que [`Signal::allows_authenticated`].
+    pub fn allows_authenticated_any_scope(
+        &self,
+        place_key: &Ed25519PublicKey,
+        now_unix: u64,
+    ) -> bool {
+        self.allows_authenticated_inner(None, place_key, now_unix)
+    }
+
+    fn allows_authenticated_inner(
+        &self,
+        scope: Option<&str>,
+        place_key: &Ed25519PublicKey,
+        now_unix: u64,
+    ) -> bool {
         if self.validate(now_unix).is_err() {
+            return false;
+        }
+        if !matches!(self.verify_ed25519_signal(), Ok(true)) {
             return false;
         }
         let expected = place_key_hash(place_key);
         self.allow.iter().any(|a| {
-            a.scope == scope
+            scope.is_none_or(|sc| a.scope == sc)
                 && now_unix <= a.until
                 && a.place_key_hash
                     .as_deref()
@@ -449,18 +551,29 @@ impl Signal {
         out.extend_from_slice(&self.issued_at.unwrap_or(0).to_be_bytes());
         out.extend_from_slice(&self.expires_at.to_be_bytes());
         write_lp_str(&mut out, sig_alg);
-        write_lp_opt_str(&mut out, public_key_hex);
-        let mut allow_sorted: Vec<(&str, u64, Option<&str>)> = self
+        // Hex normalisé en minuscules dans la canonique : la même clé /
+        // empreinte écrite en majuscules ne doit pas produire d'autres
+        // octets signés ni un autre signal_hash (défense en profondeur,
+        // validate_structure rejette déjà les majuscules).
+        let public_key_norm = public_key_hex.map(|k| k.to_ascii_lowercase());
+        write_lp_opt_str(&mut out, public_key_norm.as_deref());
+        let mut allow_sorted: Vec<(&str, u64, Option<String>)> = self
             .allow
             .iter()
-            .map(|a| (a.scope.as_str(), a.until, a.place_key_hash.as_deref()))
+            .map(|a| {
+                (
+                    a.scope.as_str(),
+                    a.until,
+                    a.place_key_hash.as_ref().map(|h| h.to_ascii_lowercase()),
+                )
+            })
             .collect();
         allow_sorted.sort_unstable();
         out.extend_from_slice(&(allow_sorted.len() as u32).to_be_bytes());
-        for (scope, until, hash) in allow_sorted {
+        for (scope, until, hash) in &allow_sorted {
             write_lp_str(&mut out, scope);
             out.extend_from_slice(&until.to_be_bytes());
-            write_lp_opt_str(&mut out, hash);
+            write_lp_opt_str(&mut out, hash.as_deref());
         }
         out
     }
@@ -658,29 +771,29 @@ impl Signal {
             .ok_or_else(|| Error::InvalidJson("le signal doit être un objet JSON".to_string()))?;
 
         let version = match obj.get("version") {
-            Some(v) => v
+            Some(v) if !v.is_null() => v
                 .as_str()
                 .ok_or_else(|| Error::InvalidJson("version doit être une chaîne".to_string()))?
                 .to_string(),
-            None => return Err(Error::MissingField("version")),
+            _ => return Err(Error::MissingField("version")),
         };
         if version != "PERIMETER-1" {
             return Err(Error::UnsupportedVersion(version));
         }
 
         let subject = match obj.get("subject") {
-            Some(v) => v
+            Some(v) if !v.is_null() => v
                 .as_str()
                 .ok_or_else(|| Error::InvalidJson("subject doit être une chaîne".to_string()))?
                 .to_string(),
-            None => return Err(Error::MissingField("subject")),
+            _ => return Err(Error::MissingField("subject")),
         };
 
         let expires_at = match obj.get("expires_at") {
-            Some(v) => v.as_u64().ok_or_else(|| {
+            Some(v) if !v.is_null() => v.as_u64().ok_or_else(|| {
                 Error::InvalidJson("expires_at doit être un entier positif u64".to_string())
             })?,
-            None => return Err(Error::MissingField("expires_at")),
+            _ => return Err(Error::MissingField("expires_at")),
         };
 
         let flags = parse_flags_object(obj.get("flags"))?;
@@ -695,12 +808,31 @@ impl Signal {
             })?),
         };
 
-        let signature = parse_opt_string(obj.get("signature"), "signature")?;
-        let sig_alg = parse_opt_string(obj.get("sig_alg"), "sig_alg")?;
-        let public_key = parse_opt_string(obj.get("public_key"), "public_key")?;
-        let signature_v2 = parse_opt_string(obj.get("signature_v2"), "signature_v2")?;
+        // `pairing` n'est pas un champ du signal v1 (mode scène par
+        // construction), mais une revendication explicite d'un autre mode
+        // — `"person"` — ne doit jamais être silencieusement ignorée.
+        match obj.get("pairing") {
+            None | Some(JsonValue::Null) => {}
+            Some(v) if v.as_str() == Some("scene") => {}
+            Some(_) => {
+                return Err(Error::InvalidJson(
+                    "pairing doit valoir \"scene\" en v1 (pas de mode par personne)".to_string(),
+                ))
+            }
+        }
 
-        Ok(Signal {
+        // Hex normalisé en minuscules au parse (parité sdk-web) : la forme
+        // canonique v3 lie ces chaînes, deux casses du même signal ne
+        // doivent pas produire deux formes signées différentes.
+        let signature = parse_opt_string(obj.get("signature"), "signature")?
+            .map(|h| h.to_ascii_lowercase());
+        let sig_alg = parse_opt_string(obj.get("sig_alg"), "sig_alg")?;
+        let public_key = parse_opt_string(obj.get("public_key"), "public_key")?
+            .map(|h| h.to_ascii_lowercase());
+        let signature_v2 = parse_opt_string(obj.get("signature_v2"), "signature_v2")?
+            .map(|h| h.to_ascii_lowercase());
+
+        let signal = Signal {
             version,
             subject,
             flags,
@@ -711,7 +843,15 @@ impl Signal {
             sig_alg,
             public_key,
             signature_v2,
-        })
+        };
+        // Parse = validation structurelle complète (parité `parseSignal`
+        // sdk-web) : un signal parsé est un signal structurellement valide
+        // (charset, durée de vie, `allow`, cohérence sig_alg/clé/signature).
+        // Sans ceci, Rust acceptait au parse ce que le SDK rejetait —
+        // exactement le différentiel de parseur I-04 que les vecteurs
+        // normatifs (sdk-web/test-vectors/) épinglent désormais.
+        signal.validate_structure()?;
+        Ok(signal)
     }
 }
 
@@ -789,19 +929,27 @@ fn parse_allow_array(val: Option<&JsonValue>) -> Result<Vec<AllowEntry>> {
                 let obj = entry.as_object().ok_or_else(|| {
                     Error::InvalidJson("chaque entrée allow doit être un objet JSON".to_string())
                 })?;
-                let scope = obj
-                    .get("scope")
-                    .and_then(JsonValue::as_str)
-                    .ok_or_else(|| {
-                        Error::InvalidJson("allow.scope manquant ou non chaîne".to_string())
-                    })?
-                    .to_string();
-                let until = obj
-                    .get("until")
-                    .and_then(JsonValue::as_u64)
-                    .ok_or_else(|| {
-                        Error::InvalidJson("allow.until manquant ou non entier u64".to_string())
-                    })?;
+                let scope = match obj.get("scope") {
+                    None | Some(JsonValue::Null) => {
+                        return Err(Error::MissingField("allow.scope"))
+                    }
+                    Some(v) => v
+                        .as_str()
+                        .ok_or_else(|| {
+                            Error::InvalidJson("allow.scope doit être une chaîne".to_string())
+                        })?
+                        .to_string(),
+                };
+                let until = match obj.get("until") {
+                    None | Some(JsonValue::Null) => {
+                        return Err(Error::MissingField("allow.until"))
+                    }
+                    Some(v) => v.as_u64().ok_or_else(|| {
+                        Error::InvalidJson(
+                            "allow.until doit être un entier positif u64".to_string(),
+                        )
+                    })?,
+                };
                 let place_key_hash = parse_opt_string(
                     obj.get("place_key_hash"),
                     "allow.place_key_hash",
@@ -1023,16 +1171,36 @@ mod tests {
         assert!(!s.allows("doctor", NOW));
         assert!(!s.allows_authenticated("doctor", &place_key, NOW));
 
-        // Entrée authentifiée liée à la clé du lieu : honorée dans la fenêtre.
+        // Entrée authentifiée liée à la clé du lieu mais signal NON signé :
+        // jamais honorée — l'empreinte est publique, un relais peut
+        // l'injecter (passe d'attaque 2026-12-14).
         let mut s2 = sample_signal();
         s2.allow = vec![AllowEntry::for_place("doctor", NOW + 3600, &place_key)];
-        assert!(s2.allows_authenticated("doctor", &place_key, NOW));
-        assert!(!s2.allows_authenticated("gym", &place_key, NOW));
-        let other_key = Ed25519PublicKey::from_hex(&"bb".repeat(32)).unwrap();
-        assert!(!s2.allows_authenticated("doctor", &other_key, NOW));
-        assert!(!s2.allows_authenticated("doctor", &place_key, NOW + 7200));
-        // Le mot seul ne suffit toujours pas.
+        assert!(!s2.allows_authenticated("doctor", &place_key, NOW));
+        // Signé HMAC : invérifiable par un tiers, ne lève rien non plus.
+        let mut s_hmac = s2.clone();
+        s_hmac.sign(b"cle-appareil");
+        assert!(!s_hmac.allows_authenticated("doctor", &place_key, NOW));
         assert!(!s2.allows("doctor", NOW));
+
+        // Signal signé Ed25519 (clé de fenêtre) + bonne clé du lieu :
+        // honoré dans la fenêtre seulement. Sans le feature ed25519,
+        // aucune exemption (fail-safe).
+        #[cfg(feature = "ed25519")]
+        {
+            let secret = Ed25519SecretKey::from_bytes([7u8; 32]);
+            let mut s3 = s2.clone();
+            s3.sign_ed25519_with(&secret).unwrap();
+            assert!(s3.allows_authenticated("doctor", &place_key, NOW));
+            assert!(!s3.allows_authenticated("gym", &place_key, NOW));
+            let other_key = Ed25519PublicKey::from_hex(&"bb".repeat(32)).unwrap();
+            assert!(!s3.allows_authenticated("doctor", &other_key, NOW));
+            assert!(!s3.allows_authenticated("doctor", &place_key, NOW + 7200));
+            // Altérer l'allow après signature invalide l'exemption.
+            let mut forged = s3.clone();
+            forged.allow[0].until = NOW + 1800;
+            assert!(!forged.allows_authenticated("doctor", &place_key, NOW));
+        }
     }
 
     #[test]

@@ -1,0 +1,989 @@
+{
+  "schema": "perimeter-parser-vectors-v1",
+  "canonical": "v3 (PERIMETER-3 length-prefixed; pre-hardening signatures are invalid)",
+  "description": "Normative parser test vectors for PERIMETER signal and receipt JSON. Each input is the exact byte string (UTF-8) fed to the parser. accept=true means parse+structural validation succeeds (clock validity is separate: see CLOCK_TOLERANCE_SECS); accept=false pins the semantic error_class plus the exact reference codes (js_code for sdk-web PerimeterError.code, rust_error for perimeter-core Error variant).",
+  "now_reference": 1798761600,
+  "signal_vectors": [
+    {
+      "id": "valid-minimal",
+      "rule": "I-04 baseline",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": true,
+        "subject": "ephemeral-vec-01",
+        "allow_count": 0
+      }
+    },
+    {
+      "id": "valid-allow-authenticated",
+      "rule": "I-05 allow with place_key_hash",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\",\"until\":1798762500,\"place_key_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\"}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": true,
+        "allow_count": 1
+      }
+    },
+    {
+      "id": "valid-allow-unauthenticated-never-honoured",
+      "rule": "I-05 allow without place_key_hash parses but is never honoured",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\",\"until\":1798762500}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": true,
+        "allow_count": 1
+      }
+    },
+    {
+      "id": "valid-unknown-field-ignored",
+      "rule": "I-04 unknown root fields ignored",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"note\":\"hello\",\"future\":{\"x\":1}}",
+      "expect": {
+        "accept": true
+      }
+    },
+    {
+      "id": "valid-unknown-flag-truthy-golden-rule",
+      "rule": "Golden Rule: unknown truthy flag sets no-retain",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-gait\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": true,
+        "flags": {
+          "no-face": true,
+          "no-voice": false,
+          "no-identify": false,
+          "no-retain": true
+        }
+      }
+    },
+    {
+      "id": "valid-unknown-flag-falsy",
+      "rule": "Golden Rule: unknown falsy flag does nothing",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-gait\":false},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": true,
+        "flags": {
+          "no-face": true,
+          "no-voice": false,
+          "no-identify": false,
+          "no-retain": false
+        }
+      }
+    },
+    {
+      "id": "valid-pairing-scene",
+      "rule": "I-01 pairing scene is the only v1 mode",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"pairing\":\"scene\"}",
+      "expect": {
+        "accept": true
+      }
+    },
+    {
+      "id": "valid-uppercase-hex-normalized",
+      "rule": "hex fields normalized to lowercase",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"sig_alg\":\"ed25519\",\"public_key\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"signature_v2\":\"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"}",
+      "expect": {
+        "accept": true,
+        "sig_alg": "ed25519",
+        "public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "valid-lifetime-3600",
+      "rule": "I-06 lifetime upper bound inclusive",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798765200}",
+      "expect": {
+        "accept": true
+      }
+    },
+    {
+      "id": "valid-subject-64-chars",
+      "rule": "I-03 token charset length bound",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": true,
+        "subject": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "valid-allow-null",
+      "rule": "allow null reads as empty",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":null,\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": true,
+        "allow_count": 0
+      }
+    },
+    {
+      "id": "valid-flags-empty",
+      "rule": "flags may all be false",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": true,
+        "flags": {
+          "no-face": false,
+          "no-voice": false,
+          "no-identify": false,
+          "no-retain": false
+        }
+      }
+    },
+    {
+      "id": "valid-hmac-signature-format",
+      "rule": "HMAC signature format 64 hex",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"signature\":\"abababababababababababababababababababababababababababababababab\"}",
+      "expect": {
+        "accept": true
+      }
+    },
+    {
+      "id": "duplicate-key-top",
+      "rule": "I-04 duplicate keys rejected",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"subject\":\"ephemeral-vec-02\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "duplicate-key-flags",
+      "rule": "I-04 duplicate keys rejected at any level",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-face\":false,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "duplicate-key-allow-entry",
+      "rule": "I-04 duplicate keys rejected at any level",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\",\"until\":1798762500,\"until\":1798762500}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "trailing-garbage",
+      "rule": "I-04 strict JSON",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500} garbage",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "trailing-comma",
+      "rule": "I-04 strict JSON",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "control-char-in-string",
+      "rule": "I-04 unescaped control chars rejected",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral\u0001vec\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "leading-zero-number",
+      "rule": "I-04 strict JSON numbers",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":01798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "float-expires-at",
+      "rule": "I-04 timestamps are integers",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500.0}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-timestamp",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "negative-issued-at",
+      "rule": "I-04 timestamps non-negative",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":-1,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-timestamp",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "string-expires-at",
+      "rule": "I-04 no type coercion",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":\"1798762500\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-timestamp",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "expires-at-over-u32",
+      "rule": "I-18 u32 rejected never truncated",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":4294966396,\"expires_at\":4294967296}",
+      "expect": {
+        "accept": false,
+        "error_class": "timestamp-out-of-range",
+        "js_code": "TIMESTAMP_OUT_OF_RANGE",
+        "rust_error": "TimestampOutOfRange"
+      }
+    },
+    {
+      "id": "missing-version",
+      "rule": "required field",
+      "input": "{\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "version-not-string",
+      "rule": "no type coercion",
+      "input": "{\"version\":1,\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "version-unsupported",
+      "rule": "version gate",
+      "input": "{\"version\":\"PERIMETER-2\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "unsupported-version",
+        "js_code": "UNSUPPORTED_VERSION",
+        "rust_error": "UnsupportedVersion"
+      }
+    },
+    {
+      "id": "missing-subject",
+      "rule": "required field",
+      "input": "{\"version\":\"PERIMETER-1\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "subject-not-string",
+      "rule": "no type coercion",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":42,\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-subject",
+        "js_code": "INVALID_SUBJECT",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "subject-empty",
+      "rule": "I-03 token charset ^[a-z0-9][a-z0-9-]{0,63}$",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-subject",
+        "js_code": "INVALID_CANONICAL_FIELD",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "subject-uppercase",
+      "rule": "I-03 token charset ^[a-z0-9][a-z0-9-]{0,63}$",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"Ephemeral-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-subject",
+        "js_code": "INVALID_CANONICAL_FIELD",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "subject-underscore",
+      "rule": "I-03 token charset ^[a-z0-9][a-z0-9-]{0,63}$",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral_01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-subject",
+        "js_code": "INVALID_CANONICAL_FIELD",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "subject-65-chars",
+      "rule": "I-03 token charset ^[a-z0-9][a-z0-9-]{0,63}$",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-subject",
+        "js_code": "INVALID_CANONICAL_FIELD",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "subject-delimiter",
+      "rule": "I-03 token charset ^[a-z0-9][a-z0-9-]{0,63}$",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"a|b\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-subject",
+        "js_code": "INVALID_CANONICAL_FIELD",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "subject-unicode-escape-uppercase",
+      "rule": "I-03 escapes decoded before charset check",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"\\u0045phemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-subject",
+        "js_code": "INVALID_CANONICAL_FIELD",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "missing-flags",
+      "rule": "required field",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "flags-null",
+      "rule": "flags must be an object",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":null,\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "flags-array",
+      "rule": "flags must be an object",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":[],\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "flag-non-boolean-string",
+      "rule": "I-04 flags are booleans",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":\"yes\"},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "flag-non-boolean-number",
+      "rule": "I-04 flags are booleans, 1 is not true",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":1},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "missing-issued-at",
+      "rule": "I-06 issued_at required",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "issued-at-null",
+      "rule": "I-06 issued_at required",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":null,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "lifetime-3601",
+      "rule": "I-06 lifetime <= 3600",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798765201}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-lifetime",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "lifetime-zero",
+      "rule": "I-06 lifetime >= 1",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798761600}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-lifetime",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "expires-before-issued",
+      "rule": "I-06 window ordered",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798761599}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-lifetime",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "allow-not-array",
+      "rule": "allow must be an array",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":{},\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-allow",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "allow-nine-entries",
+      "rule": "allow <= 8 entries",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"s0\",\"until\":1798762500},{\"scope\":\"s1\",\"until\":1798762500},{\"scope\":\"s2\",\"until\":1798762500},{\"scope\":\"s3\",\"until\":1798762500},{\"scope\":\"s4\",\"until\":1798762500},{\"scope\":\"s5\",\"until\":1798762500},{\"scope\":\"s6\",\"until\":1798762500},{\"scope\":\"s7\",\"until\":1798762500},{\"scope\":\"s8\",\"until\":1798762500}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-allow",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "allow-duplicate-entry",
+      "rule": "allow entries unique",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\",\"until\":1798762500},{\"scope\":\"doctor\",\"until\":1798762500}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-allow",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "allow-scope-bad-charset",
+      "rule": "I-03 scope token charset",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"Doctor!\",\"until\":1798762500}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-allow",
+        "js_code": "INVALID_CANONICAL_FIELD",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "allow-missing-until",
+      "rule": "allow.until required",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\"}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "allow-until-before-issued",
+      "rule": "I-05/I-06 allow bounded by signal",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\",\"until\":1798761599}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-allow",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "allow-until-after-expires",
+      "rule": "I-05/I-06 allow never outlives signal",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\",\"until\":1798762501}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-allow",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "allow-place-key-hash-short",
+      "rule": "I-05 place_key_hash is SHA-256 hex",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\",\"until\":1798762500,\"place_key_hash\":\"abcd\"}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-allow",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "allow-place-key-hash-nonhex",
+      "rule": "I-05 place_key_hash is SHA-256 hex",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[{\"scope\":\"doctor\",\"until\":1798762500,\"place_key_hash\":\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}],\"issued_at\":1798761600,\"expires_at\":1798762500}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-allow",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "sig-alg-unknown",
+      "rule": "unknown sig_alg rejected",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"sig_alg\":\"rsa\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-signature-fields",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "ed25519-missing-public-key",
+      "rule": "ed25519 requires public_key",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"sig_alg\":\"ed25519\",\"signature_v2\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "ed25519-missing-signature-v2",
+      "rule": "ed25519 requires signature_v2",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"sig_alg\":\"ed25519\",\"public_key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "ed25519-public-key-short",
+      "rule": "public_key is 32 bytes hex",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"sig_alg\":\"ed25519\",\"public_key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"signature_v2\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-signature-fields",
+        "js_code": "INVALID_KEY",
+        "rust_error": "InvalidKey"
+      }
+    },
+    {
+      "id": "ed25519-signature-short",
+      "rule": "signature_v2 is 64 bytes hex",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"sig_alg\":\"ed25519\",\"public_key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"signature_v2\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-signature-fields",
+        "js_code": "BAD_SIGNATURE",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "public-key-without-sig-alg",
+      "rule": "anti-downgrade: Ed25519 fields need sig_alg",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"public_key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-signature-fields",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "hmac-signature-short",
+      "rule": "HMAC signature is 32 bytes hex",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"signature\":\"abababababababababababababababab\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-signature-fields",
+        "js_code": "INVALID_FLAG",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "pairing-person",
+      "rule": "I-01 per-person mode does not exist in v1",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"pairing\":\"person\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-pairing",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "over-length-json",
+      "rule": "signal JSON <= 768 bytes any transport",
+      "input": "{\"version\":\"PERIMETER-1\",\"subject\":\"ephemeral-vec-01\",\"flags\":{\"no-face\":true,\"no-voice\":true,\"no-identify\":true,\"no-retain\":true},\"allow\":[],\"issued_at\":1798761600,\"expires_at\":1798762500,\"note\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "payload-too-large",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "not-an-object",
+      "rule": "signal is a JSON object",
+      "input": "[1,2,3]",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "empty-input",
+      "rule": "strict JSON",
+      "input": "",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    }
+  ],
+  "receipt_vectors": [
+    {
+      "id": "receipt-valid-declarations-absent",
+      "rule": "I-17 absent declarations read as untrusted/unverified",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": true,
+        "clock": "untrusted",
+        "place_key": "unverified"
+      }
+    },
+    {
+      "id": "receipt-valid-declared",
+      "rule": "I-17 explicit declarations",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": true,
+        "clock": "trusted",
+        "place_key": "verified"
+      }
+    },
+    {
+      "id": "receipt-valid-uppercase-signal-hash",
+      "rule": "hex normalized lowercase",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"E0E77A507412B120F6EDE61F62295B1A7B2FF19D3DCC8F7253E51663470C888E\",\"camera_signature\":null}",
+      "expect": {
+        "accept": true,
+        "clock": "untrusted",
+        "place_key": "unverified"
+      }
+    },
+    {
+      "id": "receipt-pairing-person",
+      "rule": "I-01 per-person mode does not exist in v1",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"person\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-pairing",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-clock-invalid",
+      "rule": "I-17 clock declaration values",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"ntp\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-declaration",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-place-key-invalid",
+      "rule": "I-17 place_key declaration values",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"place_key\":\"yes\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-declaration",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-counter-float",
+      "rule": "counters are u32 integers",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0.0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-receipt",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-counter-negative",
+      "rule": "counters are u32 integers",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":-1,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-receipt",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-counter-over-u32",
+      "rule": "I-18 u32 rejected never truncated",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":4294967296,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-receipt",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-timestamp-null",
+      "rule": "timestamp required",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":null,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "receipt-signal-hash-short",
+      "rule": "signal_hash is SHA-256 hex",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"abcd\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-receipt",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-place-id-bad-charset",
+      "rule": "I-03 place_id token charset",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe|fake\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-receipt",
+        "js_code": "INVALID_CANONICAL_FIELD",
+        "rust_error": "InvalidCanonicalField"
+      }
+    },
+    {
+      "id": "receipt-missing-cameras-seen",
+      "rule": "required field",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "receipt-duplicate-key",
+      "rule": "I-04 duplicate keys rejected",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"stored\":1}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-json",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-version-unsupported",
+      "rule": "version gate",
+      "input": "{\"version\":\"PERIMETER-1\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null}",
+      "expect": {
+        "accept": false,
+        "error_class": "unsupported-version",
+        "js_code": "UNSUPPORTED_VERSION",
+        "rust_error": "UnsupportedVersion"
+      }
+    },
+    {
+      "id": "receipt-camera-signature-short",
+      "rule": "camera_signature is 64 bytes hex",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":\"abababababababababababababababababababababababababababababababab\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-signature-fields",
+        "js_code": "BAD_SIGNATURE",
+        "rust_error": "InvalidFlag"
+      }
+    },
+    {
+      "id": "receipt-legacy-perimeter-2-ungraded",
+      "rule": "graduation 2026-12-14: PERIMETER-2 receipt without flags_honoured is rejected, never read as honoured",
+      "input": "{\"version\":\"PERIMETER-2\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "unsupported-version",
+        "js_code": "UNSUPPORTED_VERSION",
+        "rust_error": "UnsupportedVersion"
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-missing",
+      "rule": "flags_honoured is mandatory in PERIMETER-3",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "missing-field",
+        "js_code": "MISSING_FIELD",
+        "rust_error": "MissingField"
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-partial-not-honoured",
+      "rule": "declared partial honour parses; verification (not parse) refuses ok naming the flag",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"not-honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": true
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-exempted-face",
+      "rule": "exempted parses on no-face (verification decides with place key + authenticated allow)",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"exempted\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": true
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-exempted-retain",
+      "rule": "exempted on no-retain is rejected at parse: never lifted",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"exempted\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags-honoured",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-exempted-identify",
+      "rule": "exempted on no-identify is rejected at parse: absolute",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"exempted\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags-honoured",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-unknown-status",
+      "rule": "unknown flag status is rejected, never interpreted",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"blurred\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags-honoured",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-unknown-flag",
+      "rule": "unknown flag key in flags_honoured is rejected",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-gps\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags-honoured",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-missing-flag",
+      "rule": "flags_honoured must declare exactly the 4 flags",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":\"honoured\",\"no-voice\":\"honoured\",\"no-identify\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags-honoured",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    },
+    {
+      "id": "receipt-flags-honoured-boolean",
+      "rule": "boolean status is rejected, not coerced",
+      "input": "{\"version\":\"PERIMETER-3\",\"pairing\":\"scene\",\"cameras_seen\":2,\"honoured\":2,\"stored\":0,\"flags_honoured\":{\"no-face\":true,\"no-voice\":\"honoured\",\"no-identify\":\"honoured\",\"no-retain\":\"honoured\"},\"timestamp\":1798761600,\"place_id\":\"cafe-lexemple\",\"signal_hash\":\"e0e77a507412b120f6ede61f62295b1a7b2ff19d3dcc8f7253e51663470c888e\",\"camera_signature\":null,\"clock\":\"trusted\",\"place_key\":\"verified\"}",
+      "expect": {
+        "accept": false,
+        "error_class": "invalid-flags-honoured",
+        "js_code": "INVALID_JSON",
+        "rust_error": "InvalidJson"
+      }
+    }
+  ]
+}

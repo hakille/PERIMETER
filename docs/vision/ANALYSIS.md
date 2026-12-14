@@ -296,7 +296,7 @@ le reconnaître (voir `VISION.md` §5, futur C).
   suivre des personnes via leur signal, ou de falsifier
   des reçus à grande échelle. Mitigation : rotation des
   identifiants et des clés, pas de liste centrale,
-  signalement public (`SECURITY.md` §5), audit externe
+  signalement public (`SECURITY.md`, « Reporting a vulnerability »), audit externe
   à prévoir avant la v1.0 (voir `VERSIONS.md`).
 
 ---

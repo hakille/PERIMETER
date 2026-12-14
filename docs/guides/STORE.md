@@ -1,6 +1,6 @@
 # PERIMETER — Préparation boutiques (App Store / Play Store / Microsoft Store)
 
-> **État au 2026-12-14 (arbre unifié, voir [`MERGE.md`](../../MERGE.md)) :** base v0.7.0 + pont UniFFI intégré localement (liaisons Swift/Kotlin générées, non compilées côté natif, non intégrées aux apps), aucun push. Aucun lieu pilote, aucun test BLE/GATT réel entre téléphones, aucune publication en boutique, vidéo 60 s non tournée. Toute mention d'état plus ancienne ci-dessous vaut pour sa date de rédaction.
+> **État au 2026-12-14 (arbre unifié, voir [`MERGE.md`](../../MERGE.md)) :** base v0.7.0 + pont UniFFI intégré localement (liaisons Swift/Kotlin générées, non compilées côté natif, non intégrées aux apps) ; arbre unifié poussé sur GitHub le 2026-12-14 (commit `dd42e433`, voir [`CHANGELOG.md`](../../CHANGELOG.md)), ce guide a pu évoluer localement depuis. Aucun lieu pilote, aucun test BLE/GATT réel entre téléphones, aucune publication en boutique, vidéo 60 s non tournée. Toute mention d'état plus ancienne ci-dessous vaut pour sa date de rédaction.
 
 **Version :** v0.2 (2026-12-07) · **Statut : rien n'est publié,
 aucun compte créé.** Ce fichier est la checklist pour le jour
@@ -34,7 +34,7 @@ obligatoires avant publication.
       + drapeaux + expiration ; tiers non contrôlés), locale
       d'abord. Ne jamais écrire « aucune donnée collectée » sans
       périmètre.
-- [x] Cœur Rust : workspace 82 tests verts au 2026-12-14
+- [x] Cœur Rust : workspace 88 tests verts au 2026-12-14
       (`cargo test --workspace` : cœur 76, pont UniFFI 3, WASM 3),
       zéro dépendance par défaut dans le cœur.
 - [x] Spec publiée : PERIMETER-1 (`SPEC.md`) + PERIMETER-2

@@ -12,8 +12,28 @@ android {
         applicationId = "com.hakille.perimeter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.6.0"
+        // RÈGLE DE LIVRAISON : incrémenter versionCode (et versionName)
+        // à CHAQUE APK livrée à Amadou, sinon Android peut refuser la
+        // mise à jour par-dessus l'app installée.
+        versionCode = 2
+        versionName = "0.6.1"
+    }
+
+    // Signature debug STABLE : keystore persistant du projet, hors GitHub
+    // (voir .local-signing/README.md à la racine de perimeter-unified).
+    // Sans lui, chaque environnement de build génère sa propre clé debug
+    // et Android refuse la mise à jour (« Appli non installée », vécu le
+    // 2026-12-14). Clé DEBUG uniquement — jamais la clé Play Store.
+    signingConfigs {
+        getByName("debug") {
+            val stableKeystore = rootProject.file("../../.local-signing/perimeter-debug.keystore")
+            if (stableKeystore.exists()) {
+                storeFile = stableKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {

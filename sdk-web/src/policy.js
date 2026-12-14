@@ -11,7 +11,7 @@
 
 import { VERSION } from './constants.js';
 import { ERROR_CODES, PerimeterError } from './errors.js';
-import { allowsAuthenticated, isExpired, isPlainObject, isUint32, normalizeNow, parseSignal } from './signal.js';
+import { allowsAuthenticated, allowsAuthenticatedVerified, isPlainObject, isSignalValidAt, isUint32, normalizeMaxSkewSecs, normalizeNow, parseSignal } from './signal.js';
 
 /**
  * Decide which face regions must be blurred before any storage or transmission.
@@ -19,22 +19,29 @@ import { allowsAuthenticated, isExpired, isPlainObject, isUint32, normalizeNow, 
  * `faceRects` is an array of locally detected face bounding boxes `[{ x, y, w, h }]`.
  * Never receives images or identities.
  *
- * `no-face` is waived only by an AUTHENTICATED allow: `opts.scope` plus
- * `opts.placePublicKey` matching the entry's `place_key_hash`. Pronouncing
- * a scope word alone lifts nothing. `no-identify`/`no-retain` are never
- * waived (docs/specs/SPEC.md §5).
+ * `no-face` is waived only by an AUTHENTICATED allow on a signal whose
+ * Ed25519 window signature has been VERIFIED: `opts.scope` +
+ * `opts.placePublicKey` matching the entry's `place_key_hash` +
+ * `opts.signalVerified === true` (set it only after
+ * `allowsAuthenticatedVerified`, or use `decideVerified`). The
+ * fingerprint is public, so an unverified allow lifts nothing
+ * (attack pass 2026-12-14). `no-identify`/`no-retain` never waived.
  *
  * @param {string | Record<string, unknown>} signal
  * @param {number} [now]
  * @param {Array<{ x: number, y: number, w: number, h: number }>} [faceRects]
- * @param {{ scope?: string, placePublicKey?: string | Uint8Array }} [opts]
+ * @param {{ scope?: string, placePublicKey?: string | Uint8Array, maxSkewSecs?: number }} [opts]
+ *   `maxSkewSecs` defaults to the normative 120 s clock tolerance
+ *   (I-17): a signal issued up to 120 s "in the future" or expired up
+ *   to 120 s ago still blurs the scene. The `allow` exemption below
+ *   stays exact — tolerance widens protection, never exemption.
  */
 export function decide(signal, now, faceRects, opts = {}) {
   const s = parseSignal(signal);
   const t = normalizeNow(now);
   const rects = Array.isArray(faceRects) ? faceRects : [];
 
-  if (t < s.issued_at || isExpired(s, t)) {
+  if (!isSignalValidAt(s, t, opts)) {
     return {
       pairing: 'scene',
       blur: false,
@@ -54,6 +61,7 @@ export function decide(signal, now, faceRects, opts = {}) {
   }
   if (
     opts &&
+    opts.signalVerified === true &&
     typeof opts.scope === 'string' &&
     opts.scope.length > 0 &&
     opts.placePublicKey !== undefined &&
@@ -79,6 +87,30 @@ export function decide(signal, now, faceRects, opts = {}) {
 }
 
 /**
+ * Async `decide` that first verifies the signal's Ed25519 window
+ * signature when an exemption is requested. This is the safe entry
+ * point for honouring an `allow`: unverified/forged allows keep the
+ * scene blurred.
+ * @param {string | Record<string, unknown>} signal
+ * @param {number} [now]
+ * @param {Array<{ x: number, y: number, w: number, h: number }>} [faceRects]
+ * @param {{ scope?: string, placePublicKey?: string | Uint8Array, maxSkewSecs?: number, cryptoOpts?: object }} [opts]
+ */
+export async function decideVerified(signal, now, faceRects, opts = {}) {
+  let signalVerified = false;
+  if (opts && typeof opts.scope === 'string' && opts.placePublicKey != null) {
+    signalVerified = await allowsAuthenticatedVerified(
+      signal,
+      opts.scope,
+      opts.placePublicKey,
+      now,
+      opts.cryptoOpts ?? {}
+    );
+  }
+  return decide(signal, now, faceRects, { ...opts, signalVerified });
+}
+
+/**
  * Merge multiple signals or BLE advertisements under SPEC.md §7.5 ("most protective wins"):
  * - Expired entries are ignored.
  * - Flags are combined by logical OR (any active refusal protects the frame).
@@ -90,19 +122,23 @@ export function decide(signal, now, faceRects, opts = {}) {
  *
  * @param {Array<string | Record<string, unknown>>} signals
  * @param {number} [now]
+ * @param {{ maxSkewSecs?: number }} [opts] clock tolerance for deciding
+ *   which signals are active; default normative 120 s (I-17). An
+ *   `allow` entry only survives while `now <= until` exactly.
  */
-export function mergeSignals(signals, now) {
+export function mergeSignals(signals, now, opts) {
   if (!Array.isArray(signals)) {
     throw new PerimeterError(ERROR_CODES.INVALID_JSON, 'mergeSignals expects an array');
   }
   const t = normalizeNow(now);
+  const skew = normalizeMaxSkewSecs(opts);
   const active = [];
 
   for (let i = 0; i < signals.length; i++) {
     const item = signals[i];
     // Accept both full Signal (string/object) and decoded BLE advertisements (no subject)
     if (isPlainObject(item) && item.subject === undefined && isPlainObject(item.flags) && isUint32(item.expires_at)) {
-      if (t <= item.expires_at) {
+      if (t <= item.expires_at + skew) {
         active.push({
           subject: `ble-${item.ephemeral_id !== undefined ? item.ephemeral_id : i}`,
           flags: {
@@ -119,7 +155,7 @@ export function mergeSignals(signals, now) {
       continue;
     }
     const parsed = parseSignal(item);
-    if (!isExpired(parsed, t)) {
+    if (isSignalValidAt(parsed, t, { maxSkewSecs: skew })) {
       active.push(parsed);
     }
   }
@@ -166,9 +202,12 @@ export function mergeSignals(signals, now) {
 
     // Authenticated allow entries only, keyed by scope+place_key_hash: an
     // exception holds in the scene only if EVERY active signal grants it
-    // to the same place key. Unauthenticated entries never survive a merge.
+    // to the same place key. Entries from signals without an Ed25519
+    // signature never survive a merge (fingerprint is public/injectable);
+    // the caller must still verify each signature before passing
+    // `signalVerified: true` to decide() on the merged result.
     const perSignalScopes = new Map();
-    for (const a of s.allow) {
+    for (const a of s.sig_alg === 'ed25519' ? s.allow : []) {
       if (t <= a.until && a.place_key_hash) {
         const key = `${a.scope}|${a.place_key_hash}`;
         const prev = perSignalScopes.get(key);

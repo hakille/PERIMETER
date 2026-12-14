@@ -105,14 +105,14 @@ fn print_help() {
     println!("  perimeter blur               Démo du floutage de référence sur une image 6x6");
     println!("  perimeter receipt            Affiche un reçu v1 d'exemple");
     println!("  perimeter verify-receipt <receipt-json> <signal-json> [place-public-key-hex]");
-    println!("                               Vérifie un reçu v2 (voir docs/guides/VERIFY.md)");
+    println!("                               Vérifie un reçu gradué PERIMETER-3 (voir docs/guides/VERIFY.md)");
     println!("  perimeter place-keygen       Génère une paire Ed25519 via /dev/urandom (32 octets exacts)");
     println!("  perimeter place-keygen-from-seed <seed-hex-64>");
     println!(
         "                               Dérive une paire Ed25519 déterministe (tests / démos)"
     );
     println!("  perimeter place-sign-receipt <receipt-json> <place-secret-hex-64 | ->");
-    println!("                               Signe un reçu v2 avec la clé du lieu (`-` lit la graine sur stdin)");
+    println!("                               Signe un reçu gradué avec la clé du lieu (`-` lit la graine sur stdin)");
     println!("  perimeter exchange           Échange complet simulé (BLE + GATT compact + floutage + reçu)");
     println!(
         "  perimeter vectors            Émet les vecteurs dorés inter-langages en JSON strict"
@@ -166,7 +166,7 @@ fn example() {
     );
     println!("Valide à t={now} : {}", signal.validate(now).is_ok());
     println!(
-        "Autorise \"doctor\" (clé du lieu vérifiée) : {}",
+        "Autorise \"doctor\" (allow + clé du lieu, signal HMAC non vérifiable par un tiers → false) : {}",
         signal.allows_authenticated("doctor", &demo_place_key(), now)
     );
     println!(
@@ -316,7 +316,7 @@ fn cmd_verify_receipt(opts: &CliOpts) {
                 if check.fully_verified_with_signature() {
                     println!("Verdict : REÇU VÉRIFIÉ ET SIGNÉ PAR LE LIEU ✓");
                 } else if check.ok() {
-                    println!("Verdict : REÇU VÉRIFIÉ (5 contrôles), signature du lieu non vérifiée — voir docs/guides/VERIFY.md.");
+                    println!("Verdict : REÇU VÉRIFIÉ (contrôles gradués par drapeau), signature du lieu non vérifiée — voir docs/guides/VERIFY.md.");
                 } else {
                     println!("Verdict : REÇU NON VÉRIFIÉ — voir docs/guides/VERIFY.md.");
                 }
@@ -466,7 +466,7 @@ fn cmd_exchange(opts: &CliOpts) {
         regions.len()
     );
 
-    let mut receipt = ReceiptV2::new(1, 1, 0, now, signal_hash(&signal));
+    let mut receipt = ReceiptV2::for_signal(&signal, 1, 1, 0, now);
     receipt.place_id = Some("cafe-lexemple".to_string());
 
     #[cfg(feature = "ed25519")]
@@ -599,7 +599,7 @@ fn cmd_gatt_sim(opts: &CliOpts) {
         }
     }
 
-    let mut receipt = ReceiptV2::new(1, 1, 0, now + 2, signal_hash(&signal));
+    let mut receipt = ReceiptV2::for_signal(&signal, 1, 1, 0, now + 2);
     receipt.place_id = Some("atelier-gatt".to_string());
     let framed_receipt = encode_gatt_receipt(&receipt.to_json()).expect("encodage reçu GATT");
 
@@ -796,10 +796,9 @@ fn cmd_chain_sim(opts: &CliOpts) {
         },
         now + 7200,
     );
-    let h = signal_hash(&sig);
     let mut chain = ReceiptChain::new();
     for i in 0..4u64 {
-        let mut r = ReceiptV2::new(2, 2, 0, now + i * 120, h.clone());
+        let mut r = ReceiptV2::for_signal(&sig, 2, 2, 0, now + i * 120);
         r.place_id = Some(format!("musee-galerie-{}", i + 1));
         chain.push(r).expect("ajout chaîne");
     }
@@ -1152,6 +1151,27 @@ fn print_receipt_check(receipt: &ReceiptV2, signal: &Signal, check: &ReceiptChec
         "  reçu non daté dans le futur : {}",
         check.timestamp_not_in_future
     );
+    // Graduation : chaque drapeau nommé, jamais un « protégé » global.
+    for (name, status) in perimeter_core::FLAG_NAMES
+        .iter()
+        .zip(check.flags_honoured.to_array().iter())
+    {
+        println!("  drapeau {name} : {}", status.as_str());
+    }
+    println!(
+        "  statuts cohérents avec le signal : {}",
+        check.flags_consistent_with_signal
+    );
+    println!(
+        "  drapeaux demandés honorés (ou exemptés vérifiés) : {}",
+        check.requested_flags_honoured
+    );
+    if let Some(verified) = check.exemptions_verified {
+        println!("  exemptions vérifiées : {verified}");
+    }
+    for warning in check.warnings() {
+        println!("  avertissement : {warning}");
+    }
 }
 
 fn print_receipt_check_json(signal: &Signal, check: &ReceiptCheck, require_signature: bool) {
@@ -1160,14 +1180,22 @@ fn print_receipt_check_json(signal: &Signal, check: &ReceiptCheck, require_signa
         Some(false) => "false",
         None => "null",
     };
+    let exemptions_verified = match check.exemptions_verified {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "null",
+    };
     println!(
-        "{{\"signal_hash\":\"{}\",\"signal_hash_matches\":{},\"signal_valid_at_receipt\":{},\"stored_is_zero\":{},\"honoured_all_seen\":{},\"timestamp_not_in_future\":{},\"camera_signature_valid\":{sig_valid},\"ok\":{},\"fully_verified_with_signature\":{},\"require_signature\":{require_signature}}}",
+        "{{\"signal_hash\":\"{}\",\"signal_hash_matches\":{},\"signal_valid_at_receipt\":{},\"stored_is_zero\":{},\"honoured_all_seen\":{},\"timestamp_not_in_future\":{},\"flags_honoured\":{},\"flags_consistent_with_signal\":{},\"requested_flags_honoured\":{},\"exemptions_verified\":{exemptions_verified},\"camera_signature_valid\":{sig_valid},\"ok\":{},\"fully_verified_with_signature\":{},\"require_signature\":{require_signature}}}",
         signal_hash(signal),
         check.signal_hash_matches,
         check.signal_valid_at_receipt,
         check.stored_is_zero,
         check.honoured_all_seen,
         check.timestamp_not_in_future,
+        check.flags_honoured.to_json(),
+        check.flags_consistent_with_signal,
+        check.requested_flags_honoured,
         check.ok(),
         check.fully_verified_with_signature(),
     );
